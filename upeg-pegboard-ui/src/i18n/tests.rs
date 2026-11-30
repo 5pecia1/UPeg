@@ -183,3 +183,20 @@ fn known_tool_keys_resolve_in_their_namespace() {
         assert!(catalog(Locale::Ko, &desc_key).is_some());
     }
 }
+
+#[test]
+fn metadata_additional_summary_labels_exist_in_each_locale() {
+    for (key, english, korean) in [
+        ("metadata.lens_model", "Lens model", "렌즈 모델"),
+        ("metadata.orientation", "Orientation", "방향"),
+        ("metadata.creator_tool", "Creator tool", "제작 도구"),
+        (
+            "metadata.frame_rate",
+            "Frame rate (fps)",
+            "프레임 속도 (fps)",
+        ),
+    ] {
+        assert_eq!(catalog(Locale::En, key), Some(english));
+        assert_eq!(catalog(Locale::Ko, key), Some(korean));
+    }
+}

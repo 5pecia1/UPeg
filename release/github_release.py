@@ -18,7 +18,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from artifacts import GateError, PUBLIC_REPO, safe_name, verify_mirror
+from artifacts import GateError, PUBLIC_REPO, full_profile_for_tag, safe_name, verify_mirror
 
 API = 'https://api.github.com'
 SHA = re.compile(r'[0-9a-f]{40}\Z')
@@ -237,6 +237,10 @@ def download_guide(document: dict) -> str:
         ('Linux ARM64 (glibc)', 'tar.gz', f'upeg-{tag}-aarch64-unknown-linux-gnu.tar.gz'),
         ('Windows x64', 'ZIP', f'upeg-{tag}-x86_64-pc-windows-msvc.zip'),
     )
+    archive_instructions = 'Use the CLI archives below for a manual installation of this release.'
+    if cli[-1][2] in names:
+        archive_instructions = 'For Windows or a manual installation of this release, use the CLI archive below.'
+    availability = ['This release has packages for macOS and Linux.', ''] if full_profile_for_tag(tag) == 'linux-macos' else []
 
     def table(rows: tuple) -> list[str]:
         lines = ['| Platform | Download | SHA-256 |', '| --- | --- | --- |']
@@ -252,7 +256,7 @@ def download_guide(document: dict) -> str:
     return '\n'.join([
         DOWNLOAD_GUIDE_MARKER,
         f'## Install UPeg {tag}', '',
-        'Choose the desktop app for the graphical interface, or the CLI for terminal use.', '',
+        'Choose the desktop app for the graphical interface, or the CLI for terminal use.', '', *availability,
         '### Desktop app', '', *table(desktop), '',
         '### CLI', '',
         'Install the latest stable CLI on macOS Apple Silicon or Linux x86_64/ARM64 (glibc):', '',
@@ -260,7 +264,7 @@ def download_guide(document: dict) -> str:
         'curl -fsSL https://raw.githubusercontent.com/5pecia1/UPeg/main/install.sh | sh',
         '```', '',
         'The installer writes `~/.local/bin/upeg`. Desktop apps are installed separately. '
-        'For Windows or a manual installation of this release, use the CLI archive below.', '',
+        + archive_instructions, '',
         *table(cli), '',
         f'[Installation guide]({INSTALL_GUIDE_URL})', '',
         '### Toolkits and verification', '',

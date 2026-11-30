@@ -189,7 +189,7 @@ smoke-bin bin:
 # already-published catalog or artifact. The first process cold-installs from
 # fresh local packs; the second proves the verified cache remains usable when
 # the source is unavailable.
-native-toolkit-smoke bin target:
+native-toolkit-smoke bin target cli_archive="":
 	#!/usr/bin/env bash
 	set -euo pipefail
 	source_dir="$(mktemp -d)"
@@ -204,6 +204,9 @@ native-toolkit-smoke bin target:
 	[ "$hash" = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad ] || { echo "  fail: local native hash result = '$hash'" >&2; exit 1; }
 	uuid="$(UPEG_TOOLKIT_LOCAL_DIR="$source_dir" UPEG_TOOLKIT_CACHE_DIR="$cache_dir" UPEG_TOOLKIT_CATALOG_URL=http://127.0.0.1:9/local "{{bin}}" call --local id.uuid_v7 '{}')"
 	[[ "$uuid" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] || { echo "  fail: local native UUIDv7 result = '$uuid'" >&2; exit 1; }
+	if [ -n "{{cli_archive}}" ]; then
+	  python3 packaging/bundle-exiftool.py check-archive "{{cli_archive}}" --toolkit-packs "$source_dir"
+	fi
 	mv "$source_dir" "$unavailable_dir"
 	cached="$(UPEG_TOOLKIT_LOCAL_DIR="$source_dir" UPEG_TOOLKIT_CACHE_DIR="$cache_dir" UPEG_TOOLKIT_CATALOG_URL=http://127.0.0.1:9/offline "{{bin}}" call --local num.hex_to_decimal '{"input":"ff"}')"
 	[ "$cached" = 255 ] || { echo "  fail: cached native num result = '$cached' (want 255)" >&2; exit 1; }
@@ -622,6 +625,7 @@ ui-parity: flutter-pub-get
 flutter-build-linux: flutter-pub-get
 	@printf '\n\033[1;36m[flutter]\033[0m flutter build linux --release\n'
 	cd flutter_app && flutter build linux --release
+	python3 packaging/bundle-exiftool.py stage "flutter_app/build/linux/$(case "$(uname -m)" in aarch64|arm64) echo arm64 ;; *) echo x64 ;; esac)/release/bundle/exiftool"
 
 # Linux host only: register the local release bundle with the desktop so the
 # window (app_id / WM_CLASS io.github._5pecia1.upeg) gets the upeg icon,
@@ -670,6 +674,7 @@ flutter-run-macos:
 flutter-build-windows: flutter-pub-get
 	@printf '\n\033[1;36m[flutter]\033[0m flutter build windows --release\n'
 	cd flutter_app && flutter build windows --release
+	python3 packaging/bundle-exiftool.py stage flutter_app/build/windows/x64/runner/Release/exiftool
 
 # NEVER add `--pwa-strategy` here — not even `--pwa-strategy none`.
 #
@@ -846,6 +851,7 @@ package-linux-appimage: flutter-build-linux
 	tmp="$work/upeg.AppDir"
 	mkdir -p "$tmp"
 	cp -a flutter_app/build/linux/x64/release/bundle/. "$tmp/"
+	python3 packaging/bundle-exiftool.py stage "$tmp/exiftool"
 	mkdir -p "$tmp/usr/share/applications" "$tmp/usr/share/metainfo"
 	cp packaging/linux/io.github._5pecia1.upeg.desktop "$tmp/io.github._5pecia1.upeg.desktop"
 	cp packaging/linux/io.github._5pecia1.upeg.desktop "$tmp/usr/share/applications/io.github._5pecia1.upeg.desktop"
@@ -877,6 +883,7 @@ package-linux-appimage: flutter-build-linux
 	mkdir -p "$probe"
 	( cd "$probe" && "$out/upeg-${version}-x86_64.AppImage" --appimage-extract >/dev/null )
 	bash packaging/release-files.sh check "$probe/squashfs-root/usr/share/doc/upeg"
+	python3 packaging/bundle-exiftool.py check "$probe/squashfs-root/exiftool"
 	test -f "$probe/squashfs-root/data/desktop_update.py"
 
 # macOS .dmg via create-dmg. Requires: just flutter-build-macos on macOS host.
@@ -901,16 +908,17 @@ package-macos-dmg: flutter-build-macos
 	  echo "error: expected macOS app bundle at $app" >&2
 	  exit 1
 	fi
-	# Stage the app users install plus the legal set in the .dmg window.
-	mkdir -p "$work/dmg"
-	cp -a "$app" "$work/dmg/"
-	bash packaging/release-files.sh stage "$work/dmg/licenses"
 	version="$(bash packaging/release-files.sh version)"
 	dmg="$out/upeg-${version}.dmg"
 	if [[ -e "$dmg" || -L "$dmg" ]]; then
 	  echo "error: DMG output already exists: $dmg" >&2
 	  exit 1
 	fi
+	# Stage the app users install plus the legal set in the .dmg window.
+	mkdir -p "$work/dmg"
+	python3 packaging/bundle-exiftool.py check "$app/Contents/Resources/exiftool"
+	cp -a "$app" "$work/dmg/"
+	bash packaging/release-files.sh stage "$work/dmg/licenses"
 	create-dmg \
 	    --volname "upeg" \
 	    --window-size 580 360 \
@@ -955,3 +963,7 @@ package-web: flutter-build-web
 # Build all linux artifacts on this host. macOS/Windows skipped (need the OS).
 package-linux: package-linux-deb package-linux-rpm package-linux-appimage
 package: package-linux package-web
+
+# Stage ExifTool next to a locally built CLI executable.
+prepare-exiftool bin_dir="target/debug":
+	python3 packaging/bundle-exiftool.py stage "{{bin_dir}}/exiftool"

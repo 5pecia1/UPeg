@@ -42,8 +42,22 @@ main() {
     destination="$bindir/upeg"
     user_id="$(id -u)"
     check_destination() {
-        if [ -L "$destination" ] || { [ -e "$destination" ] && [ ! -f "$destination" ]; }; then
-            fail "Preserving $destination: it is a symlink or is not a regular file."
+        managed_link=''
+        if [ -L "$destination" ]; then
+            # Only replace a link to a release directory created by this installer.
+            linked="$(readlink "$destination")" || fail "Cannot read $destination."
+            printf '%s\n' "$linked" | LC_ALL=C grep -Eq '^\.upeg-cli\.[a-zA-Z0-9]+/upeg$' \
+                || fail "Preserving $destination: the symlink is not managed by this installer."
+            release_dir="$bindir/${linked%/*}"
+            if [ "$(find "$release_dir" -prune -type d -user "$user_id" -print)" != "$release_dir" ] \
+                || [ "$(find "$bindir/$linked" -prune -type f -links 1 -user "$user_id" -print)" != "$bindir/$linked" ]; then
+                fail "Preserving $destination: its target is not owned by this user."
+            fi
+            managed_link="$linked"
+            return
+        fi
+        if [ -e "$destination" ] && [ ! -f "$destination" ]; then
+            fail "Preserving $destination: it is not a regular file."
         fi
         if [ -f "$destination" ]; then
             owned="$(find "$destination" -type f -links 1 -user "$user_id" -print)"
@@ -100,8 +114,62 @@ main() {
         || fail 'The downloaded CLI cannot run on this system (Linux may need a newer glibc); the existing CLI was kept.'
     [ "$version" = "upeg ${tag#v}" ] \
         || fail 'The downloaded CLI reports an unexpected version; the existing CLI was kept.'
-    check_destination
-    mv -f "$work/upeg" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
+    # Older release archives contain only the CLI. New archives can provide a
+    # sibling ExifTool directory, which must be installed as part of the release.
+    bundle="${member%/upeg}/exiftool"
+    archive_members="$(tar -tzf "$work/$archive")" \
+        || fail 'Cannot list the CLI archive; the existing CLI was kept.'
+    if printf '%s\n' "$archive_members" | LC_ALL=C awk -v path="$bundle" '
+        $0 == path || index($0, path "/") == 1 { found = 1 }
+        END { exit !found }
+    '; then
+        for tool in ln readlink env cmp diff; do
+            command -v "$tool" >/dev/null 2>&1 || fail "Required command is missing: $tool"
+        done
+        LC_ALL=C tar -tvzf "$work/$archive" "$bundle" > "$work/bundle-members" \
+            || fail 'Cannot inspect bundled ExifTool; the existing CLI was kept.'
+        LC_ALL=C awk -v path="$bundle" '
+            {
+                start = index($0, " " path)
+                if (!start || $0 !~ /^[-d]/) exit 1
+                name = substr($0, start + 1)
+                sub(/\/$/, "", name)
+                if (name != path && index(name, path "/") != 1) exit 1
+                if (name ~ /[^A-Za-z0-9._+@\/-]/ || name ~ /(^|\/)\.\.?($|\/)/ || name ~ /\/\//) exit 1
+                if (seen[name]++) exit 1
+                if (name == path "/exiftool" && $0 ~ /^-/) launcher = 1
+            }
+            END { if (!launcher) exit 1 }
+        ' "$work/bundle-members" \
+            || fail 'Unsafe bundled ExifTool members; the existing CLI was kept.'
+        tar -xzf "$work/$archive" -C "$work" --no-same-owner --no-same-permissions "$bundle" \
+            || fail 'Cannot extract bundled ExifTool; the existing CLI was kept.'
+        if ! exiftool_version="$(env -i "$work/$bundle/exiftool" -config '' -ver 2>"$work/exiftool-error")" \
+            || ! printf '%s\n' "$exiftool_version" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+$'; then
+            fail 'The downloaded ExifTool cannot run on this system; the existing CLI was kept.'
+        fi
+        check_destination
+        existing="$bindir/${managed_link%/upeg}"
+        if [ -n "$managed_link" ] && [ -x "$existing/upeg" ] \
+            && [ -d "$existing/exiftool" ] && [ ! -L "$existing/exiftool" ] \
+            && [ -z "$(find "$existing/exiftool" -type l -print)" ] \
+            && cmp -s "$work/upeg" "$existing/upeg" \
+            && LC_ALL=C diff -qr "$work/$bundle" "$existing/exiftool" >/dev/null 2>&1 \
+            && [ "$(env -i "$existing/exiftool/exiftool" -config '' -ver 2>/dev/null)" = "$exiftool_version" ]; then
+            : # The active release already matches this verified archive.
+        else
+            # Publish one pointer only after both executables have been checked.
+            # Previously installed release directories may still be in use.
+            release="$(mktemp -d "$bindir/.upeg-cli.XXXXXX")" || fail 'Cannot create the CLI release directory.'
+            mv "$work/upeg" "$work/$bundle" "$release" || fail 'Cannot stage the CLI release.'
+            ln -s "${release##*/}/upeg" "$work/upeg-link" || fail 'Cannot create the CLI launcher link.'
+            check_destination
+            mv -f "$work/upeg-link" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
+        fi
+    else
+        check_destination
+        mv -f "$work/upeg" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
+    fi
     printf 'Installed UPeg %s to %s\n' "$tag" "$destination"
     case ":${PATH:-}:" in
         *":$bindir:"*|*":$HOME/.local/bin:"*) ;;

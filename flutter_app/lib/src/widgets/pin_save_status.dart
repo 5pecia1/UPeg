@@ -58,7 +58,8 @@ class PinSaveStatus extends ConsumerWidget {
     return ListenableBuilder(
       listenable: drafts,
       builder: (context, _) {
-        final resultFailed = outcome is FreshOutcome && !outcome.persisted;
+        final resultFailed =
+            outcome is FreshOutcome && outcome.persisted == false;
         final loadFailed =
             drafts.hasLoadFailure(pinKey) || outcomes.hasLoadFailure(pinKey.$1);
         if (!drafts.hasSaveFailure(pinKey) && !loadFailed && !resultFailed) {

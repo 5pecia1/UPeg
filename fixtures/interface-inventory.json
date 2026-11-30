@@ -4413,6 +4413,144 @@
       }
     },
     {
+      "id": "tool.media.file_metadata",
+      "surfaces": [
+        "cli",
+        "desktop"
+      ],
+      "kind": "tool",
+      "contract": {
+        "locator": {
+          "commandPath": null,
+          "httpMethod": null,
+          "httpPath": null,
+          "jsonrpcMethod": null
+        },
+        "input": {
+          "kind": "jsonSchema",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object",
+                "x-upeg-kind": "file",
+                "x-upeg-file-policy": {
+                  "maxCount": 1,
+                  "extensions": [],
+                  "maxFileBytes": 52428800,
+                  "maxTotalBytes": 52428800
+                },
+                "x-upeg-file-wire": {
+                  "version": 1,
+                  "bytesEncoding": "base64-rfc4648-padded",
+                  "legacyNumericArrays": false,
+                  "recursiveDirectories": true,
+                  "documentation": "README.md#file-input-wire"
+                },
+                "description": "File to inspect (up to 50 MiB)"
+              }
+            },
+            "required": [
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          "schemaRef": "tool.media.file_metadata.input_schema",
+          "description": "Tool input schema generated from ToolMeta.input_spec",
+          "declared": true
+        },
+        "output": {
+          "kind": "jsonSchema",
+          "schema": {
+            "type": "object",
+            "required": [
+              "ok",
+              "primary_output_id",
+              "outputs"
+            ],
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "primary_output_id": {
+                "type": "string",
+                "const": "result"
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "label",
+                    "kind",
+                    "value"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  }
+                }
+              }
+            },
+            "additionalProperties": false,
+            "x-upeg-output-fields": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "x-upeg-kind": "json",
+                  "description": "File details, metadata summary, grouped tags, and warnings"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "x-upeg-primary-output-id": "result"
+          },
+          "schemaRef": "tool.media.file_metadata.output_schema",
+          "description": "Tool output contract is canonical ToolResult JSON generated from ToolMeta.output_spec and ToolMeta.primary_output_id",
+          "declared": true
+        },
+        "errors": []
+      },
+      "version": "v1",
+      "compatibility": "stable",
+      "owner": {
+        "path": "upeg-runtime/Cargo.toml",
+        "url": null
+      },
+      "docs": {
+        "path": "docs/LEXICON.md",
+        "url": null
+      },
+      "source": {
+        "path": "upeg-tools/src/lib.rs",
+        "url": null
+      },
+      "tests": {
+        "path": "upeg-runtime/src/interface_inventory.rs",
+        "testName": "interface_inventory_includes_builtin_tools"
+      }
+    },
+    {
       "id": "tool.media.image_convert",
       "surfaces": [
         "cli",

@@ -1,0 +1,40 @@
+ExifTool 13.64
+Copyright 2003–2026, Phil Harvey
+
+These native packages include the unmodified ExifTool program by Phil Harvey.
+ExifTool is available under the Perl Artistic License or the GNU GPL.
+UPeg redistributes ExifTool under the Perl Artistic License. The full license
+text is in Artistic. The complete standard source distribution, including the
+original instructions, is available at:
+https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.64.tar.gz/download
+ExifTool's original component-specific attributions are retained in its
+modules. Image/ExifTool/BZZ.pm records the origin of the DjVu BZZ decoder
+and the author's permission to distribute the translation under Perl terms.
+
+On Linux, UPeg runs ExifTool with a private relocatable build of Perl 5.42.2
+under the Perl Artistic License. It is built from unmodified sources with
+database bindings and the optional libcrypt dependency disabled. The package
+includes the interpreter and its runtime modules. License texts are in
+perl/Artistic, perl/Copying and perl/third-party. The package includes the
+complete original source archive at perl/perl-5.42.2.tar.xz, also published
+at https://www.cpan.org/src/5.0/perl-5.42.2.tar.xz.
+
+On macOS, ExifTool uses /usr/bin/perl, which Apple supplies on supported
+macOS releases through macOS 26. UPeg does not redistribute Apple’s Perl.
+
+On Windows, UPeg redistributes the upstream Windows x64 distribution of
+ExifTool with the original launcher renamed to exiftool.exe, as directed by
+upstream. The runtime and launcher's attribution and full third-party
+license archive are in exiftool_files/readme_windows.txt and
+exiftool_files/Licenses_Strawberry_Perl.zip. The original bundled Strawberry
+Perl runtime is derived from Strawberry Perl 5.32.1.1. Its standard
+distribution, packaging sources and Perl sources are available at:
+https://strawberryperl.com/releases.html
+https://github.com/StrawberryPerl/Perl-Dist-Strawberry
+https://www.cpan.org/src/5.0/perl-5.32.1.tar.xz
+The MinGW-w64 runtime, liblzma and GCC runtime source locations and notices
+are listed in the original license archive. It includes the GCC Runtime
+Library Exception in gcc-toolchain/gcc/COPYING.RUNTIME. The launcher is by Oliver Betz
+and is available under CC0 1.0:
+https://oliverbetz.de/pages/Artikel/ExifTool-for-Windows
+https://creativecommons.org/publicdomain/zero/1.0/legalcode

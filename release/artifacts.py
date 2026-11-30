@@ -22,6 +22,7 @@ PUBLIC_TOOLKIT_TARGETS = ('x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu
                           'aarch64-apple-darwin', 'x86_64-apple-darwin',
                           'x86_64-pc-windows-msvc')
 DATA_TOOLKIT_RELEASE = (0, 6, 0)
+WINDOWS_TARGET = 'x86_64-pc-windows-msvc'
 VERSION_PATTERN = re.compile(
     r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
     r'(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?'
@@ -43,11 +44,20 @@ def safe_name(name: object) -> str:
     return name
 
 
+def full_profile_for_tag(tag: str) -> str:
+    if not tag.startswith('v') or not VERSION_PATTERN.fullmatch(tag[1:]):
+        raise GateError(f'invalid release tag: {tag!r}')
+    return 'linux-macos' if tag == 'v0.7.13' else 'full'
+
+
 def expected_files(version: str, tag: str, components: list[str]) -> list[str]:
     files: list[str] = []
     version_match = VERSION_PATTERN.fullmatch(version)
     if version_match is None:
         raise GateError(f'invalid release version: {version!r}')
+    if tag != f'v{version}':
+        raise GateError('release version does not match its tag')
+    include_windows = full_profile_for_tag(tag) == 'full'
     version_core = tuple(int(version_match.group(index)) for index in range(1, 4))
     toolkit_ids = TOOLKIT_IDS
     # Prerelease/build suffixes do not change which toolkits a release family builds.
@@ -59,18 +69,22 @@ def expected_files(version: str, tag: str, components: list[str]) -> list[str]:
                            'aarch64-apple-darwin'):
                 files += [f'upeg-{tag}-{target}.tar.gz',
                           f'upeg-{tag}-{target}.tar.gz.sha256']
-            files += [f'upeg-{tag}-x86_64-pc-windows-msvc.zip',
-                      f'upeg-{tag}-x86_64-pc-windows-msvc.zip.sha256']
+            if include_windows:
+                files += [f'upeg-{tag}-{WINDOWS_TARGET}.zip',
+                          f'upeg-{tag}-{WINDOWS_TARGET}.zip.sha256']
         elif component == 'desktop':
             files += [f'upeg_{version}_amd64.deb', f'upeg_{version}_amd64.deb.sha256',
                       f'upeg-{tag}-x86_64.AppImage', f'upeg-{tag}-x86_64.AppImage.sha256',
-                      f'upeg-{tag}.dmg', f'upeg-{tag}.dmg.sha256',
-                      f'upeg-{tag}-x86_64.msix', f'upeg-{tag}-x86_64.msix.sha256']
+                      f'upeg-{tag}.dmg', f'upeg-{tag}.dmg.sha256']
+            if include_windows:
+                files += [f'upeg-{tag}-x86_64.msix', f'upeg-{tag}-x86_64.msix.sha256']
         elif component == 'web':
             files += [f'upeg-{tag}-web.tar.gz', f'upeg-{tag}-web.tar.gz.sha256']
         elif component == 'toolkits':
             for target in PUBLIC_TOOLKIT_TARGETS:
-                extension = '.exe.gz' if target == 'x86_64-pc-windows-msvc' else '.gz'
+                if target == WINDOWS_TARGET and not include_windows:
+                    continue
+                extension = '.exe.gz' if target == WINDOWS_TARGET else '.gz'
                 payloads = [f'toolkits-{target}-catalog.json',
                             *(f'toolkits-{target}-{toolkit}-{version}{extension}'
                               for toolkit in toolkit_ids)]
@@ -82,6 +96,9 @@ def expected_files(version: str, tag: str, components: list[str]) -> list[str]:
 
 
 def profile_files(version: str, tag: str, profile: str, include_rpm: bool = False) -> set[str]:
+    if tag != f'v{version}':
+        raise GateError('release version does not match its tag')
+    complete = full_profile_for_tag(tag)
     if profile == 'public':
         files = set(expected_files(version, tag, [*COMPONENTS, 'toolkits']))
         if include_rpm:
@@ -104,6 +121,8 @@ def profile_files(version: str, tag: str, profile: str, include_rpm: bool = Fals
             f'upeg-{tag}-web.tar.gz', f'upeg-{tag}.dmg',
         }
     elif profile == 'full':
+        if complete != profile:
+            raise GateError(f'{tag} uses the {complete} complete release profile')
         payloads = {
             f'upeg-{tag}-x86_64-unknown-linux-gnu.tar.gz',
             f'upeg-{tag}-aarch64-unknown-linux-gnu.tar.gz',
@@ -210,9 +229,13 @@ def main() -> int:
     chk.add_argument('dist_dir', type=Path)
     chk.add_argument('manifest_json', type=Path)
     chk.add_argument('--tag', required=True)
+    release_profile = sub.add_parser('release-profile')
+    release_profile.add_argument('--tag', required=True)
     args = parser.parse_args()
     try:
-        if args.command == 'expected-files':
+        if args.command == 'release-profile':
+            print(full_profile_for_tag(args.tag))
+        elif args.command == 'expected-files':
             print('\n'.join(expected_files(args.version, args.tag, args.components or list(COMPONENTS))))
         elif args.command == 'manifest-v2':
             document = manifest_v2(args.dist_dir, args.out_json, args.tag, args.commit,

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "app_version": "0.7.12",
+  "app_version": "0.7.13",
   "toolkits": [
     {
       "id": "color",
@@ -1750,6 +1750,55 @@
       ],
       "description": "Image and PDF file conversion utilities.",
       "tools": [
+        {
+          "id": "media.file_metadata",
+          "toolkit": "media",
+          "local_id": "file_metadata",
+          "tags": [],
+          "display_label": "File metadata",
+          "description": "Inspect metadata in images, videos, PDFs, and other files locally with ExifTool.",
+          "input_spec": {
+            "fields": [
+              {
+                "name": "input",
+                "label": null,
+                "description": "File to inspect (up to 50 MiB)",
+                "required": true,
+                "kind": {
+                  "File": {
+                    "max_count": 1,
+                    "extensions": [],
+                    "max_file_bytes": 52428800,
+                    "max_total_bytes": 52428800
+                  }
+                }
+              }
+            ]
+          },
+          "output_spec": {
+            "fields": [
+              {
+                "name": "result",
+                "label": null,
+                "description": "File details, metadata summary, grouped tags, and warnings",
+                "kind": "Json"
+              }
+            ]
+          },
+          "primary_output_id": "result",
+          "effect": "unknown",
+          "source": {
+            "type": "user_input"
+          },
+          "pin": "Launcher",
+          "pegboard_units": "U2",
+          "invoker": "Function",
+          "surfaces": [
+            "Cli",
+            "Desktop"
+          ],
+          "boards": []
+        },
         {
           "id": "media.image_convert",
           "toolkit": "media",

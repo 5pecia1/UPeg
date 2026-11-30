@@ -9,6 +9,7 @@ cd "$SOURCE_ROOT"
 command -v fpm >/dev/null 2>&1 || { echo 'error: fpm not installed (gem install fpm)' >&2; exit 1; }
 if [ "$format" = rpm ]; then
   command -v rpmbuild >/dev/null 2>&1 || { echo 'error: rpmbuild not installed (install rpm)' >&2; exit 1; }
+  command -v cpio >/dev/null 2>&1 || { echo 'error: cpio not installed' >&2; exit 1; }
 fi
 
 out="${UPEG_PACKAGE_OUT:-target/packages}/linux"
@@ -23,6 +24,7 @@ mkdir -p \
   "$stage/usr/share/icons/hicolor/512x512/apps" \
   "$stage/usr/share/metainfo"
 cp -a flutter_app/build/linux/x64/release/bundle/. "$stage/opt/upeg/"
+python3 packaging/bundle-exiftool.py stage "$stage/opt/upeg/exiftool"
 ln -s /opt/upeg/upeg "$stage/usr/bin/upeg-app"
 sed 's|^Exec=upeg %u$|Exec=/opt/upeg/upeg %u|' packaging/linux/io.github._5pecia1.upeg.desktop \
   > "$stage/usr/share/applications/io.github._5pecia1.upeg.desktop"
@@ -72,10 +74,13 @@ fpm "${fpm_args[@]}" "${dependency_args[@]}" \
   --url https://github.com/5pecia1/UPeg \
   -C "$stage" --package "$package" .
 if [ "$format" = deb ] && command -v dpkg-deb >/dev/null 2>&1; then
-  dpkg-deb -c "$package" | grep 'usr/share/doc/upeg/NOTICE' \
-    || { echo "error: $package lacks staged notices" >&2; exit 1; }
+  dpkg-deb -x "$package" "$stage/probe"
+  test -s "$stage/probe/usr/share/doc/upeg/NOTICE"
+  python3 packaging/bundle-exiftool.py check "$stage/probe/opt/upeg/exiftool"
 elif [ "$format" = rpm ] && command -v rpm >/dev/null 2>&1; then
-  rpm -qpl "$package" 2>/dev/null | grep -F '/usr/share/doc/upeg/NOTICE' \
-    || { echo "error: $package lacks staged notices" >&2; exit 1; }
+  mkdir "$stage/probe"
+  (cd "$stage/probe" && rpm2cpio "$package" | cpio -idm --quiet --no-absolute-filenames)
+  test -s "$stage/probe/usr/share/doc/upeg/NOTICE"
+  python3 packaging/bundle-exiftool.py check "$stage/probe/opt/upeg/exiftool"
 fi
 ls -la "$out"

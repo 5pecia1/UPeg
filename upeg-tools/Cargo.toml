@@ -68,6 +68,7 @@ uuid = { workspace = true, features = ["v4", "v7", "js"], optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dirs = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 
 [features]
@@ -81,7 +82,7 @@ devcontainer = ["dep:dirs", "dep:rusqlite", "dep:regex", "dep:urlencoding"]
 eth = ["dep:ureq"]
 hash = ["dep:crc32fast", "dep:md-5", "dep:sha1", "dep:sha2"]
 id = ["dep:getrandom", "dep:uuid"]
-media = ["dep:zip", "dep:image", "dep:heic-rs", "dep:resvg", "dep:vtracer", "dep:krilla", "dep:hayro", "dep:lopdf", "dep:pdf-inspector", "dep:flate2", "dep:weezl", "dep:zune-jpeg", "dep:hayro-ccitt"]
+media = ["dep:zip", "dep:image", "dep:heic-rs", "dep:resvg", "dep:vtracer", "dep:krilla", "dep:hayro", "dep:lopdf", "dep:pdf-inspector", "dep:flate2", "dep:weezl", "dep:zune-jpeg", "dep:hayro-ccitt", "dep:tempfile"]
 net = []
 num = []
 qr = ["dep:qrcode", "dep:rqrr", "dep:image"]

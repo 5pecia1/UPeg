@@ -38,7 +38,11 @@ final class ToolkitCatalogDescriptor {
         continue;
       }
       for (final rawTool in tools) {
-        if (rawTool is Map && rawTool['id'] is String) {
+        if (rawTool is Map &&
+            rawTool['id'] is String &&
+            (rawTool['surfaces'] == null ||
+                (rawTool['surfaces'] is List &&
+                    (rawTool['surfaces'] as List).contains('Pwa')))) {
           byToolId[rawTool['id'] as String] = toolkitId;
         }
       }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-24T16:50:00Z",
+  "generatedAt": "2026-11-30T05:56:06Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -12,7 +12,7 @@
         "--all-targets",
         "--no-fail-fast"
       ],
-      "total": 3760,
+      "total": 3769,
       "tests": [
         {
           "className": "adapters::credentials::tests",
@@ -16655,6 +16655,13 @@
         },
         {
           "className": "i18n::tests",
+          "methodName": "metadata_additional_summary_labels_exist_in_each_locale",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "i18n::tests::metadata_additional_summary_labels_exist_in_each_locale"
+        },
+        {
+          "className": "i18n::tests",
           "methodName": "pin_accessibility_keys_exist_in_both_locales",
           "status": "passed",
           "target": "upeg_pegboard_ui::src/lib.rs",
@@ -20190,6 +20197,13 @@
         },
         {
           "className": "tests",
+          "methodName": "exiftool_resources_are_configured_only_for_file_metadata",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::exiftool_resources_are_configured_only_for_file_metadata"
+        },
+        {
+          "className": "tests",
           "methodName": "hanging_sidecar_is_killed_at_timeout",
           "status": "passed",
           "target": "upeg_toolkit_native::src/lib.rs",
@@ -21797,6 +21811,55 @@
           "status": "passed",
           "target": "upeg_tools::src/lib.rs",
           "fullName": "toolkits::id::tests::uuid_v7_version_nibble_is_seven"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "empty_and_oversize_files_fail_before_exiftool_lookup",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::empty_and_oversize_files_fail_before_exiftool_lookup"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "real_exiftool_reads_image_pdf_video_and_unknown_file",
+          "status": "ignored",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::real_exiftool_reads_image_pdf_video_and_unknown_file"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "rejects_unbounded_output_and_child_timeout",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::rejects_unbounded_output_and_child_timeout"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "relative_and_missing_launcher_are_rejected",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::relative_and_missing_launcher_are_rejected"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "report_finds_lens_and_orientation_in_exif_and_xmp",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::report_finds_lens_and_orientation_in_exif_and_xmp"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "report_preserves_group_instances_and_discards_filesystem_tags",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::report_preserves_group_instances_and_discards_filesystem_tags"
+        },
+        {
+          "className": "toolkits::media::file_metadata::native::tests",
+          "methodName": "reports_basic_details_for_unknown_files_and_errors_for_corruption",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::file_metadata::native::tests::reports_basic_details_for_unknown_files_and_errors_for_corruption"
         },
         {
           "className": "toolkits::media::image_conversion::ai::tests",
@@ -26370,7 +26433,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1569,
+      "total": 1573,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -27129,6 +27192,13 @@
           "fullName": "InlineDraftStore::save failure clears after retry succeeds"
         },
         {
+          "className": "InlineDraftStore",
+          "methodName": "should keep metadata drafts in memory without saving or restoring",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/inline_draft_provider_test.dart",
+          "fullName": "InlineDraftStore::should keep metadata drafts in memory without saving or restoring"
+        },
+        {
           "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
           "methodName": "a board selection hydrates while the notifier is alive",
           "status": "passed",
@@ -27232,6 +27302,13 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
           "fullName": "selected board hydrates when the notifier is first built"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "should retain metadata outcome only in memory",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "should retain metadata outcome only in memory"
         },
         {
           "className": "layoutProvider",
@@ -36629,6 +36706,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should encode metadata only when copied",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should encode metadata only when copied"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should focus the inline pin on field pointer entry",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36997,6 +37081,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should show ready content before the impulse finishes"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should show summary and warnings and expand grouped tags",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should show summary and warnings and expand grouped tags"
         },
         {
           "className": "flutter::widget_tester.dart",

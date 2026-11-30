@@ -123,3 +123,6 @@ final class BoardKey {
   @override
   int get hashCode => value.hashCode;
 }
+
+/// This tool's inputs and results remain in session memory only.
+const fileMetadataToolId = 'media.file_metadata';

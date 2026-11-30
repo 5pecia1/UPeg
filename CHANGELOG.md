@@ -4,6 +4,15 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.13 (2026-11-30)
+
+- Inspect metadata from local images, videos, PDFs, and other files with the
+  new File metadata tool on desktop and CLI.
+- Bundle ExifTool with native releases and improve toolkit installation and
+  update handling.
+- This release does not include Windows packages; Windows users can download
+  the latest Windows CLI ZIP and desktop MSIX from [v0.7.12](https://github.com/5pecia1/UPeg/releases/tag/v0.7.12).
+
 ## v0.7.12 (2026-11-24)
 
 - Open desktop settings with Cmd+, on macOS or Ctrl+, on Windows and Linux;

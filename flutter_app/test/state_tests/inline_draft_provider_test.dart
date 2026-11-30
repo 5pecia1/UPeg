@@ -39,6 +39,25 @@ final class _TimerLog {
 
 void main() {
   group('InlineDraftStore', () {
+    test(
+      'should keep metadata drafts in memory without saving or restoring',
+      () {
+        final tool = ToolId.parse(fileMetadataToolId);
+        final args = _text('private bytes');
+        var writes = 0;
+        final store = InlineDraftStore(
+          load: (_) => [_row(_first, tool, args)],
+          save: (_, _, _) => writes++,
+        );
+        addTearDown(store.dispose);
+        expect(store.read(_first, toolId: tool), isNull);
+        store.set(_first, args, toolId: tool);
+        store.flush(_first);
+        expect(store.read(_first, toolId: tool), args);
+        expect(writes, 0);
+      },
+    );
+
     test('restores saved raw drafts across store instances per pin', () {
       final persisted = <PinKey, frb.PinDraftDto>{};
       void save(PinKey pin, ToolId tool, ToolArgs args) {
