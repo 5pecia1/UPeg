@@ -144,12 +144,12 @@ repository's `.upeg/project.toml` (see [Boards for agents](#7-boards-for-agents)
 Running upeg inside a repository composes your personal configuration with
 the detected project configuration.
 
-## 5. Media tools — files in, files out
+## 5. Media tools
 
-Media tools take **bytes**, not paths: `-a <key>=@<path>` reads a file (or a
-flat directory for batch tools), `--out` writes the result. The CLI refuses
-to overwrite an existing destination unless you pass `--force`; without
-`--out` the tool writes its chosen name into the current directory.
+Pass `-a <key>=@<path>` to read a file or a flat directory for batch tools.
+For tools that return files, `--out` sets the destination. By default, the
+CLI writes the result in the current directory using the name chosen by the
+tool. Pass `--force` to overwrite an existing destination.
 
 ```bash
 upeg call --local media.image_convert  -a input=@photo.png -a output_format=webp --out photo.webp
@@ -158,6 +158,7 @@ upeg call --local media.image_convert  -a input=@photo.png -a output_format=svg 
 upeg call --local media.image_convert  -a input=@photo.heic -a output_format=jpeg --out photo.jpeg
 upeg call --local media.image_convert  -a input=@icon.svg  -a output_format=png -a svg_width=512 --out icon.png
 upeg call --local media.images_convert -a images=@photos/  -a output_format=jpeg -a jpeg_quality=85 --out photos.zip
+upeg call --local media.file_metadata -a input=@photo.heic --field result
 upeg call --local media.pdf_inspect    -a input=@doc.pdf --json
 upeg call --local media.pdf_to_markdown -a input=@doc.pdf --field markdown
 upeg call --local media.pdf_compress -a input=@doc.pdf -a target_bytes=2097152 --out doc-small.pdf
@@ -178,6 +179,12 @@ upeg call --local media.pdf_compress -a input=@doc.pdf -a target_bytes=2097152 -
   prints the full option list and per-option ranges.
 - `media.images_convert` — a flat directory of images, including HEIC/HEIF and PDF-compatible AI,
   converted to the selected format in a ZIP; absent from the TUI (batch file tool).
+- `media.file_metadata` inspects one file up to 50 MiB locally with ExifTool,
+  leaving the original unchanged. On Desktop, open **File metadata** to see a
+  summary and browse grouped tags. The CLI returns JSON with the file name and
+  size, available summary fields such as dimensions or GPS coordinates, grouped
+  tags, and warnings. For an unsupported type, it returns the name, size, and a
+  warning. For a source-built CLI, follow the [ExifTool staging instructions](installation.md#cli-tui-mcp-and-http-the-upeg-binary).
 - `media.pdf_inspect` — per-page inspection: `pdf_type`, `page_count`,
   `pages_needing_ocr`. Input ≤ 32 MiB, ≤ 500 pages.
 - `media.pdf_to_markdown` — Markdown plus a JSON `report` whose

@@ -625,7 +625,7 @@ mod tests {
                 .iter()
                 .map(|toolkit| toolkit.tools.len())
                 .sum::<usize>(),
-            80
+            81
         );
         for id in [
             "memo.scratch",
@@ -642,6 +642,21 @@ mod tests {
                     .any(|tool| tool.id == id)
             );
         }
+        let file_metadata = snapshot
+            .toolkits
+            .iter()
+            .find(|toolkit| toolkit.id == "media")
+            .and_then(|toolkit| {
+                toolkit
+                    .tools
+                    .iter()
+                    .find(|tool| tool.id == "media.file_metadata")
+            })
+            .expect("file metadata tool belongs to media");
+        assert_eq!(
+            file_metadata.surfaces,
+            [upeg_core::Surface::Cli, upeg_core::Surface::Desktop],
+        );
     }
 
     #[test]

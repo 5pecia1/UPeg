@@ -1,4 +1,40 @@
 use super::*;
+
+#[test]
+fn exiftool_resources_are_configured_only_for_file_metadata() {
+    let mut command = Command::new("sidecar");
+    set_sidecar_resources(&mut command, "media.file_metadata");
+    let executable = fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
+    let bin_dir = executable.parent().unwrap();
+    let expected = bin_dir.join("exiftool");
+    assert_eq!(
+        command
+            .get_envs()
+            .find(|(name, _)| *name == EXIFTOOL_DIR_ENV)
+            .and_then(|(_, value)| value),
+        Some(expected.as_os_str())
+    );
+
+    set_sidecar_resources(&mut command, "media.image_convert");
+    assert_eq!(
+        command
+            .get_envs()
+            .find(|(name, _)| *name == EXIFTOOL_DIR_ENV)
+            .map(|(_, value)| value),
+        Some(None)
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn exiftool_resources_for_macos_app_use_the_resources_directory() {
+    assert_eq!(
+        exiftool_dir_for_host(Path::new("/Applications/UPeg.app/Contents/MacOS/upeg")),
+        Some(PathBuf::from(
+            "/Applications/UPeg.app/Contents/Resources/exiftool"
+        ))
+    );
+}
 use flate2::{Compression, GzBuilder};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

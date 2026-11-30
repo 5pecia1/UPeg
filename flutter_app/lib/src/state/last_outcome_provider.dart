@@ -57,7 +57,8 @@ final class FreshOutcome extends PinOutcome {
     this.persisted = true,
   });
 
-  final bool persisted;
+  /// Null means persistence was intentionally skipped for this outcome.
+  final bool? persisted;
 }
 
 /// An outcome hydrated from the persisted last-outcome store — the tool
@@ -183,6 +184,13 @@ class LastOutcomeNotifier extends Notifier<Map<PinKey, PinOutcome>> {
     }
     var persisted = true;
     try {
+      if (toolId.value == fileMetadataToolId) {
+        state = <PinKey, PinOutcome>{
+          ...state,
+          pinKey: FreshOutcome(result: outcome, args: args, persisted: null),
+        };
+        return true;
+      }
       ref.read(lastOutcomePersistProvider)(
         boardKey: pinKey.$1.value,
         pinId: pinKey.$2.value,
@@ -256,6 +264,7 @@ class LastOutcomeNotifier extends Notifier<Map<PinKey, PinOutcome>> {
     };
     var changed = false;
     for (final row in rows) {
+      if (row.toolId == fileMetadataToolId) continue;
       final pinId = PinId.tryParse(row.pinId);
       if (pinId == null) continue;
       final pinKey = (boardKey, pinId);

@@ -72,12 +72,16 @@ class CopyToClipboardButton extends ConsumerStatefulWidget {
   const CopyToClipboardButton({
     required this.textToCopy,
     required this.writer,
+    this.textToCopyBuilder,
     this.tooltip,
     this.successKey = 'clipboard.copied',
     super.key,
   });
 
   final String textToCopy;
+
+  /// Computes expensive text only when the user requests a copy.
+  final String Function()? textToCopyBuilder;
   final ClipboardWriter writer;
   final String? tooltip;
   final String successKey;
@@ -114,18 +118,19 @@ class _CopyToClipboardButtonState extends ConsumerState<CopyToClipboardButton> {
       _writing = true;
       _feedbackKey = null;
     });
-    final copiedText = widget.textToCopy;
+    final sourceText = widget.textToCopy;
     final copied = await copyWithFeedback(
       context: context,
       ref: ref,
-      write: () => widget.writer.write(copiedText),
+      write: () =>
+          widget.writer.write(widget.textToCopyBuilder?.call() ?? sourceText),
       showSuccess: false,
     );
     final feedbackKey = copied ? widget.successKey : 'clipboard.copy_failed';
     if (!mounted) return;
     setState(() {
       _writing = false;
-      if (widget.textToCopy == copiedText) _feedbackKey = feedbackKey;
+      if (widget.textToCopy == sourceText) _feedbackKey = feedbackKey;
     });
     _feedbackTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => _feedbackKey = null);
@@ -147,7 +152,12 @@ class _CopyToClipboardButtonState extends ConsumerState<CopyToClipboardButton> {
       child: IconButton(
         tooltip: tooltip,
         icon: Icon(icon, size: 14),
-        onPressed: widget.textToCopy.isNotEmpty && !_writing ? _copy : null,
+        onPressed:
+            (widget.textToCopy.isNotEmpty ||
+                    widget.textToCopyBuilder != null) &&
+                !_writing
+            ? _copy
+            : null,
         padding: const EdgeInsets.all(4),
         constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         visualDensity: VisualDensity.standard,

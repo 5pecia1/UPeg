@@ -40,7 +40,21 @@ case "$MSIX_TEST_MODE" in
   fail) exit 17 ;;
 esac
 EOF
-chmod +x "$WORK/bin/flutter"
+cat > "$WORK/bin/python3" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == */bundle-exiftool.py ]] || exit 97
+case "$2" in
+  stage)
+    mkdir -p "$3"
+    printf 'staged by the bundle builder\n' > "$3/exiftool.exe"
+    ;;
+  check-archive) [ -s "$3" ] ;;
+  *) exit 98 ;;
+esac
+EOF
+chmod +x "$WORK/bin/flutter" "$WORK/bin/python3"
+
 
 run_case() {
   PATH="$WORK/bin:$PATH" UPEG_SOURCE_ROOT="$SRC" UPEG_PACKAGE_OUT="$WORK/packages" \
@@ -56,6 +70,7 @@ done
 printf 'ok - zero, multiple, empty and failed generation reject stale output\n'
 
 run_case one || fail 'one package failed'
+[ -s "$SRC/flutter_app/build/windows/x64/runner/Release/exiftool/exiftool.exe" ] || fail 'ExifTool not staged'
 [ -s "$SRC/flutter_app/build/windows/x64/runner/Release/licenses/heic-rs-LICENSE-MIT" ] || fail 'HEIC MIT license not staged'
 [ -s "$SRC/flutter_app/build/windows/x64/runner/Release/licenses/heic-rs-LICENSE-APACHE" ] || fail 'HEIC Apache license not staged'
 [ -s "$SRC/flutter_app/build/windows/x64/runner/Release/licenses/heic-rs-NOTICE" ] || fail 'HEIC upstream notice not staged'

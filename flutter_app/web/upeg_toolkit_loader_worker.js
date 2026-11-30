@@ -299,6 +299,14 @@ async function handle(message) {
     if (!catalog) throw userError('catalog_not_loaded', 'Toolkit catalog is not ready.');
     const toolkit = catalog.toolkits.find((entry) => entry.id === message.toolkitId);
     if (!toolkit) throw userError('unknown_toolkit', 'Toolkit is unavailable.');
+    if (action === 'dispatch') {
+      const tool = toolkit.tools.find((entry) => entry.id === message.toolId);
+      // Legacy catalogs without a per-tool surface list inherit toolkit availability.
+      if (!tool || (tool.surfaces != null &&
+          (!Array.isArray(tool.surfaces) || !tool.surfaces.includes('Pwa')))) {
+        throw userError('unsupported_tool', 'Tool is unavailable in the browser.');
+      }
+    }
     const instance = await loadToolkit(catalog, toolkit, requestId);
     if (action === 'load') {
       reply(requestId, 'done', { toolkitId: toolkit.id, version: toolkit.version });

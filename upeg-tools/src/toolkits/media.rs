@@ -12,8 +12,8 @@
 //!   `File` input
 //!
 //! The shared File→zip helpers stay here. The `#[cfg(test)] mod tests;` block
-//! lives in `media/tests.rs`. All media tools are pure Rust and compile to
-//! wasm32 — the former PDFium dependency is gone.
+//! lives in `media/tests.rs`. The file metadata inspector uses ExifTool on native
+//! targets. The conversion and extraction engines are pure Rust.
 
 use std::io::{Seek, Write};
 
@@ -280,6 +280,7 @@ fn pdf_skip_notes(skipped: &[String]) -> Option<String> {
     Some(notes)
 }
 
+mod file_metadata;
 mod image_codec;
 mod image_conversion;
 mod image_convert;
@@ -299,6 +300,7 @@ mod pdf_text;
 /// `media.pptx_extract_images` — extract `ppt/media/*` images to a zip.
 mod pptx;
 
+pub use file_metadata::*;
 pub use image_conversion::{
     IMAGE_CONVERT_DEFAULT_BACKGROUND, IMAGE_CONVERT_DEFAULT_QUALITY,
     IMAGE_CONVERT_DEFAULT_SVG_WIDTH, IMAGE_CONVERT_MAX_SVG_WIDTH, ImageConversionOptions,

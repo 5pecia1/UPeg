@@ -120,7 +120,12 @@ class InlineDraftStore extends ChangeNotifier {
         final pinId = PinId.tryParse(row.pinId);
         final toolId = ToolId.tryParse(row.toolId);
         final args = ToolArgs.tryDecodeObject(row.argsJson);
-        if (pinId == null || toolId == null || args == null) continue;
+        if (pinId == null ||
+            toolId == null ||
+            args == null ||
+            toolId.value == fileMetadataToolId) {
+          continue;
+        }
         final pin = (board, pinId);
         if (_drafts.containsKey(pin)) continue;
         _drafts[pin] = args;
@@ -137,7 +142,9 @@ class InlineDraftStore extends ChangeNotifier {
   void _persist(PinKey pinKey) {
     final tool = _tools[pinKey];
     final args = _drafts[pinKey];
-    if (tool == null || args == null) return;
+    if (tool == null || args == null || tool.value == fileMetadataToolId) {
+      return;
+    }
     try {
       save?.call(pinKey, tool, args);
       _saveFailures.remove(pinKey);
@@ -150,7 +157,11 @@ class InlineDraftStore extends ChangeNotifier {
   /// Arms the Pin's save deadline unless one is already running. Without
   /// [save] or a known Tool there is nothing to write, so no timer is made.
   void _schedulePersist(PinKey pinKey) {
-    if (save == null || _tools[pinKey] == null) return;
+    if (save == null ||
+        _tools[pinKey] == null ||
+        _tools[pinKey]?.value == fileMetadataToolId) {
+      return;
+    }
     if (_pendingSaves.containsKey(pinKey)) return;
     _pendingSaves[pinKey] = _timerFactory(saveWindow, () {
       _pendingSaves.remove(pinKey);

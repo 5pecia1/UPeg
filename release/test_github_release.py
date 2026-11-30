@@ -12,9 +12,10 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request
 
 sys.path.insert(0, str(Path(__file__).parent))
-from artifacts import GateError, PUBLIC_TOOLKIT_TARGETS, expected_files, manifest_v2
+from artifacts import (GateError, PUBLIC_TOOLKIT_TARGETS, expected_files, full_profile_for_tag,
+                       manifest_v2, profile_files)
 from github_release import (APIError, Client, DOWNLOAD_GUIDE_MARKER, PrivateRedirect,
-                            digest, finalize, stage)
+                            digest, download_guide, finalize, stage)
 
 REPO = '5pecia1/UPeg'
 TAG = 'v1.2.3'
@@ -91,6 +92,32 @@ class FakeClient:
 
 
 class PublicToolkitVersionTest(unittest.TestCase):
+    def test_v0713_is_the_only_release_without_windows(self):
+        for tag in ('v0.7.12', 'v0.7.13', 'v0.7.13+build.1', 'v0.7.14'):
+            with self.subTest(tag=tag):
+                windows = tag != 'v0.7.13'
+                self.assertEqual(full_profile_for_tag(tag), 'full' if windows else 'linux-macos')
+                files = profile_files(tag[1:], tag, 'public', True)
+                self.assertEqual(f'upeg-{tag}-x86_64.msix' in files, windows)
+                self.assertEqual(f'upeg-{tag}-x86_64-pc-windows-msvc.zip' in files, windows)
+                targets = {target for target in PUBLIC_TOOLKIT_TARGETS
+                           if f'toolkits-{target}-catalog.json' in files}
+                expected = set(PUBLIC_TOOLKIT_TARGETS)
+                if not windows:
+                    expected.remove('x86_64-pc-windows-msvc')
+                self.assertEqual(targets, expected)
+                self.assertIn(f'upeg-{tag}.dmg', files)
+                self.assertIn(f'upeg-{tag}-web.tar.gz', files)
+
+    def test_v0713_download_guide_lists_macos_and_linux(self):
+        tag = 'v0.7.13'
+        files = profile_files(tag[1:], tag, 'public', True)
+        body = download_guide({'tag': tag, 'version': tag[1:], 'files': [{'name': f} for f in files]})
+        self.assertIn('This release has packages for macOS and Linux.', body)
+        self.assertIn(f'upeg-{tag}.dmg)', body)
+        self.assertIn('upeg-0.7.13-1.x86_64.rpm)', body)
+        self.assertNotIn('Windows', body)
+
     def test_v055_public_profile_keeps_the_historical_toolkit_set(self):
         files = expected_files('0.5.5', 'v0.5.5', ['toolkits'])
 

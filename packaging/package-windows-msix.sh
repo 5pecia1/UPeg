@@ -12,6 +12,7 @@ grep -q '^  msix:' "$APP/pubspec.yaml" || {
 }
 [ -d "$RELEASE" ] || { printf 'error: Windows Release build is missing\n' >&2; exit 1; }
 
+python3 "$SCRIPT_DIR/bundle-exiftool.py" stage "$RELEASE/exiftool"
 bash "$SCRIPT_DIR/release-files.sh" stage "$RELEASE/licenses"
 run_dir="$(mktemp -d "${TMPDIR:-/tmp}/upeg-msix.XXXXXX")"
 copy_tmp=''
@@ -28,6 +29,8 @@ if [ "${#packages[@]}" -ne 1 ] || [ ! -s "${packages[0]:-}" ]; then
   printf 'error: expected exactly one new nonempty .msix, found %s\n' "${#packages[@]}" >&2
   exit 1
 fi
+
+python3 "$SCRIPT_DIR/bundle-exiftool.py" check-archive "${packages[0]}"
 
 out="${UPEG_PACKAGE_OUT:-$SOURCE_ROOT/target/packages}/windows"
 mkdir -p "$out"

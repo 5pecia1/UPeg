@@ -56,6 +56,34 @@ ProviderContainer makeContainer({
 }
 
 void main() {
+  test('should retain metadata outcome only in memory', () {
+    var writes = 0;
+    final metadataTool = ToolId.parse(fileMetadataToolId);
+    final container = makeContainer(
+      load: (_) => [
+        LastOutcomeDto(
+          pinId: _first.$2.value,
+          toolId: metadataTool.value,
+          result: _ok,
+          truncated: false,
+          updatedAtMs: 7,
+        ),
+      ],
+      persist: (_, _, _, _, _) => writes++,
+    );
+    final notifier = container.read(lastOutcomeProvider.notifier);
+    notifier.hydrateForBoard(_board);
+    expect(container.read(pinLastOutcomeProvider(_first)), isNull);
+    notifier.record(_first, metadataTool, _ok);
+    expect(container.read(pinLastOutcomeProvider(_first)), isA<FreshOutcome>());
+    expect(writes, 0);
+    expect(
+      (container.read(pinLastOutcomeProvider(_first)) as FreshOutcome)
+          .persisted,
+      isNull,
+    );
+  });
+
   test('record persists both duplicate pins and clear isolates a sibling', () {
     final writes = <(String, CanonicalToolResult)>[];
     final container = makeContainer(

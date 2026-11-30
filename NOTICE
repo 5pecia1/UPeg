@@ -172,6 +172,23 @@ fonts and Rust components; no application license-screen access is assumed.
 
 
 ================================================================================
+5. Native ExifTool distribution
+================================================================================
+
+ExifTool 13.64
+    Copyright 2003–2026, Phil Harvey
+    License: Perl Artistic License (selected)
+    Upstream: https://exiftool.org/
+    Full text and runtime attributions in native packages:
+    exiftool/Artistic and exiftool/README-redistribution.txt.
+    The Windows package includes the upstream Strawberry Perl runtime and its
+    redistributable third-party license set. The Linux package includes a
+    relocatable build of Perl 5.42.2 from unmodified upstream source. On macOS
+    the app calls /usr/bin/perl, supplied by Apple on supported releases
+    through macOS 26.
+
+
+================================================================================
 pdf-inspector MIT license
 ================================================================================
 

@@ -20,9 +20,10 @@ curl -fsSL https://raw.githubusercontent.com/5pecia1/UPeg/main/install.sh | sh
 ```
 
 This installs the latest published CLI at `~/.local/bin/upeg` without `sudo` or
-Rust and checks the archive's SHA256 before installation.
-Run the same command again to update that CLI. It does not install or
-update the desktop app. Windows and Intel Mac CLI installation are not supported
+Rust and checks the archive's SHA256 before installation. When the archive
+includes ExifTool, the installer keeps it beside the CLI and updates the
+`upeg` symlink in one step. Run the same command to update the CLI. It does not
+install or update the desktop app. Windows and Intel Mac CLI installation are not supported
 by this script; use the choices below.
 
 If your shell cannot find `upeg`, add the following line to your shell's startup
@@ -58,11 +59,20 @@ MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
 | Windows x86_64 | `upeg-v<version>-x86_64.msix` (see its signing limitation below) | `upeg-v<version>-x86_64-pc-windows-msvc.zip` |
 | Web deployment | `upeg-v<version>-web.tar.gz`, for site operators | Not a desktop or CLI installer |
 
+**Windows release note:** v0.7.13 does not include Windows builds. For Windows,
+download the CLI ZIP or desktop MSIX from the [v0.7.12 release](https://github.com/5pecia1/UPeg/releases/tag/v0.7.12).
+Check a later release's asset list before upgrading to a newer version.
+
 Download the selected package and its same-named `.sha256` file. You do not
 need to download `toolkits-*` files manually: the app or CLI selects the current
 OS/CPU catalog and fetches a versioned pack when its Tool is first used. The
 verified cache can be used offline afterwards. `release-manifest.json` is the
 complete release inventory of filenames, sizes, and SHA256 digests.
+
+Native packages with File Metadata include ExifTool. The Linux and Windows
+packages include the interpreter it needs. The macOS app and CLI use the
+`/usr/bin/perl` supplied by Apple through macOS 26. Extract or install the whole
+package to keep the files it needs together.
 
 ## Check a manual download
 
@@ -95,19 +105,20 @@ Continue only when the checksum matches.
 ### macOS Apple Silicon and Linux
 
 The curl installer above is the usual path. To install an archive manually,
-verify it first, then extract it and copy its CLI into a directory on your `PATH`:
+verify it first, then extract it into a directory you plan to keep:
 
 ```sh
-archive='downloaded-cli-archive.tar.gz'
-tar -xzf "$archive"
-mkdir -p "$HOME/.local/bin"
-install -m 755 "${archive%.tar.gz}/upeg" "$HOME/.local/bin/upeg"
-export PATH="$HOME/.local/bin:$PATH"
-upeg --version
+archive="$HOME/Downloads/downloaded-cli-archive.tar.gz"
+name=${archive##*/}
+mkdir -p "$HOME/.local/lib/upeg"
+tar -xzf "$archive" -C "$HOME/.local/lib/upeg"
+cli="$HOME/.local/lib/upeg/${name%.tar.gz}"
+"$cli/upeg" --version
+export PATH="$cli:$PATH"
 ```
 
 Use the release's original archive filename, which is also the extracted
-directory name. See the PATH instructions above to retain the setting.
+directory name. Add that directory to your shell profile to retain the setting.
 
 ### Windows CLI
 
@@ -168,6 +179,10 @@ and link `/usr/bin/upeg-app`. Launch it from the application menu or run
 rpm over a local source build, remove that build's desktop-entry override at
 `~/.local/share/applications/io.github._5pecia1.upeg.desktop`.
 
+The Linux file chooser uses Zenity, KDialog, or Qarma, depending on your
+desktop. If the chooser is unavailable, drag a file from your file manager
+into the tool's file input.
+
 ### Windows desktop
 
 The currently published MSIX is unsigned, so standard Windows installation may
@@ -227,7 +242,7 @@ remain unsigned development artifacts.
 
 ### CLI, TUI, MCP, and HTTP — the `upeg` binary
 
-One Rust toolchain covers all of these; they ship in a single binary. You
+One Rust toolchain builds the `upeg` binary for all of these commands. You
 need:
 
 - **Git**
@@ -251,6 +266,18 @@ your `PATH` (rustup normally adds it). To build without installing, run
 `cargo build --release -p upeg-cli` and call the binary as
 `./target/release/upeg`.
 
+To enable File Metadata in a source-built CLI, stage the verified ExifTool
+distribution beside the executable. Without it, File Metadata reports that the
+bundled ExifTool reader is unavailable. Install `just` with
+`cargo install just --locked`. Staging also requires Python 3.12+ and curl. On
+Linux it requires a C compiler and make to build the included Perl runtime.
+
+```sh
+just prepare-exiftool "$HOME/.cargo/bin"   # cargo install
+just prepare-exiftool target/release       # cargo build --release
+just prepare-exiftool                     # cargo build (target/debug)
+```
+
 Optional but recommended:
 
 ```bash
@@ -270,6 +297,8 @@ The Desktop and PWA surfaces are Flutter apps over a Rust bridge
 (`flutter_rust_bridge`). Building them additionally requires:
 
 - **Flutter SDK** — <https://docs.flutter.dev/get-started/install>
+- **Python 3.12+ and curl** for staging ExifTool in native desktop builds.
+  Linux also needs a C compiler and make for its Perl runtime
 - **`just`** — `cargo install just --locked`
 - **Linux desktop dependencies** for `flutter run -d linux` /
   `flutter-build-linux`: `libgtk-3-dev`, `pkg-config`,
@@ -305,8 +334,11 @@ window forward. A terminal relaunch prints one stderr line:
 
 On macOS, use `cd flutter_app && flutter run -d macos --release` for a local
 release run, or `just flutter-build-macos` from the repository root to build
-the release `.app`. The DMG made by `just package-macos-dmg` contains that app
-bundle. Its app icon and menu bar template icon are bundled; no separate icon
+the release `.app`. Xcode stages ExifTool before signing the app. Use
+`just flutter-build-linux` or `just flutter-build-windows` to stage ExifTool for
+a local desktop build on those platforms. The DMG made by
+`just package-macos-dmg` contains the macOS app bundle. Its app icon and menu
+bar template icon are bundled; no separate icon
 registration step is needed. Local builds remain unsigned. Official releases
 sign the app, then sign, notarize and staple its DMG. For downloaded packages,
 use the [macOS installation steps](#macos-desktop).

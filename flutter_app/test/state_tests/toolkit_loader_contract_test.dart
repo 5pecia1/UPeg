@@ -14,6 +14,14 @@ void main() {
           'web': <String, Object?>{'wasm': '/toolkits/text.wasm'},
           'tools': <Object?>[
             <String, Object?>{'id': 'text.trim'},
+            <String, Object?>{
+              'id': 'text.web',
+              'surfaces': ['Desktop', 'Pwa'],
+            },
+            <String, Object?>{
+              'id': 'text.native',
+              'surfaces': ['Cli', 'Desktop'],
+            },
           ],
         },
         <String, Object?>{
@@ -26,7 +34,10 @@ void main() {
       ],
     });
 
-    expect(catalog.toolkitByToolId, <String, String>{'text.trim': 'text'});
+    expect(catalog.toolkitByToolId, <String, String>{
+      'text.trim': 'text',
+      'text.web': 'text',
+    });
   });
 
   test('rejects_a_catalog_without_a_digest_or_toolkit_list', () {

@@ -30,6 +30,7 @@ const MAX_EXPANDED_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 const MAX_RESPONSE_BYTES: u64 = upeg_core::MAX_UNTRUSTED_OUTPUT_WIRE_BYTES;
 const PROCESS_TIMEOUT: Duration = Duration::from_secs(120);
+const EXIFTOOL_DIR_ENV: &str = "UPEG_EXIFTOOL_DIR";
 
 #[cfg(any(unix, windows))]
 type ManagedChild = command_group::GroupChild;
@@ -623,6 +624,24 @@ impl Drop for ChildGuard {
     }
 }
 
+fn exiftool_dir_for_host(executable: &Path) -> Option<PathBuf> {
+    let bin_dir = executable.parent()?;
+    if cfg!(target_os = "macos") && bin_dir.ends_with(Path::new("Contents/MacOS")) {
+        return Some(bin_dir.parent()?.join("Resources/exiftool"));
+    }
+    Some(bin_dir.join("exiftool"))
+}
+
+fn set_sidecar_resources(command: &mut Command, tool_id: &str) {
+    command.env_remove(EXIFTOOL_DIR_ENV);
+    if tool_id == "media.file_metadata"
+        && let Ok(executable) = std::env::current_exe().and_then(fs::canonicalize)
+        && let Some(directory) = exiftool_dir_for_host(&executable)
+    {
+        command.env(EXIFTOOL_DIR_ENV, directory);
+    }
+}
+
 fn execute(
     path: &Path,
     abi: &str,
@@ -644,6 +663,7 @@ fn execute_with_timeout(
         serde_json::to_vec(&request).map_err(|error| NativeError::Process(error.to_string()))?;
     request_bytes.push(b'\n');
     let mut command = Command::new(path);
+    set_sidecar_resources(&mut command, tool_id);
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/identity.dart' show fileMetadataToolId;
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/rust/api/tools/presentation_view.dart';
 import 'package:upeg/src/rust/canonical_tool_result_view.dart';
@@ -18,6 +19,7 @@ import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/copy_to_clipboard_button.dart';
 import 'package:upeg/src/widgets/copyable_outcome_text.dart';
 import 'package:upeg/src/widgets/expanded_modal/error_details_block.dart';
+import 'package:upeg/src/widgets/expanded_modal/file_metadata_output.dart';
 import 'package:upeg/src/widgets/expanded_modal/structured_output.dart';
 import 'package:upeg/src/widgets/expanded_modal/presentation_collection.dart';
 import 'package:upeg/src/widgets/expanded_modal/presentation_table.dart';
@@ -68,8 +70,14 @@ class OutcomeBlock extends ConsumerWidget {
           ? ResultInputRelation.previous
           : ResultInputRelation.current,
     );
-    final outputRows = outcome.displayRows(outputFields);
-    final resolvedView = tool.presentation == null || !outcome.ok
+    final metadataValue = tool.id == fileMetadataToolId && outcome.ok
+        ? outcome.structuredValues['result']
+        : null;
+    final isMetadata = metadataValue is Map<String, dynamic>;
+    final outputRows = isMetadata
+        ? <CanonicalOutputDisplayRow>[]
+        : outcome.displayRows(outputFields);
+    final resolvedView = isMetadata || tool.presentation == null || !outcome.ok
         ? null
         : ref.watch(presentationViewResolverProvider)(
             toolId: tool.id,
@@ -168,7 +176,25 @@ class OutcomeBlock extends ConsumerWidget {
                   style: TextStyle(color: tokens.warn, fontSize: 11),
                 ),
               ),
-          if (hasRichView)
+          if (isMetadata)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: CopyToClipboardButton(
+                    textToCopy: '',
+                    textToCopyBuilder: () => const JsonEncoder.withIndent(
+                      '  ',
+                    ).convert(metadataValue),
+                    writer: writer,
+                    successKey: successKey,
+                  ),
+                ),
+                FileMetadataOutput(value: metadataValue, tokens: tokens),
+              ],
+            )
+          else if (hasRichView)
             RichPresentationPanel(
               view: richView!,
               tokens: tokens,

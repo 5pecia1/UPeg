@@ -340,7 +340,9 @@ pub fn register_web_capabilities() -> Result<(), String> {
                         continue;
                     }
                     for tool in toolkit.tools {
-                        if tool.invoker != Invoker::Function {
+                        if tool.invoker != Invoker::Function
+                            || !tool.surfaces.contains(&Surface::Pwa)
+                        {
                             continue;
                         }
                         let meta = upeg_runtime::toolbox_tool(&tool.id)

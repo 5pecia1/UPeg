@@ -74,9 +74,10 @@ and open a new terminal.
 
 For a **desktop window**, choose a GUI package from the
 [latest release](https://github.com/5pecia1/UPeg/releases/latest): the universal
-macOS DMG, a Linux x86_64 `.deb` / `.rpm` / AppImage, or the Windows x86_64 MSIX.
-Intel Macs have the universal GUI package; the CLI installer has no Intel Mac
-build. Windows CLI installation uses the ZIP download. The currently published
+macOS DMG or a Linux x86_64 `.deb` / `.rpm` / AppImage. **v0.7.13 has no Windows
+packages**; Windows users can download the CLI ZIP or desktop MSIX from
+[v0.7.12](https://github.com/5pecia1/UPeg/releases/tag/v0.7.12). Intel Macs
+have the universal GUI package; the CLI installer has no Intel Mac build. The
 Windows MSIX is unsigned and may fail to install on standard Windows; see the
 [manual installation steps](docs/guides/installation.md#choose-a-download).
 The CLI installer does not install or update the GUI app.

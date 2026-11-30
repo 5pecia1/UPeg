@@ -584,6 +584,21 @@ fn structured_success(primary_output_id: &str, outputs: Vec<OutputEntry>) -> Too
 
 #[cfg(feature = "media")]
 fn register_media_dispatchers() {
+    #[cfg(not(target_arch = "wasm32"))]
+    register_runtime_dispatcher(crate::FILE_METADATA_TOOL_ID, |args| {
+        match read_file(args, "input").and_then(|input| crate::file_metadata(&input)) {
+            Ok(value) => structured_success(
+                crate::FILE_METADATA_RESULT_OUTPUT_ID,
+                vec![OutputEntry {
+                    id: crate::FILE_METADATA_RESULT_OUTPUT_ID.into(),
+                    label: None,
+                    kind: OutputKind::Json,
+                    value: OutputValue::Json(value),
+                }],
+            ),
+            Err(message) => tool_failure("tool_error", message),
+        }
+    });
     register_single_output_dispatcher(crate::IMAGE_CONVERT_TOOL_ID, |args| {
         crate::image_convert(
             &read_file(args, "input")?,
