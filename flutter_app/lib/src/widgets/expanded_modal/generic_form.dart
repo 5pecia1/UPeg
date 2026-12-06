@@ -32,6 +32,7 @@ import 'package:upeg/src/widgets/expanded_modal/file_selection_policy_adapter.da
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 
 part 'generic_form_controller.dart';
+part 'generic_form_keyboard.dart';
 
 const int _datePickerYearRange = 100;
 const double _expandedFieldSpacing = 12;
@@ -58,6 +59,7 @@ class GenericFormWidget extends ConsumerStatefulWidget {
     required this.controller,
     this.onValidationChanged,
     this.compact = false,
+    this.autofocus = false,
     this.boundInputKeys = const <String>{},
     this.semanticsHint,
     super.key,
@@ -71,6 +73,7 @@ class GenericFormWidget extends ConsumerStatefulWidget {
   /// spacing so the form fits a pin. The expanded modal leaves this false
   /// for the full layout.
   final bool compact;
+  final bool autofocus;
   final Set<String> boundInputKeys;
 
   /// Read out by assistive technology with each field of the compact layout
@@ -95,6 +98,12 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
       <String, TextEditingController>{};
 
   bool _allOk = false;
+  final FocusNode _initialFieldFocus = FocusNode(
+    debugLabel: 'modal-first-field',
+  );
+  String? _initialFieldKey;
+  FocusNode? _focusFor(InputFieldDto field) =>
+      _initialFieldKey == field.key ? _initialFieldFocus : null;
 
   /// Required-field errors are noisy on a newly opened form, but the Run
   /// gate must still start closed. This flag belongs to the widget instance
@@ -124,11 +133,15 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onValidationChanged?.call(_allOk);
+      if (widget.autofocus && _initialFieldKey != null) {
+        _initialFieldFocus.requestFocus();
+      }
     });
   }
 
   @override
   void dispose() {
+    _initialFieldFocus.dispose();
     for (final controller in _textControllers.values) {
       controller.dispose();
     }
@@ -298,7 +311,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
   /// to enter, so it wins over the label (a macro-declared input's label is
   /// just its key, e.g. `input`).
   Widget _compactHint(InputFieldDto field) => CompactFieldHint(
-    text: _nonEmpty(field.description) ?? _fieldLabel(field),
+    text: _nonEmpty(_fieldDescription(field)) ?? _fieldLabel(field),
     isRequired: field.required_,
     style: Theme.of(context).textTheme.labelMedium,
   );
@@ -333,6 +346,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
               _validationText(widget.controller.value(field.key)).isNotEmpty,
         )
         .toList();
+    _chooseInitialField(visible, bound);
     return FocusTraversalGroup(
       policy: WidgetOrderTraversalPolicy(),
       child: Focus(
@@ -405,34 +419,6 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
     );
   }
 
-  KeyEventResult _onFormKeyEvent(FocusNode node, KeyEvent event) {
-    if (primaryFocusIsInsideEmbedBody() &&
-        primaryFocusIsEditableText() &&
-        event.logicalKey != LogicalKeyboardKey.tab) {
-      return KeyEventResult.ignored;
-    }
-    final cmd = resolveKeyboardCommand(
-      ref,
-      event,
-      scope: KeyboardScopeDto.form,
-    );
-    return switch (cmd) {
-      KeyboardCommandDto_FocusNext() => _focusNext(),
-      KeyboardCommandDto_FocusPrevious() => _focusPrevious(),
-      _ => KeyEventResult.ignored,
-    };
-  }
-
-  KeyEventResult _focusNext() {
-    FocusScope.of(context).nextFocus();
-    return KeyEventResult.handled;
-  }
-
-  KeyEventResult _focusPrevious() {
-    FocusScope.of(context).previousFocus();
-    return KeyEventResult.handled;
-  }
-
   Widget _buildField(InputFieldDto field) {
     final built = switch (field.fieldType) {
       InputFieldType_Text() => _textField(field, multiline: false),
@@ -491,6 +477,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
       },
       child: TextFormField(
         key: Key('field-${field.key}'),
+        focusNode: _focusFor(field),
         initialValue: _seedTextFor(field),
         decoration: _decoration(field),
         style: _fieldStyle,
@@ -553,6 +540,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
   }) {
     return TextFormField(
       key: Key('field-${field.key}'),
+      focusNode: _focusFor(field),
       initialValue: _seedTextFor(field),
       decoration: _decoration(field),
       style: _fieldStyle,
@@ -590,7 +578,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
         title: Text(_decoratedLabel(field)),
         // A switch has no InputDecoration, so the declared description
         // rides the list tile's own subtitle slot.
-        subtitle: switch (_nonEmpty(field.description)) {
+        subtitle: switch (_nonEmpty(_fieldDescription(field))) {
           final description? => Text(
             description,
             style: Theme.of(
@@ -640,7 +628,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
     return FileInputField(
       key: Key('field-${field.key}'),
       label: _decoratedLabel(field),
-      description: field.description,
+      description: _fieldDescription(field),
       value: current,
       policy: fileSelectionPolicyFromDto(policy),
       pickerBridge: ref.read(filePickerBridgeProvider),
@@ -729,6 +717,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
       },
       child: TextFormField(
         key: Key('field-${field.key}'),
+        focusNode: _focusFor(field),
         initialValue: _seedTextFor(field),
         decoration: _decoration(field),
         maxLines: null,
@@ -750,6 +739,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
     };
     return TextFormField(
       key: Key('field-${field.key}'),
+      focusNode: _focusFor(field),
       controller: _textControllerFor(field.key, currentPath),
       style: _fieldStyle,
       decoration: _decoration(
@@ -789,6 +779,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
   Widget _urlField(InputFieldDto field) {
     return TextFormField(
       key: Key('field-${field.key}'),
+      focusNode: _focusFor(field),
       initialValue: _seedTextFor(field),
       decoration: _decoration(field),
       style: _fieldStyle,
@@ -881,7 +872,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
           // Chips carry no InputDecoration either; the description gets
           // its own line above them (full layout only — a tile has no
           // room for it).
-          if (_compact ? null : _nonEmpty(field.description)
+          if (_compact ? null : _nonEmpty(_fieldDescription(field))
               case final description?)
             Padding(
               padding: const EdgeInsets.only(bottom: UpegSizing.radius2),
@@ -958,8 +949,24 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
     final key = isImageConversionTool(widget.tool.id)
         ? imageConversionLabelKey(field.key)
         : null;
-    return key == null ? field.label : t(ref, key);
+    return key == null
+        ? toolMetadata(
+            ref,
+            widget.tool,
+            key: 'label',
+            fallback: field.label,
+            fieldKey: field.key,
+          )
+        : t(ref, key);
   }
+
+  String _fieldDescription(InputFieldDto field) => toolMetadata(
+    ref,
+    widget.tool,
+    key: 'description',
+    fallback: field.description ?? '',
+    fieldKey: field.key,
+  );
 
   String _decoratedLabel(InputFieldDto field) {
     final label = _fieldLabel(field);
@@ -971,7 +978,7 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
   /// layout for fields that declare neither.
   String? _helperTextFor(InputFieldDto field) {
     final parts = <String>[
-      ?_nonEmpty(field.description),
+      ?_nonEmpty(_fieldDescription(field)),
       ?_rangeHint(field.constraints?.number),
     ];
     return parts.isEmpty ? null : parts.join(_hintSeparator);

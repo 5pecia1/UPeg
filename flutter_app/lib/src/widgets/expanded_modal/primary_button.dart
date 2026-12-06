@@ -23,7 +23,7 @@ class ExpandedModalPrimaryButton extends StatelessWidget {
   final String? trailingHint;
   final VoidCallback onPressed;
 
-  /// When `false`, the InkWell ignores taps and the accent dims so the
+  /// When `false`, the button ignores taps and the accent dims so the
   /// user sees the field validators block dispatch.
   final bool enabled;
 
@@ -37,54 +37,69 @@ class ExpandedModalPrimaryButton extends StatelessWidget {
     final tintedBg = enabled
         ? tokens.accent
         : tokens.accent.withValues(alpha: 0.4);
-    return InkWell(
-      onTap: enabled ? onPressed : null,
-      borderRadius: BorderRadius.circular(UpegSizing.radius1),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: tintedBg,
-          borderRadius: BorderRadius.circular(UpegSizing.radius1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (loading) ...[
-              SizedBox(
-                key: const Key('expanded-modal-run-progress'),
-                width: 12,
-                height: 12,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(tokens.onAccent),
-                ),
+    return FilledButton(
+      onPressed: enabled ? onPressed : null,
+      style:
+          FilledButton.styleFrom(
+            backgroundColor: tintedBg,
+            disabledBackgroundColor: tintedBg,
+            foregroundColor: tokens.onAccent,
+            disabledForegroundColor: tokens.onAccent,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            minimumSize: Size.zero,
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(UpegSizing.radius1),
+            ),
+          ).copyWith(
+            side: WidgetStateProperty.resolveWith(
+              (states) => BorderSide(
+                color: states.contains(WidgetState.focused)
+                    ? tokens.focusRing
+                    : Colors.transparent,
+                width: 2,
               ),
-              const SizedBox(width: 8),
-            ],
+            ),
+          ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (loading) ...[
+            SizedBox(
+              key: const Key('expanded-modal-run-progress'),
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation<Color>(tokens.onAccent),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: upegMonoFontFamily,
+              fontFamilyFallback: upegMonoFontFamilyFallback,
+              fontSize: 12,
+              color: tokens.onAccent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (trailingHint != null) ...[
+            const SizedBox(width: 6),
             Text(
-              label,
+              trailingHint!,
               style: TextStyle(
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 12,
+                fontSize: 10,
                 color: tokens.onAccent,
-                fontWeight: FontWeight.w600,
               ),
             ),
-            if (trailingHint != null) ...[
-              const SizedBox(width: 6),
-              Text(
-                trailingHint!,
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 10,
-                  color: tokens.onAccent,
-                ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

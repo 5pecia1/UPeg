@@ -18,7 +18,10 @@ import 'package:upeg/src/widgets/palette_overlay.dart';
 import '../test_helpers/fake_keyboard_resolver.dart';
 import '../test_helpers/pegboard_selection_overrides.dart';
 
+part 'palette_overlay_discovery_cases.dart';
+
 const Map<String, Map<LocaleDto, String>> _fakeCatalog = {
+  ..._discoveryTranslations,
   'modal.pin.failed_generic': {
     LocaleDto.en: 'Could not pin tool. Try again.',
     LocaleDto.ko: '도구를 핀으로 추가하지 못했습니다. 다시 시도하세요.',
@@ -97,10 +100,18 @@ Widget _harness({
   String? currentBoardKey,
   AddPinMutator? addPin,
   List<ToolDto>? tools,
+  List<PlacementDto> placements = const [],
 }) {
   return ProviderScope(
     overrides: [
       ...pegboardSelectionOverrides(boardKey: currentBoardKey),
+      layoutLoaderProvider.overrideWithValue(
+        (query) => LayoutSnapshotDto(
+          boardKey: query.boardKey.value,
+          boardCols: 6,
+          placements: placements,
+        ),
+      ),
       paletteSearcherProvider.overrideWith((ref) {
         return (query) {
           final needle = query.toLowerCase();
@@ -234,6 +245,8 @@ void main() {
         expect(find.byKey(const Key('palette-empty-hint')), findsNothing);
       },
     );
+
+    _paletteDiscoveryCases();
 
     testWidgets(
       'paletteoverlay_adds_a_new_pin_each_time_for_the_current_board',
@@ -438,9 +451,10 @@ void main() {
       expect(find.text('hex → dec'), findsOneWidget);
     });
 
-    testWidgets('a_paletteoverlay_row_shows_the_pinkind_badge', (tester) async {
-      // H11 — each palette row mounts a `KindBadge(pinKind: ...)` so
-      // the user can tell at a glance what kind of pin the result is.
+    testWidgets('paletteoverlay_discloses_identity_for_the_highlighted_row', (
+      tester,
+    ) async {
+      // Identity is progressively disclosed on the highlighted result.
       const hits = [
         PaletteHit(
           id: 'num.hex_to_decimal',
@@ -463,9 +477,21 @@ void main() {
       await tester.enterText(find.byType(TextField), 'o');
       await tester.pumpAndSettle();
 
-      // Every visible row should mount a KindBadge — assert at least
-      // one per hit.
-      expect(find.byType(KindBadge), findsNWidgets(hits.length));
+      expect(find.byType(KindBadge), findsOneWidget);
+      expect(
+        find.byKey(const Key('palette-kind-badge-num.hex_to_decimal')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('palette-kind-badge-web.transform_tools')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('palette-kind-badge-num.hex_to_decimal')),
+        findsNothing,
+      );
     });
 
     testWidgets('paletteoverlay_shows_no_results_when_nothing_matches', (

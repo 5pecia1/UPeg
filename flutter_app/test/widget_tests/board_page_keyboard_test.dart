@@ -17,6 +17,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/pages/board_page.dart';
+import 'package:upeg/src/pages/expanded_modal_page.dart';
+import 'package:upeg/src/pages/tool_directory_page.dart';
+import 'package:upeg/src/rust/api/palette.dart';
+import 'package:upeg/src/rust/api/pin_activation.dart';
+import 'package:upeg/src/rust/api/tools.dart';
+import 'package:upeg/src/state/palette_provider.dart';
 import 'package:upeg/src/platform/keyboard_label.dart';
 import 'package:upeg/src/rust/api/keyboard.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
@@ -25,6 +31,8 @@ import 'package:upeg/src/widgets/cheatsheet_overlay.dart';
 import 'package:upeg/src/widgets/palette_overlay.dart';
 
 import '../test_helpers/board_page_harness.dart';
+import '../test_helpers/fake_keyboard_resolver.dart';
+import '../test_helpers/tool_fixture.dart';
 
 void main() {
   group('BoardPage keyboard wiring', () {
@@ -52,6 +60,63 @@ void main() {
         },
       );
     }
+
+    testWidgets('should open the directory from the focused toolbar button', (
+      tester,
+    ) async {
+      const directoryButton = Key('open-tool-directory-btn');
+      final robot = BoardKeyboardRobot(tester);
+      await tester.pumpWidget(
+        boardPageHarness(
+          resolver: noKeyboardCommand,
+          extraOverrides: [
+            paletteSearcherProvider.overrideWithValue((_) => []),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await robot.tabToControl(directoryButton);
+      await robot.press(LogicalKeyboardKey.enter);
+
+      robot.expectTypeVisible(ToolDirectoryPage, true);
+      robot.expectVisible(const Key('palette-query-field'), false);
+    });
+
+    testWidgets(
+      'selection from the palette restores the invoking toolbar control after modal Escape',
+      (tester) async {
+        const paletteButton = Key('open-palette-btn');
+        const hit = PaletteHit(
+          id: 'num.hex_to_decimal',
+          label: 'Hex to Decimal',
+          description: '',
+          score: 1,
+          pinKind: PinKindDto.inline,
+        );
+        final robot = BoardKeyboardRobot(tester);
+        await tester.pumpWidget(
+          boardPageHarness(
+            resolver: fakeKeyboardResolver,
+            tools: [fixtureToolDto(id: hit.id, label: hit.label)],
+            pinActivation: ({required toolId, required argsJson}) =>
+                PinActivationDto_OpenModal(toolId: toolId.value),
+            extraOverrides: [
+              paletteSearcherProvider.overrideWithValue((_) => [hit]),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await robot.tabToControl(paletteButton);
+        await robot.press(LogicalKeyboardKey.enter);
+        robot.expectVisible(const Key('palette-query-field'), true);
+        await robot.press(LogicalKeyboardKey.enter);
+        expect(find.byType(ExpandedModalPage), findsOneWidget);
+        await robot.press(LogicalKeyboardKey.escape);
+        expect(find.byType(ExpandedModalPage), findsNothing);
+        robot.expectControlFocus(paletteButton);
+      },
+    );
 
     testWidgets('should cycle boards in both directions with Ctrl+Tab', (
       tester,

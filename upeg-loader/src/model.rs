@@ -6,6 +6,7 @@ use upeg_core::{
     ChoiceOption, ChoiceSpec, FieldConstraints, IO_TYPE_LIST, InputFieldSpec, InputName,
     OutputFieldSpec, OutputKind,
 };
+use upeg_runtime::ToolTranslations;
 mod boards;
 mod chain;
 mod input;
@@ -65,6 +66,10 @@ pub struct ToolEntryToml {
     /// Human-readable tool description.
     #[serde(default)]
     pub description: Option<String>,
+    /// Optional English and Korean display text. Omitted and empty strings use the base
+    /// manifest text. Input and output translations use declared field names.
+    #[serde(default)]
+    pub i18n: Option<ToolTranslations>,
     /// Typed input fields accepted by this tool. Omit for tools with no inputs.
     #[serde(default)]
     pub inputs: Vec<InputFieldToml>,
@@ -248,6 +253,10 @@ pub struct ToolToml {
     /// Human-readable tool description.
     #[serde(default)]
     pub description: Option<String>,
+    /// Optional English and Korean display text. Omitted and empty strings use the base
+    /// manifest text. Input and output translations use declared field names.
+    #[serde(default)]
+    pub i18n: Option<ToolTranslations>,
     /// Typed input fields accepted by this tool. Omit for tools with no inputs.
     #[serde(default)]
     pub inputs: Vec<InputFieldToml>,

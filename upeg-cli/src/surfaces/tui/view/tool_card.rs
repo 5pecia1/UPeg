@@ -12,6 +12,7 @@ use upeg_runtime::ToolMetaRuntimeExt;
 use crate::i18n::t;
 
 use super::super::style::pin_color_or_fallback;
+use super::super::tool_text::ToolText;
 
 pub(super) fn render_tool_card(
     frame: &mut Frame,
@@ -39,20 +40,21 @@ pub(super) fn render_tool_card(
     } else {
         Style::default().fg(Color::White)
     };
+    let text = ToolText::new(Some(tool), locale);
     let marker = if selected { "▶ " } else { "  " };
     let inner_width = area.width.saturating_sub(2);
     let label_width = inner_width.saturating_sub(marker.len() as u16);
     let mut lines = vec![
         Line::from(vec![
             Span::styled(marker.to_string(), header_style),
-            Span::styled(clip(tool.display_label, label_width), header_style),
+            Span::styled(clip(text.display_label(tool), label_width), header_style),
         ]),
         Line::from(Span::styled(
             clip(tool.id, inner_width),
             Style::default().fg(Color::Gray),
         )),
         Line::from(Span::styled(
-            clip(tool.description, inner_width),
+            clip(text.description(tool), inner_width),
             Style::default().fg(Color::White),
         )),
     ];

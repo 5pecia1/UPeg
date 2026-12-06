@@ -10,12 +10,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/pages/expanded_modal_page.dart';
+import 'package:upeg/src/pages/embed_page.dart';
+import 'package:upeg/src/platform/web_tool_entry.dart';
+import 'package:upeg/src/platform/web_tool_history.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
+import 'package:upeg/src/rust/api/pin_activation.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/pin_provider.dart';
+import 'package:upeg/src/state/pin_activation_provider.dart';
 import 'package:upeg/src/widgets/controlled_embed/surface.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
+import 'package:upeg/src/widgets/web_tool_ready.dart';
 
 /// Result of resolving a placement/hit to a tool before opening the
 /// modal. Exposed so callers can decide what to do when the tool isn't
@@ -57,6 +63,8 @@ Future<ExpandedModalOpenResult> openExpandedModalForToolId(
   ToolId toolId, {
   ToolArgs? initialInput,
   PinKey? pinKey,
+  WebToolEntry? webEntry,
+  String? hostHint,
 }) async {
   var tool = ref.read(toolByIdProvider(toolId));
   if (tool == null) {
@@ -71,6 +79,40 @@ Future<ExpandedModalOpenResult> openExpandedModalForToolId(
   }
   if (tool == null) {
     return ExpandedModalToolUnknown(toolId);
+  }
+  final isUrlBackedEmbed =
+      webEntry != null &&
+      tool.pinKind == PinKindDto.embed &&
+      ref.read(pinActivationProvider)(
+            toolId: toolId,
+            argsJson: ToolArgs.emptyJson,
+          )
+          is PinActivationDto_OpenEmbed;
+  if (webEntry != null &&
+      (isUrlBackedEmbed || tool.pinKind == PinKindDto.controlledEmbed)) {
+    final content = isUrlBackedEmbed
+        ? EmbedPage(tool: tool, webEntry: webEntry, hostHint: hostHint)
+        : ControlledEmbedSurface(
+            tool: tool,
+            pinKey: pinKey,
+            webEntry: webEntry,
+            hostHint: hostHint,
+          );
+    await pushPublishedToolSurface(
+      context,
+      webEntry,
+      () => DialogRoute<void>(
+        context: context,
+        animationStyle: AnimationStyle.noAnimation,
+        builder: (_) => WebToolReady(
+          enabled: true,
+          child: Dialog(
+            child: SizedBox(width: 640, height: 640, child: content),
+          ),
+        ),
+      ),
+    );
+    return ExpandedModalOpened(tool);
   }
   // ControlledEmbed pins are inline (bodyOverride) on the board.
   // Callers that reach this helper from a non-board surface
@@ -87,6 +129,8 @@ Future<ExpandedModalOpenResult> openExpandedModalForToolId(
     tool,
     initialInput: initialInput,
     pinKey: pinKey,
+    webEntry: webEntry,
+    hostHint: hostHint,
   );
   return ExpandedModalOpened(tool);
 }

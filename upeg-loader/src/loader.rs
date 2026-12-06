@@ -10,15 +10,16 @@ use crate::parse::controlled_embed::{binding_wait_from_toml, parse_selector_bind
 use crate::parse::parse_toolkit_full;
 use crate::parse::{SkippedTool, parse_manifest};
 use std::path::Path;
+use std::sync::Arc;
 use upeg_core::{
     ControlledEmbedSettings, ControlledEmbedUserAgent, ControlledEmbedViewport,
     ControlledEmbedViewportPreset, ToolMeta, ToolkitMeta,
 };
 use upeg_runtime::{
     SelectorBinding, TriggerBinding, clear_embed_url, register_embed_url,
+    register_runtime_dispatcher, register_single_text_runtime_dispatcher,
     set_controlled_embed_settings, set_selector_bindings, set_tool_credential_names,
-    set_trigger_bindings, toolbox_add_single_text_tool_with_dispatcher,
-    toolbox_add_tool_with_dispatcher, toolbox_add_toolkit,
+    set_trigger_bindings, toolbox_add_tool_with_translations, toolbox_add_toolkit,
 };
 
 #[cfg(test)]
@@ -73,7 +74,7 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
         toolbox_add_toolkit(toolkit);
     }
 
-    for (meta, parsed) in tools {
+    for (meta, mut parsed) in tools {
         if selected_ids.is_some_and(|ids| !ids.contains(meta.id)) {
             continue;
         }
@@ -97,27 +98,36 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
         // chain — `validate_embed_pairing` further down needs both.
         let meta_pin = meta.pin;
         let meta_invoker = meta.invoker;
+        let translations = parsed.i18n.take().map(Arc::new);
+        let register_metadata = || toolbox_add_tool_with_translations(meta, translations);
         if let Some(d) = chain_dispatcher_for(&parsed) {
-            toolbox_add_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_runtime_dispatcher(id_static, d);
         } else if let Some(d) = external_dispatcher_for(&parsed, origin) {
-            toolbox_add_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_runtime_dispatcher(id_static, d);
         } else if let Some(d) = http_dispatcher_for(&parsed) {
-            toolbox_add_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_runtime_dispatcher(id_static, d);
         } else if let Some(d) = llm_dispatcher_for(&parsed) {
-            toolbox_add_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_runtime_dispatcher(id_static, d);
         } else if let Some(d) = wasm_dispatcher_for(&parsed) {
-            toolbox_add_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_runtime_dispatcher(id_static, d);
         } else if let Some(d) = controlled_embed_dispatcher_for(&parsed) {
             // Controlled Embed (pin=ControlledEmbed, invoker=Embed):
             // dispatcher drives the page through the registered
             // `ControlledEmbedBackend` (chromiumoxide headless when
             // the `controlled-embed` feature is on; NoopBackend
             // otherwise — friendly disabled error).
-            toolbox_add_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_runtime_dispatcher(id_static, d);
         } else if let Some(d) = static_dispatcher_for(&parsed) {
             // Passive Embed: webview is the tool. Headless callers get
             // an explanatory error instead of "dispatch not implemented".
-            toolbox_add_single_text_tool_with_dispatcher(meta, d);
+            register_metadata();
+            register_single_text_runtime_dispatcher(id_static, d);
         } else {
             return Err(LoadError::MissingDispatcher {
                 id: id_static.to_string(),

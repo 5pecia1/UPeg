@@ -3,6 +3,8 @@
 /// drag autoscroll, and the SE-corner resize handle.
 library;
 
+import 'package:upeg/src/widgets/expanded_modal/localized_fields.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -301,7 +303,7 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
               // ControlledEmbed uses the same canonical output display rows
               // as normal pins; pass the board tool schema explicitly so
               // selector output ids resolve to user-facing labels inline.
-              outputFields: tool.outputFields,
+              outputFields: localizedOutputFields(ref, tool, tool.outputFields),
             ),
             _ => null,
           };
@@ -400,11 +402,15 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     // second webview while dragging.
     final feedbackPin = Pin(
       placement: placement,
-      toolLabel: tool?.label,
+      toolLabel: tool == null
+          ? null
+          : toolMetadata(ref, tool, key: 'label', fallback: tool.label),
       toolDescription: tool?.description,
       toolkit: tool?.toolkit,
       pinKind: tool == null ? null : UpegPinKind.fromDto(tool.pinKind),
-      outputFields: tool?.outputFields ?? const <OutputFieldDto>[],
+      outputFields: tool == null
+          ? const <OutputFieldDto>[]
+          : localizedOutputFields(ref, tool, tool.outputFields),
       outputResult: outputResult,
       restoredAt: restoredAt,
       outputTruncated: outputTruncated,
@@ -416,11 +422,15 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
 
     final pin = Pin(
       placement: placement,
-      toolLabel: tool?.label,
+      toolLabel: tool == null
+          ? null
+          : toolMetadata(ref, tool, key: 'label', fallback: tool.label),
       toolDescription: tool?.description,
       toolkit: tool?.toolkit,
       pinKind: tool == null ? null : UpegPinKind.fromDto(tool.pinKind),
-      outputFields: tool?.outputFields ?? const <OutputFieldDto>[],
+      outputFields: tool == null
+          ? const <OutputFieldDto>[]
+          : localizedOutputFields(ref, tool, tool.outputFields),
       outputResult: outputResult,
       restoredAt: restoredAt,
       outputTruncated: outputTruncated,

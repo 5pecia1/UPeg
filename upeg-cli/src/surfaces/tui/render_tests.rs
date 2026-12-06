@@ -919,6 +919,7 @@ fn grid_card_keeps_existing_accent_rendering_without_pin_color() {
 }
 
 mod approval_running;
+mod authored_translations;
 mod controlled_embed;
 mod form_constraints;
 

@@ -14,6 +14,7 @@ mod model;
 mod msg;
 mod scroll;
 mod style;
+mod tool_text;
 mod update;
 mod view;
 

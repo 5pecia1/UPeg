@@ -1,5 +1,6 @@
 //! Pure tool search contracts shared by every surface.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::{Placement, Surface, ToolMeta};
@@ -93,6 +94,8 @@ pub enum SearchMatchTier {
     Exact,
     Prefix,
     Substring,
+    /// A separator-normalized match, ranked after all literal matches.
+    Normalized,
     EmptyQuery,
 }
 
@@ -108,13 +111,27 @@ pub struct SearchResult<'a> {
 ///
 /// The implementation is pure and deliberately small: it filters by surface,
 /// trims the query, lowercases with Unicode [`str::to_lowercase`], searches only
-/// `display_label`, `id`, `local_id`, `toolkit`, and `tags`, then sorts by:
+/// `display_label`, `id`, `local_id`, `toolkit`, and `tags`. Tool names and
+/// IDs additionally match equivalent spaces, underscores, hyphens and arrows,
+/// after literal matches. Then sorts by:
 /// `(not is_pinned, pinned_rank, not is_recent, recent_rank, match_tier, tool.id)`.
 #[must_use]
 pub fn search_tools<'a>(
     tools: &[&'a ToolMeta],
     query: SearchQuery<'_>,
     signals: SearchSignals,
+) -> Vec<SearchResult<'a>> {
+    search_tools_with_localized_labels(tools, query, signals, |_| None)
+}
+
+/// Search by the standard fields plus a caller-supplied display label, using
+/// the same ranking and normalization as the original label.
+#[must_use]
+pub fn search_tools_with_localized_labels<'a>(
+    tools: &[&'a ToolMeta],
+    query: SearchQuery<'_>,
+    signals: SearchSignals,
+    localized_label: impl Fn(&'a ToolMeta) -> Option<Cow<'a, str>>,
 ) -> Vec<SearchResult<'a>> {
     let pinned_ranks = signal_ranks(
         signals
@@ -140,7 +157,7 @@ pub fn search_tools<'a>(
                 .is_none_or(|surface| tool.is_on_surface(surface))
         })
         .filter(|tool| seen_tool_ids.insert(tool.id))
-        .filter_map(|tool| search_result_for_tool(tool, &needle))
+        .filter_map(|tool| search_result_for_tool(tool, &needle, &localized_label))
         .collect();
 
     results.sort_by_key(|result| {
@@ -174,7 +191,11 @@ fn signal_ranks<'a>(signals: impl Iterator<Item = (&'a str, usize)>) -> HashMap<
     ranks
 }
 
-fn search_result_for_tool<'a>(tool: &'a ToolMeta, needle: &str) -> Option<SearchResult<'a>> {
+fn search_result_for_tool<'a>(
+    tool: &'a ToolMeta,
+    needle: &str,
+    localized_label: &impl Fn(&'a ToolMeta) -> Option<Cow<'a, str>>,
+) -> Option<SearchResult<'a>> {
     if needle.is_empty() {
         return Some(SearchResult {
             tool,
@@ -193,6 +214,15 @@ fn search_result_for_tool<'a>(tool: &'a ToolMeta, needle: &str) -> Option<Search
         &mut matched_fields,
         &mut match_tier,
     );
+    if let Some(label) = localized_label(tool) {
+        record_match(
+            &label,
+            needle,
+            SearchField::DisplayLabel,
+            &mut matched_fields,
+            &mut match_tier,
+        );
+    }
     record_match(
         tool.id,
         needle,
@@ -238,7 +268,20 @@ fn record_match(
     matched_fields: &mut HashSet<SearchField>,
     match_tier: &mut Option<SearchMatchTier>,
 ) {
-    let Some(tier) = field_match_tier(&haystack.to_lowercase(), needle) else {
+    let haystack = haystack.to_lowercase();
+    let tier = field_match_tier(&haystack, needle).or_else(|| {
+        if !matches!(
+            field,
+            SearchField::DisplayLabel | SearchField::Id | SearchField::LocalId
+        ) {
+            return None;
+        }
+        let normalized_needle = normalize_tool_name(needle);
+        (!normalized_needle.is_empty()
+            && normalize_tool_name(&haystack).contains(&normalized_needle))
+        .then_some(SearchMatchTier::Normalized)
+    });
+    let Some(tier) = tier else {
         return;
     };
 
@@ -259,4 +302,14 @@ fn field_match_tier(haystack: &str, needle: &str) -> Option<SearchMatchTier> {
     } else {
         None
     }
+}
+
+/// Preserve canonical IDs and ordinary substrings while recognizing the
+/// common ways users write a displayed conversion name.
+fn normalize_tool_name(name: &str) -> String {
+    name.replace('→', " to ")
+        .replace(['_', '-'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }

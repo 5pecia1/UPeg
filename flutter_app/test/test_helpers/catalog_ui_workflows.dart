@@ -169,7 +169,11 @@ const Map<String, Map<LocaleDto, String>> uiWorkflowTestCatalog = {
     LocaleDto.ko:
         '이 앱에서 외부 주소 바인딩을 허용하거나 발견된 호스트가 외부 주소를 사용할 수 있습니다. 외부 접속 가능 여부나 원격 Host attach 상태는 확인하지 않았습니다.',
   },
-  // Hex copy guidance.
+  // Result copy guidance.
+  'modal.outcome.copy_hint': {
+    LocaleDto.en: '[F2] copy result',
+    LocaleDto.ko: '[F2] 결과 복사',
+  },
   'modal.hex.shortcut_hints': {
     LocaleDto.en: '[F1] run',
     LocaleDto.ko: '[F1] 실행',

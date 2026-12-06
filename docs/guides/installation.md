@@ -59,9 +59,9 @@ MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
 | Windows x86_64 | `upeg-v<version>-x86_64.msix` (see its signing limitation below) | `upeg-v<version>-x86_64-pc-windows-msvc.zip` |
 | Web deployment | `upeg-v<version>-web.tar.gz`, for site operators | Not a desktop or CLI installer |
 
-**Windows release note:** v0.7.13 does not include Windows builds. For Windows,
-download the CLI ZIP or desktop MSIX from the [v0.7.12 release](https://github.com/5pecia1/UPeg/releases/tag/v0.7.12).
-Check a later release's asset list before upgrading to a newer version.
+**Windows release note:** v0.7.13 does not include Windows builds. Select the
+CLI ZIP or desktop MSIX from the latest full-platform release on the
+[Releases page](https://github.com/5pecia1/UPeg/releases).
 
 Download the selected package and its same-named `.sha256` file. You do not
 need to download `toolkits-*` files manually: the app or CLI selects the current

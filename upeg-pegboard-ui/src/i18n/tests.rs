@@ -8,6 +8,7 @@ fn every_english_key_has_a_korean_translation() {
     // here because Ko is a shipping locale we want fully translated.
     let missing: Vec<&str> = EN
         .keys()
+        .chain(directory::EN.keys())
         .chain(surface_io::EN.keys())
         .chain(board_guidance::EN.keys())
         .chain(media::EN.keys())
@@ -22,11 +23,11 @@ fn every_english_key_has_a_korean_translation() {
 
 #[test]
 fn there_are_no_orphan_korean_keys() {
-    // A Ko-only key would never be reached — the core lookup hits Ko
-    // first, but every call site identifies a key by the literal it
-    // wrote in EN. An orphan Ko entry means a stale catalog row.
+    // Tool metadata has Korean-only entries: English falls back to the
+    // registered metadata. UI strings still require entries in both locales.
     let orphans: Vec<&str> = KO
         .keys()
+        .chain(directory::KO.keys().filter(|key| !key.starts_with("tool.")))
         .chain(surface_io::KO.keys())
         .chain(board_guidance::KO.keys())
         .chain(media::KO.keys())
@@ -155,6 +156,7 @@ fn pin_accessibility_keys_exist_in_both_locales() {
 fn tool_namespace_keys_maintain_locale_parity() {
     let missing: Vec<&str> = EN
         .keys()
+        .chain(directory::EN.keys())
         .chain(surface_io::EN.keys())
         .chain(board_guidance::EN.keys())
         .chain(media::EN.keys())
@@ -198,5 +200,77 @@ fn metadata_additional_summary_labels_exist_in_each_locale() {
     ] {
         assert_eq!(catalog(Locale::En, key), Some(english));
         assert_eq!(catalog(Locale::Ko, key), Some(korean));
+    }
+}
+
+#[test]
+fn directory_covers_builtin_snapshot_and_preserves_english_metadata() {
+    let snapshot: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../upeg-toolkit-catalog/src/metadata.snapshot.json"
+    ))
+    .unwrap();
+    for toolkit in snapshot["toolkits"].as_array().unwrap() {
+        let toolkit_id = toolkit["id"].as_str().unwrap();
+        let key = format!("toolkit.{toolkit_id}.label");
+        for locale in [Locale::En, Locale::Ko] {
+            assert!(catalog(locale, &key).is_some(), "{locale:?}: {key}");
+        }
+        for tool in toolkit["tools"].as_array().unwrap() {
+            let id = tool["id"].as_str().unwrap();
+            for field in ["label", "description"] {
+                let key = format!("tool.{id}.{field}");
+                assert!(
+                    catalog(Locale::Ko, &key)
+                        .is_some_and(|value| !value.trim().is_empty() && !value.contains('\n')),
+                    "Ko: {key}"
+                );
+                // Older translations are intentionally preserved.
+                if ![
+                    "num.hex_to_decimal",
+                    "id.uuid_v7",
+                    "convert.json_format",
+                    "text.regex_match",
+                    "media.image_to_pdf",
+                    "media.pdf_to_images",
+                    "media.pdf_extract_images",
+                    "media.pptx_extract_images",
+                ]
+                .contains(&id)
+                {
+                    let metadata_field = if field == "label" {
+                        "display_label"
+                    } else {
+                        "description"
+                    };
+                    let source = tool[metadata_field].as_str().unwrap();
+                    assert_eq!(catalog(Locale::En, &key).unwrap_or(source), source, "{key}");
+                }
+            }
+        }
+    }
+    assert_eq!(
+        catalog(Locale::Ko, "tool.time.cron_inspect.label"),
+        Some("cron 검사")
+    );
+    assert_eq!(catalog(Locale::Ko, "tool.custom.unknown.label"), None);
+}
+
+#[test]
+fn built_in_field_translations_cover_cron_and_regex() {
+    for tool in ["time.cron_inspect", "text.regex_match"] {
+        let inputs: &[&str] = if tool == "time.cron_inspect" {
+            &["expression", "after"]
+        } else {
+            &["pattern", "input"]
+        };
+        for (direction, fields) in [("input", inputs), ("output", &["result"][..])] {
+            for field in fields {
+                for property in ["label", "description"] {
+                    let key = format!("tool.{tool}.{direction}.{field}.{property}");
+                    assert!(catalog(Locale::Ko, &key).is_some(), "{key}");
+                    assert!(catalog(Locale::En, &key).is_none(), "{key}");
+                }
+            }
+        }
     }
 }

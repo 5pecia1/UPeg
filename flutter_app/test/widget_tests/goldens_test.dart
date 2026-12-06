@@ -131,7 +131,8 @@ Widget _themed(Widget child) => MaterialApp(
 
 /// Stable golden-deterministic translation: echo the last dotted path
 /// segment so PNGs don't depend on the native catalog being linked.
-String _goldenTranslate(String key, LocaleDto locale) => key.split('.').last;
+String _goldenTranslate(String key, LocaleDto locale) =>
+    key.startsWith('tool.') ? '???' : key.split('.').last;
 
 String _goldenTranslateArgs(
   String key,

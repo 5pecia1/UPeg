@@ -17,6 +17,7 @@ import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/platform/web_tool_home.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 import 'package:upeg/src/popup/popup_activation_controller.dart';
 import 'package:upeg/src/popup/popup_hits_provider.dart';
@@ -319,6 +320,11 @@ class _PopupPageState extends ConsumerState<PopupPage> {
                             ),
                           ],
                         ),
+                      ),
+                    if (kIsWeb)
+                      TextButton(
+                        onPressed: openWebToolDirectory,
+                        child: Text(t(ref, 'palette.clear_tag_filter')),
                       ),
                     InkWell(
                       key: const Key('popup-open-desktop'),

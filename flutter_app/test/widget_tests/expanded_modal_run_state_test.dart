@@ -221,6 +221,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('expanded-modal-tool-info-btn')));
+      await tester.pump();
       // Real invoker + real source metadata, never the old false claim.
       // The source line is a RichText, so scan rich text explicitly.
       expect(find.text('invoker: wasm'), findsOneWidget);
@@ -250,6 +252,8 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('expanded-modal-tool-info-btn')));
+      await tester.pump();
       expect(find.text('source: static', findRichText: true), findsOneWidget);
       expect(
         find.textContaining('#[upeg::tool]', findRichText: true),

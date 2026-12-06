@@ -70,6 +70,9 @@ mod tests {
         ("PresentationStatusToml", 19),
         ("PresentationNoticesToml", 20),
         ("PresentationDetailToml", 21),
+        ("ToolTranslations", 22),
+        ("ToolTranslation", 23),
+        ("ToolFieldTranslation", 24),
     ];
 
     fn discover_field_reference_schemas() -> Vec<String> {

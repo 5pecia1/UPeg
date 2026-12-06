@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:upeg/src/widgets/expanded_modal/localized_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +31,8 @@ import 'package:upeg/src/widgets/expanded_modal/generic_form.dart'
     show GenericFormController, GenericFormWidget;
 import 'package:upeg/src/widgets/expanded_modal/live_output_tail.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart' show ToolArgs;
+
+part 'generic_inline_output.dart';
 
 /// Debounce before an input change triggers a live dispatch — long enough
 /// to coalesce fast typing, short enough to feel instant.
@@ -934,66 +937,6 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
         ],
       );
     }
-    // Tools that declare no `outputs` still yield a single fallback value
-    // with no matching output field, so `displayRows` is empty for them —
-    // fall back to the primary output text (mirrors the default pin body).
-    final rows = result.displayRows(widget.tool.outputFields);
-    final List<({String id, String label, String value})> values =
-        rows.isNotEmpty
-        ? <({String id, String label, String value})>[
-            for (final row in rows)
-              (id: row.id, label: row.label, value: row.value),
-          ]
-        : result.primaryOutputText.isEmpty
-        ? const <({String id, String label, String value})>[]
-        : <({String id, String label, String value})>[
-            (
-              id: result.primaryOutputId ?? _inlineFallbackOutputId,
-              label: result.primaryOutput?.label ?? _inlineFallbackOutputId,
-              value: result.primaryOutputText,
-            ),
-          ];
-    if (values.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final row in values)
-          Padding(
-            padding: const EdgeInsets.only(bottom: _inlineOutputRowGap),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Flexible(
-                  child: Text(
-                    '${row.label}: ',
-                    maxLines: _inlineSingleLine,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      color: tokens.fg3,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    key: inlineOutputValueKey(row.id),
-                    row.value,
-                    maxLines: _inlineSingleLine,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      color: tokens.fg,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
+    return _inlineOutputRows(context, ref, widget.tool, result, tokens);
   }
 }

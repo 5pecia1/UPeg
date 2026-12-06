@@ -2,6 +2,8 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:upeg/src/platform/web_tool_home.dart';
 import 'package:upeg/src/brand/startup_logo.dart';
 import 'package:upeg/src/pages/splash_page.dart';
 import 'package:upeg/src/state/accent.dart';
@@ -40,6 +42,16 @@ class BootstrapGate extends StatelessWidget {
           if (snapshot.connectionState != ConnectionState.done) {
             return _shell(const SplashPage());
           }
+          if (snapshot.data is! BootstrapReady &&
+              (webToolEntry != null || isWebHomeDocument)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (isWebHomeDocument) {
+                signalWebHomeError();
+              } else {
+                signalWebToolError();
+              }
+            });
+          }
           return switch (snapshot.data) {
             BootstrapReady() => readyChild,
             BootstrapFailed(:final error) => _shell(
@@ -55,7 +67,7 @@ class BootstrapGate extends StatelessWidget {
   }
 
   Widget _shell(Widget page) => MaterialApp(
-    title: 'upeg',
+    title: kIsWeb ? (webDocumentTitle ?? 'upeg') : 'upeg',
     theme: UpegTheme.forAccent(kDefaultAccent, brightness: Brightness.light),
     debugShowCheckedModeBanner: false,
     home: page,

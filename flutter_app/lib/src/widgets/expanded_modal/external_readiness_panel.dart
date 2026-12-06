@@ -11,6 +11,7 @@ import 'package:upeg/src/state/external_readiness_provider.dart';
 import 'package:upeg/src/state/current_board_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/external_readiness_guidance.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
 
 const Key externalReadinessPanelKey = Key('external-readiness-panel');
 const Key externalReadinessRetryKey = Key('external-readiness-retry');
@@ -67,6 +68,7 @@ class ExternalReadinessInspectionView extends ConsumerWidget {
       ExternalReadinessHostUnpaired() => _StatusLine(
         icon: Icons.link_off,
         text: t(ref, 'readiness.host_unpaired'),
+        action: const HostPairingButton(),
       ),
       ExternalReadinessInspected(:final readiness)
           when readiness.status == ExternalReadinessStatusDto.ready =>
@@ -92,14 +94,26 @@ class ExternalReadinessInspectionView extends ConsumerWidget {
       icon: Icons.hourglass_top,
       text: t(ref, 'readiness.checking'),
     ),
-    error: (error, _) => _StatusLine(
-      icon: Icons.error_outline,
-      text: t(ref, externalReadinessErrorKey(error)),
-      action: TextButton(
-        key: externalReadinessRetryKey,
-        onPressed: onRecheck,
-        child: Text(t(ref, 'readiness.recheck')),
-      ),
+    error: (error, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _StatusLine(
+          icon: Icons.error_outline,
+          text: t(ref, externalReadinessErrorKey(error)),
+        ),
+        Wrap(
+          children: [
+            if (error is HostReadinessUnauthorized ||
+                error is HostReadinessUnreachable)
+              const HostPairingButton(),
+            TextButton(
+              key: externalReadinessRetryKey,
+              onPressed: onRecheck,
+              child: Text(t(ref, 'readiness.recheck')),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }

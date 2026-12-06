@@ -12,8 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:upeg/src/widgets/window_close_handler.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/pages/board_page.dart';
 import 'package:upeg/src/platform/app_lifecycle.dart';
+import 'package:upeg/src/platform/web_tool_entry.dart';
 import 'package:upeg/src/rust/api/boot.dart';
 import 'package:upeg/src/rust/api/embed.dart'
     show ControlledEmbedSettingsDto, EmbedResolutionDto;
@@ -124,6 +126,10 @@ Widget boardPageHarness({
   SelectorBindingsLoader? selectorBindings,
   ControlledEmbedSettingsLoader? controlledEmbedSettings,
   List<Override> extraOverrides = const <Override>[],
+  WebToolEntry? initialWebTool,
+  bool openToolDirectory = false,
+  LocaleDto locale = LocaleDto.en,
+  I18nTranslate? translate,
 }) {
   final overlays = <Widget>[
     if (includeSelectedTagProbe)
@@ -141,7 +147,12 @@ Widget boardPageHarness({
   ];
   final home = WindowCloseHandler(
     builder: (requestQuit) {
-      final board = BoardPage(report: fakeReport, onQuitRequest: requestQuit);
+      final board = BoardPage(
+        report: fakeReport,
+        onQuitRequest: requestQuit,
+        initialWebTool: initialWebTool,
+        openToolDirectory: openToolDirectory,
+      );
       return overlays.isEmpty ? board : Stack(children: [board, ...overlays]);
     },
   );
@@ -182,8 +193,9 @@ Widget boardPageHarness({
         boardKey: currentBoardKey ?? 'dev',
         tagOptions: (_) => tagOptions,
       ),
-      localeProvider.overrideWithValue(LocaleDto.en),
-      ...i18nTestOverrides,
+      localeProvider.overrideWithValue(locale),
+      i18nTranslateOverride.overrideWithValue(translate ?? i18nTestTranslate),
+      i18nTranslateArgsOverride.overrideWithValue(i18nTestTranslateArgs),
       statusReaderProvider.overrideWithValue(() => fakeStatus),
       boardsLoaderProvider.overrideWith(
         (ref) =>
@@ -321,6 +333,9 @@ class BoardKeyboardRobot {
 
   void expectGridFocus(bool expected) =>
       expect(boardGridFocus(tester).hasPrimaryFocus, expected);
+
+  void expectTypeVisible(Type type, bool expected) =>
+      expect(find.byType(type), expected ? findsOneWidget : findsNothing);
 
   void expectVisible(Key key, bool expected) =>
       expect(find.byKey(key), expected ? findsOneWidget : findsNothing);

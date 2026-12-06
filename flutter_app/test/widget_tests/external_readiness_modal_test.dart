@@ -12,6 +12,7 @@ import 'package:upeg/src/features/host_attach/host_attach_dispatch_provider.dart
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/pages/expanded_modal_page.dart';
 import 'package:upeg/src/rust/api/readiness.dart';
+import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/rust/api/pegboard.dart'
     show LayoutSnapshotDto, PlacementDto;
 import 'package:upeg/src/rust/api/tools.dart';
@@ -27,6 +28,7 @@ import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/expanded_modal/primary_button.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 import 'package:upeg/src/widgets/external_readiness_guidance.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
 
 import '../test_helpers/dispatch_stream_fixture.dart';
 import '../test_helpers/i18n_test_catalog.dart';
@@ -183,7 +185,15 @@ final class _ExternalModalRobot {
   }
 }
 
-Future<void> _pump(WidgetTester tester, _AttachRecorder client) async {
+Future<void> _pump(
+  WidgetTester tester,
+  _AttachRecorder client, {
+  ToolDto? tool,
+  _MemoryStore? store,
+  bool supported = false,
+  ToolkitDispatch? webDispatch,
+}) async {
+  final selectedTool = tool ?? _externalTool;
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -191,8 +201,17 @@ Future<void> _pump(WidgetTester tester, _AttachRecorder client) async {
         pinDraftLoadProvider.overrideWithValue((_) => const []),
         pinDraftSaveProvider.overrideWithValue((pin, tool, args) {}),
         isWasmRuntimeProvider.overrideWithValue(true),
-        hostAttachStoreProvider.overrideWithValue(_MemoryStore()),
+        hostAttachStoreProvider.overrideWithValue(store ?? _MemoryStore()),
+        toolCapabilityFnProvider.overrideWithValue(
+          (_) => supported
+              ? const DispatchCapabilityDto.supported()
+              : const DispatchCapabilityDto.unsupported(
+                  reason: UnsupportedReasonDto.nativeOnlyTool,
+                ),
+        ),
         attachClientProvider.overrideWithValue(client),
+        if (webDispatch != null)
+          toolkitDispatchProvider.overrideWithValue(webDispatch),
         currentBoardKeyProvider.overrideWith(_SeededBoard.new),
         lastOutcomeLoadProvider.overrideWithValue((_) => const []),
         lastOutcomePersistProvider.overrideWithValue(
@@ -204,7 +223,7 @@ Future<void> _pump(WidgetTester tester, _AttachRecorder client) async {
             argsJson,
           }) {},
         ),
-        toolsLoaderProvider.overrideWithValue(() => [_externalTool]),
+        toolsLoaderProvider.overrideWithValue(() => [selectedTool]),
         dispatchStreamFnProvider.overrideWithValue(
           stubDispatchStream(
             ({required toolId, required args, required approve}) async =>
@@ -214,7 +233,7 @@ Future<void> _pump(WidgetTester tester, _AttachRecorder client) async {
       ],
       child: MaterialApp(
         theme: UpegTheme.darkTheme(),
-        home: ExpandedModalPage(tool: _externalTool),
+        home: ExpandedModalPage(tool: selectedTool),
       ),
     ),
   );
@@ -341,6 +360,111 @@ final class _ExternalModalPinRobot {
 }
 
 void main() {
+  testWidgets('host-only modal runs remotely only after the user retries', (
+    tester,
+  ) async {
+    final client = _AttachRecorder([const AttachReadinessNotApplicable()]);
+    final store = _MemoryStore()..config = HostAttachConfig.empty;
+    final tool = fixtureToolDto(
+      id: 'media.native',
+      label: 'Native tool',
+      invoker: InvokerDto.function,
+      inputFields: const [
+        InputFieldDto(
+          key: 'message',
+          label: 'Message',
+          fieldType: InputFieldType.text(),
+          required_: true,
+        ),
+      ],
+    );
+    await _pump(tester, client, tool: tool, store: store);
+    final robot = _ExternalModalRobot(tester);
+    await robot.enterMessage('preserved');
+    expect(client.dispatchCalls, 0);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ExpandedModalPage)),
+    );
+    container
+        .read(hostAttachConfigProvider.notifier)
+        .save(const HostAttachConfig(baseUrl: 'http://host', token: 'token'));
+    await tester.pumpAndSettle();
+    expect(client.dispatchCalls, 0);
+    await robot.run();
+    expect(client.dispatchCalls, 1);
+    expect(client.lastArgs, ToolArgs.fromJsonObject({'message': 'preserved'}));
+  });
+
+  testWidgets('supported browser tool does not offer host pairing', (
+    tester,
+  ) async {
+    final client = _AttachRecorder([const AttachReadinessNotApplicable()]);
+    final store = _MemoryStore()..config = HostAttachConfig.empty;
+    final tool = fixtureToolDto(
+      id: 'local.echo',
+      label: 'Local',
+      invoker: InvokerDto.function,
+    );
+    await _pump(tester, client, tool: tool, store: store, supported: true);
+    expect(find.byKey(hostPairingButtonKey), findsNothing);
+  });
+
+  testWidgets('supported browser tool stays local when a host is paired', (
+    tester,
+  ) async {
+    final client = _AttachRecorder([const AttachReadinessNotApplicable()]);
+    var localCalls = 0;
+    final tool = fixtureToolDto(
+      id: 'local.echo',
+      label: 'Local',
+      invoker: InvokerDto.function,
+      inputFields: const [
+        InputFieldDto(
+          key: 'message',
+          label: 'Message',
+          fieldType: InputFieldType.text(),
+          required_: true,
+        ),
+      ],
+    );
+    await _pump(
+      tester,
+      client,
+      tool: tool,
+      supported: true,
+      webDispatch:
+          ({
+            required toolId,
+            required args,
+            boardKey,
+            pinId,
+            required approve,
+          }) async {
+            localCalls++;
+            return _result('local');
+          },
+    );
+    final robot = _ExternalModalRobot(tester);
+    await robot.enterMessage('input');
+    await robot.run();
+    expect(localCalls, 1);
+    expect(client.dispatchCalls, 0);
+  });
+
+  testWidgets('remote authentication failure offers connection settings', (
+    tester,
+  ) async {
+    final client = _AttachRecorder([
+      const AttachReadinessNotApplicable(),
+    ], dispatchResult: const AttachDispatchUnauthorized());
+    await _pump(tester, client);
+    final robot = _ExternalModalRobot(tester);
+    await robot.enterMessage('input');
+    await robot.run();
+    expect(client.dispatchCalls, 1);
+    expect(find.byKey(hostPairingButtonKey), findsOneWidget);
+  });
+
   testWidgets(
     'should display and cache a pinned remote tool failure as an error',
     (tester) async {

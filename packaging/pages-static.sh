@@ -144,6 +144,9 @@ write_hosting_files() {
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
 
+/tools/*
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /flutter_bootstrap.js
   Content-Type: text/javascript; charset=utf-8
   Cache-Control: no-cache, must-revalidate
@@ -194,6 +197,7 @@ prepare() {
     die 'bundle contains a symlink'
   fi
   check_toolkits "$root" "$version"
+  python3 "$(dirname "${BASH_SOURCE[0]}")/tool-pages.py" "$root" --check
   write_hosting_files "$root"
   check_limits "$root"
   printf 'pages-static: verified %s for version %s\n' "$root" "$version"

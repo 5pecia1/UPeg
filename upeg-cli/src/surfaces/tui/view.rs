@@ -8,7 +8,7 @@ use ratatui::{
 use upeg_core::prefs::Locale;
 use upeg_core::ux::result_status_label;
 use upeg_core::{DraftInputValue, InputFieldSpec, InputKind, OutputEntry, PinColorHex, ToolMeta};
-use upeg_runtime::{ToolMetaRuntimeExt, output_value_text};
+use upeg_runtime::output_value_text;
 
 use crate::i18n::{t, t_args};
 
@@ -21,9 +21,11 @@ use super::grid::{
 use super::model::{BodyDominant, FocusArea, State, ToolPickerMode, TuiFormState, View};
 use super::scroll::{Horizontal, ScrollOffset};
 use super::style::accent_color;
+use super::tool_text::ToolText;
 
 mod confirm;
 mod field_hint;
+mod manifest;
 mod pin_color_editor;
 mod presentation;
 mod running;
@@ -32,6 +34,7 @@ mod tool_picker;
 
 use confirm::{render_confirm_approval, render_confirm_delete_board, render_confirm_quit};
 use field_hint::constraint_hint;
+use manifest::selected_tool_manifest;
 use pin_color_editor::render_pin_color_editor;
 use presentation::append_presentation;
 use running::running_body;
@@ -739,6 +742,7 @@ fn right_pane_content(state: &State, tools: &[&'static ToolMeta]) -> (&'static s
                 *is_error,
                 state.result_row,
                 state.result_action,
+                locale,
             ),
         ),
         View::Running {
@@ -780,10 +784,12 @@ fn result_body(
     is_error: bool,
     selected_row: usize,
     selected_action: usize,
+    locale: Locale,
 ) -> String {
     let mut body = format!("{tool_id} → {}", result_status_label(is_error));
     let detail = if !is_error && !outputs.is_empty() {
-        output_rows(outputs)
+        let tool = upeg_runtime::toolbox_tool(tool_id);
+        output_rows(outputs, &ToolText::new(tool, locale))
     } else {
         text.to_string()
     };
@@ -808,116 +814,47 @@ fn result_body(
     body
 }
 
-fn output_rows(outputs: &[OutputEntry]) -> String {
+fn output_rows(outputs: &[OutputEntry], text: &ToolText) -> String {
+    let translation = text.translation();
     outputs
         .iter()
         .map(|entry| {
-            let label = entry.label.as_deref().unwrap_or(entry.id.as_str());
+            let label = translation
+                .and_then(|text| text.outputs.get(&entry.id))
+                .and_then(|field| field.label.as_deref())
+                .or(entry.label.as_deref())
+                .unwrap_or(entry.id.as_str());
             format!("{label}\t{}", output_value_text(&entry.value))
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-fn selected_tool_manifest(
-    tools: &[&'static ToolMeta],
-    cursor: usize,
-    locale: Locale,
-) -> Option<String> {
-    tools.get(cursor).map(|tool| {
-        format!(
-            "{}\n{}\n\n{}\n\n{}",
-            tool.display_label,
-            tool.id,
-            manifest_text(tool, locale),
-            t(locale, "tui.manifest.run_hint"),
-        )
-    })
-}
-
-fn manifest_text(tool: &'static ToolMeta, locale: Locale) -> String {
-    let mut s = format!(
-        "id            {}\ntoolkit       {}\ntags          {}\npin   {}\ninvoker       {}\nsurfaces      {}\nboards {}\n\n{}",
-        tool.id,
-        tool.toolkit,
-        tool.tag_labels().join(", "),
-        tool.pin.label(),
-        tool.invoker.label(),
-        tool.surfaces_label(),
-        if tool.boards.is_empty() {
-            t(locale, "tui.manifest.no_boards").to_string()
-        } else {
-            tool.boards.join(", ")
-        },
-        if tool.description.is_empty() {
-            t(locale, "tui.manifest.no_description")
-        } else {
-            tool.description
-        },
-    );
-    if let Some(url) = upeg_runtime::embed_url_for(tool.id) {
-        s.push_str(&t_args(locale, "tui.manifest.embed_url", &[("url", url)]));
-    }
-    let fields = &tool.input_spec.fields;
-    if fields.is_empty() {
-        s.push_str(t(locale, "tui.manifest.inputs_none"));
-    } else {
-        let count_str = fields.len().to_string();
-        s.push_str(&t_args(
-            locale,
-            "tui.manifest.inputs_header",
-            &[("count", count_str.as_str())],
-        ));
-        for f in fields {
-            let req = if f.required { ", required" } else { "" };
-            let desc = if f.description.as_deref().unwrap_or_default().is_empty() {
-                String::new()
-            } else {
-                format!(" - {}", f.description.as_deref().unwrap_or_default())
-            };
-            s.push_str(&format!(
-                "\n  {:<12} ({}{}){}",
-                f.name,
-                input_kind_summary(&f.kind),
-                req,
-                desc
-            ));
-        }
-    }
-    let bindings = upeg_runtime::selector_bindings_for(tool.id);
-    if !bindings.is_empty() {
-        let count_str = bindings.len().to_string();
-        s.push_str(&t_args(
-            locale,
-            "tui.manifest.bindings_header",
-            &[("count", count_str.as_str())],
-        ));
-        for b in &bindings {
-            s.push_str(&format!("\n  {:<12} -> {}", b.field, b.selector));
-        }
-    }
-    s
-}
-
 fn form_body(tool_id: &'static str, form: &TuiFormState, locale: Locale) -> String {
     let mut body = t_args(locale, "tui.run.header", &[("tool_id", tool_id)]);
+    let text = ToolText::new(upeg_runtime::toolbox_tool(tool_id), locale);
+    let translation = text.translation();
     for (i, field) in form.fields.iter().enumerate() {
         let Some(spec) = form.spec_for_field(field) else {
             continue;
         };
+        let field_text = translation.and_then(|text| text.inputs.get(spec.name.as_str()));
         let marker = if i == form.focused { "▶ " } else { "  " };
         let req = if spec.required { " *" } else { "" };
         let cursor_indicator = if i == form.focused { "▌" } else { "" };
         body.push_str(&format!(
             "{marker}{name}{req} ({ty}): {value}{cur}\n",
-            name = field_label(spec),
+            name = field_text
+                .and_then(|text| text.label.as_deref())
+                .unwrap_or_else(|| field_label(spec)),
             ty = input_kind_summary(&spec.kind),
             value = draft_display(&field.draft),
             cur = cursor_indicator,
         ));
         for line in [
-            spec.description
-                .as_deref()
+            field_text
+                .and_then(|text| text.description.as_deref())
+                .or(spec.description.as_deref())
                 .filter(|value| !value.is_empty())
                 .map(str::to_string),
             constraint_hint(spec),

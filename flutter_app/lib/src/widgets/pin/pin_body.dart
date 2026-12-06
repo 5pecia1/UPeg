@@ -79,11 +79,19 @@ class PinBody extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final row in outputRows)
-                    _PinOutputRow(
-                      key: ValueKey('pin-output-${row.id}'),
-                      tokens: tokens,
-                      label: row.label,
-                      value: row.value,
+                    Tooltip(
+                      message:
+                          outputFields
+                              .where((field) => field.key == row.id)
+                              .firstOrNull
+                              ?.description ??
+                          '',
+                      child: _PinOutputRow(
+                        key: ValueKey('pin-output-${row.id}'),
+                        tokens: tokens,
+                        label: row.label,
+                        value: row.value,
+                      ),
                     ),
                 ],
               ),

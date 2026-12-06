@@ -5,6 +5,7 @@
 /// so router/feature flag hooks land here in later phases.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/boot/logging.dart';
@@ -14,6 +15,7 @@ import 'package:upeg/src/widgets/controlled_embed/session_host.dart';
 import 'package:upeg/src/pages/board_page.dart';
 import 'package:upeg/src/pages/popup_page.dart';
 import 'package:upeg/src/pages/splash_page.dart';
+import 'package:upeg/src/platform/web_tool_home.dart';
 import 'package:upeg/src/platform/app_exit_listener.dart';
 import 'package:upeg/src/platform/deep_link_listener.dart';
 import 'package:upeg/src/platform/global_hotkey.dart';
@@ -34,6 +36,7 @@ import 'package:upeg/src/widgets/popup_auto_hide_observer.dart';
 import 'package:upeg/src/widgets/window_mode_applier.dart';
 import 'package:upeg/src/widgets/notification_results_dialog.dart';
 import 'package:upeg/src/widgets/window_close_handler.dart';
+import 'package:upeg/src/widgets/web_tool_ready.dart';
 
 /// Indirection so widget tests can override the boot call without loading
 /// the native dylib.
@@ -219,12 +222,24 @@ Future<void> runBestEffortIntegration(
 Widget _routeForMode(
   WindowMode mode,
   AppInitReport report,
-  Future<void> Function() requestQuit,
-) {
-  return switch (mode) {
+  Future<void> Function() requestQuit, {
+  WebToolEntry? initialWebTool,
+  bool openToolDirectory = false,
+}) {
+  final page = switch (mode) {
     WindowMode.popup => const PopupPage(),
-    WindowMode.full => BoardPage(report: report, onQuitRequest: requestQuit),
+    WindowMode.full => BoardPage(
+      report: report,
+      onQuitRequest: requestQuit,
+      initialWebTool: initialWebTool,
+      openToolDirectory: openToolDirectory,
+    ),
   };
+  // Both saved window modes are valid home routes. Signal after this
+  // initialized page paints, never on the preceding Flutter splash.
+  return isWebHomeDocument
+      ? WebToolReady(enabled: true, onReady: signalWebHomeReady, child: page)
+      : page;
 }
 
 const String _genericBootFailurePrefix = 'boot failed';
@@ -264,10 +279,12 @@ class UpegApp extends ConsumerWidget {
     if (init.hasValue) ref.watch(sharedStatePollingProvider);
     final themeMode = ref.watch(themeModeProvider);
     final accent = ref.watch(accentProvider);
+    final directTool = webToolEntry;
+    final openToolDirectory = isWebToolDirectory;
     return AppExitListener(
       child: MaterialApp(
         navigatorKey: notificationResultsNavigatorKey,
-        title: 'upeg',
+        title: kIsWeb ? (webDocumentTitle ?? 'upeg') : 'upeg',
         // Both palettes are built via the same `forAccent` factory so
         // K03 (accent flip) re-paints the live MaterialApp without a
         // restart — the previous hardcoded `darkTheme/lightTheme` pair
@@ -294,14 +311,28 @@ class UpegApp extends ConsumerWidget {
         // `ref.read`). Mounting it under `data:` would wire it up only
         // after the host-state stream's single event already landed,
         // silently reproducing the "Pause never re-enables" regression.
+        // The web server serves this URL directly; prevent Navigator from
+        // interpreting its path segments as a stack of unnamed routes.
+        initialRoute: directTool != null || openToolDirectory ? '/' : null,
         home: TrayMenuSync(
           child: WindowModeApplier(
             child: PopupAutoHideObserver(
               child: init.when(
                 loading: () => const SplashPage(),
-                error: (err, _) => Scaffold(
-                  body: Center(child: Text(_bootFailureMessage(err))),
-                ),
+                error: (err, _) {
+                  if (directTool != null || isWebHomeDocument) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (isWebHomeDocument) {
+                        signalWebHomeError();
+                      } else {
+                        signalWebToolError();
+                      }
+                    });
+                  }
+                  return Scaffold(
+                    body: Center(child: Text(_bootFailureMessage(err))),
+                  );
+                },
                 // LaunchIntentApplier wraps BOTH routed surfaces: a deep link
                 // (`upeg://open?...`) that arrives while in popup mode must still
                 // force WindowMode.full and dispatch, so the observer has to be
@@ -310,7 +341,15 @@ class UpegApp extends ConsumerWidget {
                   final mode = ref.watch(windowModeProvider);
                   return WindowCloseHandler(
                     builder: (requestQuit) => LaunchIntentApplier(
-                      child: _routeForMode(mode, report, requestQuit),
+                      child: _routeForMode(
+                        directTool != null || openToolDirectory
+                            ? WindowMode.full
+                            : mode,
+                        report,
+                        requestQuit,
+                        initialWebTool: directTool,
+                        openToolDirectory: openToolDirectory,
+                      ),
                     ),
                   );
                 },

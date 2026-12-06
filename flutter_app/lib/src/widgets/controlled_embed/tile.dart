@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:upeg/src/widgets/expanded_modal/localized_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -249,9 +250,12 @@ class _ControlledEmbedTileState extends ConsumerState<ControlledEmbedTile> {
                         child: supportsInlineRun
                             ? _CanonicalOutputStrip(
                                 result: _lastResult,
-                                outputFields:
-                                    widget.outputFields ??
-                                    widget.tool.outputFields,
+                                outputFields: localizedOutputFields(
+                                  ref,
+                                  widget.tool,
+                                  widget.outputFields ??
+                                      widget.tool.outputFields,
+                                ),
                                 tokens: tokens,
                               )
                             : _InlineUnsupportedNotice(
@@ -459,11 +463,14 @@ class _CanonicalOutputRow extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                row.label,
-                style: TextStyle(
-                  color: tokens.fg4,
-                  fontSize: _kCompactTextFontSize,
+              Tooltip(
+                message: row.field?.description ?? '',
+                child: Text(
+                  row.label,
+                  style: TextStyle(
+                    color: tokens.fg4,
+                    fontSize: _kCompactTextFontSize,
+                  ),
                 ),
               ),
               const Spacer(),

@@ -54,10 +54,13 @@ class StructuredOutputBlock extends ConsumerWidget {
         children: [
           Row(
             children: [
-              _OutputLabel(
-                label: field.label,
-                primary: primary,
-                tokens: tokens,
+              Tooltip(
+                message: field.description ?? '',
+                child: _OutputLabel(
+                  label: field.label,
+                  primary: primary,
+                  tokens: tokens,
+                ),
               ),
               const Spacer(),
               CopyToClipboardButton(

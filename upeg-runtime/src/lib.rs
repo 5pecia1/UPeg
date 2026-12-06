@@ -43,6 +43,7 @@ mod provenance;
 pub mod readiness;
 pub mod search;
 pub mod selector_pipeline;
+mod tool_translations;
 mod toolbox;
 mod triggers;
 
@@ -81,17 +82,19 @@ pub use provenance::{
     tool_provenance,
 };
 pub use search::search_toolbox_tools;
+pub use tool_translations::{ToolFieldTranslation, ToolTranslation, ToolTranslations};
 pub use toolbox::{
     ToolMetaRuntimeExt, ToolboxRegistration, ToolboxRegistrationGroup, board_context,
     boards_for_surface, register_board_context, tags_for_surface, tool_json_entries_for_surface,
     toolbox_add_builtin_catalog_tool, toolbox_add_single_text_tool_with_dispatcher,
     toolbox_add_single_text_tool_with_dispatcher_managed, toolbox_add_tool,
     toolbox_add_tool_managed, toolbox_add_tool_with_dispatcher,
-    toolbox_add_tool_with_dispatcher_managed, toolbox_add_toolkit, toolbox_has_id,
-    toolbox_has_tool_key, toolbox_is_builtin, toolbox_registered_tool, toolbox_tool,
-    toolbox_tool_in_toolkit, toolbox_toolkit, toolbox_toolkits, toolbox_tools,
-    toolkits_for_surface, tools_for_toolkit_on_surface, tools_list_json_for_surface,
-    tools_on_board_for_surface, tools_with_tag_on_surface, validate_toolbox_addition,
+    toolbox_add_tool_with_dispatcher_managed, toolbox_add_tool_with_translations,
+    toolbox_add_toolkit, toolbox_has_id, toolbox_has_tool_key, toolbox_is_builtin,
+    toolbox_registered_tool, toolbox_tool, toolbox_tool_in_toolkit, toolbox_tool_translations,
+    toolbox_toolkit, toolbox_toolkits, toolbox_tools, toolkits_for_surface,
+    tools_for_toolkit_on_surface, tools_list_json_for_surface, tools_on_board_for_surface,
+    tools_with_tag_on_surface, validate_toolbox_addition,
 };
 pub use triggers::{
     FiredTrigger, TRIGGER_SOURCES, TriggerBinding, TriggerConditionRequirement, TriggerSource,

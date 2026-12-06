@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/widgets/copy_tool_link_button.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/current_board_provider.dart';
@@ -21,72 +22,102 @@ class ExpandedModalHeader extends ConsumerWidget {
   const ExpandedModalHeader({
     required this.tokens,
     required this.tool,
+    this.onClose,
+    this.title,
+    this.allowShare = true,
     super.key,
   });
 
   final UpegTokens tokens;
   final ToolDto tool;
+  final VoidCallback? onClose;
+  final String? title;
+  final bool allowShare;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: tokens.lineSoft)),
-    ),
-    child: Row(
-      children: [
-        Icon(iconForTool(tool), color: tokens.accent, size: 14),
-        const SizedBox(width: 10),
-        Text(
-          tool.label,
-          style: TextStyle(
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
-            fontSize: 13,
-            color: tokens.fg,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        if (tool.label != tool.id) ...[
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              tool.id,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 10,
-                color: tokens.fg3,
-                letterSpacing: 0.4,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasShareUrl =
+        allowShare && ref.watch(publicToolUrlProvider)(tool.id) != null;
+    final label = Text(
+      title ?? toolMetadata(ref, tool, key: 'label', fallback: tool.label),
+      style: TextStyle(
+        fontFamily: upegMonoFontFamily,
+        fontFamilyFallback: upegMonoFontFamilyFallback,
+        fontSize: 13,
+        color: tokens.fg,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: tokens.lineSoft)),
+      ),
+      child: Row(
+        children: [
+          Icon(iconForTool(tool), color: tokens.accent, size: 14),
+          const SizedBox(width: 10),
+          if (hasShareUrl)
+            Flexible(child: Semantics(header: true, child: label))
+          else if (title == null)
+            label
+          else
+            Expanded(child: Semantics(header: true, child: label)),
+          if (title == null && tool.label != tool.id) ...[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                tool.id,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: upegMonoFontFamily,
+                  fontFamilyFallback: upegMonoFontFamilyFallback,
+                  fontSize: 10,
+                  color: tokens.fg3,
+                  letterSpacing: 0.4,
+                ),
               ),
             ),
+          ],
+          const SizedBox(width: 8),
+          KindBadge(pinKind: tool.pinKind),
+          if (hasShareUrl) ...[
+            const SizedBox(width: 8),
+            CopyToolLinkButton(toolId: tool.id),
+          ] else if (title == null)
+            const Spacer()
+          else
+            const SizedBox(width: 8),
+          OutlinedButton(
+            key: const Key('expanded-modal-close-btn'),
+            style:
+                OutlinedButton.styleFrom(
+                  foregroundColor: tokens.fg2,
+                  side: BorderSide(color: tokens.line),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(UpegSizing.radius1),
+                  ),
+                  minimumSize: const Size(0, 28),
+                  textStyle: const TextStyle(
+                    fontFamily: upegMonoFontFamily,
+                    fontFamilyFallback: upegMonoFontFamilyFallback,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ).copyWith(
+                  side: _keyboardFocusBorder(tokens, unfocused: tokens.line),
+                ),
+            onPressed: onClose ?? () => Navigator.of(context).pop(),
+            child: Text(t(ref, 'modal.header.close')),
           ),
         ],
-        const SizedBox(width: 8),
-        KindBadge(pinKind: tool.pinKind),
-        const Spacer(),
-        OutlinedButton(
-          key: const Key('expanded-modal-close-btn'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: tokens.fg2,
-            side: BorderSide(color: tokens.line),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(UpegSizing.radius1),
-            ),
-            minimumSize: const Size(0, 28),
-            textStyle: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(t(ref, 'modal.header.close')),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class ExpandedModalFooter extends ConsumerWidget {
@@ -96,6 +127,9 @@ class ExpandedModalFooter extends ConsumerWidget {
     this.onPin,
     this.pinEnabled = true,
     this.editingPin = false,
+    required this.infoOpen,
+    required this.infoFocusNode,
+    required this.onToggleInfo,
     super.key,
   });
 
@@ -104,6 +138,9 @@ class ExpandedModalFooter extends ConsumerWidget {
   final VoidCallback? onPin;
   final bool pinEnabled;
   final bool editingPin;
+  final bool infoOpen;
+  final FocusNode infoFocusNode;
+  final VoidCallback onToggleInfo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Container(
@@ -111,57 +148,116 @@ class ExpandedModalFooter extends ConsumerWidget {
     decoration: BoxDecoration(
       border: Border(top: BorderSide(color: tokens.lineSoft)),
     ),
-    child: Wrap(
-      spacing: 14,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RichText(
-          text: TextSpan(
+        Row(
+          children: [
+            Semantics(
+              expanded: infoOpen,
+              child: TextButton(
+                key: const Key('expanded-modal-tool-info-btn'),
+                focusNode: infoFocusNode,
+                style: TextButton.styleFrom(
+                  foregroundColor: tokens.fg2,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  minimumSize: const Size(0, 24),
+                  textStyle: const TextStyle(
+                    fontFamily: upegMonoFontFamily,
+                    fontFamilyFallback: upegMonoFontFamilyFallback,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ).copyWith(side: _keyboardFocusBorder(tokens)),
+                onPressed: onToggleInfo,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(t(ref, 'modal.footer.tool_info')),
+                    Icon(
+                      infoOpen ? Icons.expand_less : Icons.expand_more,
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Spacer(),
+            TextButton(
+              key: const Key('expanded-modal-pin-btn'),
+              style: TextButton.styleFrom(
+                foregroundColor: tokens.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 24),
+                textStyle: const TextStyle(
+                  fontFamily: upegMonoFontFamily,
+                  fontFamilyFallback: upegMonoFontFamilyFallback,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ).copyWith(side: _keyboardFocusBorder(tokens)),
+              onPressed: pinEnabled
+                  ? onPin ??
+                        () => pinToolFromModal(
+                          context: context,
+                          ref: ref,
+                          tool: tool,
+                        )
+                  : null,
+              child: Text(
+                t(
+                  ref,
+                  editingPin ? 'modal.pin.add_new' : 'modal.pin.add_to_board',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (infoOpen)
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
             children: [
-              TextSpan(
-                text: t(ref, _sourcePrefixKey),
+              RichText(
+                text: TextSpan(
+                  children: [
+                    TextSpan(
+                      text: t(ref, _sourcePrefixKey),
+                      style: TextStyle(color: tokens.fg3, fontSize: 10),
+                    ),
+                    TextSpan(
+                      text: sourceDtoLabel(tool.source),
+                      style: TextStyle(color: tokens.fg3, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${t(ref, _toolkitPrefixKey)}${tool.toolkit}',
                 style: TextStyle(color: tokens.fg3, fontSize: 10),
               ),
-              TextSpan(
-                text: sourceDtoLabel(tool.source),
+              Text(
+                '${t(ref, _invokerPrefixKey)}${invokerDtoLabel(tool.invoker)}',
                 style: TextStyle(color: tokens.fg3, fontSize: 10),
               ),
             ],
           ),
-        ),
-        Text(
-          '${t(ref, _toolkitPrefixKey)}${tool.toolkit}',
-          style: TextStyle(color: tokens.fg3, fontSize: 10),
-        ),
-        Text(
-          '${t(ref, _invokerPrefixKey)}${invokerDtoLabel(tool.invoker)}',
-          style: TextStyle(color: tokens.fg3, fontSize: 10),
-        ),
-        TextButton(
-          key: const Key('expanded-modal-pin-btn'),
-          style: TextButton.styleFrom(
-            foregroundColor: tokens.accent,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            minimumSize: const Size(0, 24),
-            textStyle: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          onPressed: pinEnabled
-              ? onPin ??
-                    () =>
-                        pinToolFromModal(context: context, ref: ref, tool: tool)
-              : null,
-          child: Text(
-            t(ref, editingPin ? 'modal.pin.add_new' : 'modal.pin.add_to_board'),
-          ),
-        ),
       ],
     ),
   );
 }
+
+WidgetStateProperty<BorderSide> _keyboardFocusBorder(
+  UpegTokens tokens, {
+  Color unfocused = Colors.transparent,
+}) => WidgetStateProperty.resolveWith(
+  (states) => BorderSide(
+    color: states.contains(WidgetState.focused) ? tokens.focusRing : unfocused,
+  ),
+);
 
 Future<PinKey?> pinToolFromModal({
   required BuildContext context,

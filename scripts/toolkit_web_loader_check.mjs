@@ -76,7 +76,9 @@ const server = createServer((request, response) => {
     return;
   }
   try {
-    const bytes = readFileSync(safeFile(path));
+    // Serve directory documents at their canonical URLs.
+    const filePath = path.endsWith('/') ? `${path}index.html` : path;
+    const bytes = readFileSync(safeFile(filePath));
     if (path.startsWith('/toolkits/')) increment(path);
     if (mode === 'tamper' && path === num.web.wasm) {
       const tampered = Buffer.from(bytes);
@@ -85,9 +87,9 @@ const server = createServer((request, response) => {
       response.end(tampered);
       return;
     }
-    response.writeHead(200, {
-      'content-type': path.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
-    });
+    const contentType = filePath.endsWith('.html') ? 'text/html'
+      : filePath.endsWith('.wasm') ? 'application/wasm' : 'text/javascript';
+    response.writeHead(200, { 'content-type': contentType });
     response.end(bytes);
   } catch {
     response.writeHead(404).end();
@@ -137,12 +139,13 @@ try {
   await waitFor('toolkit loader', 10000, async () => ({
     ok: await session.evaluate('typeof UpegToolkitLoader === "object"'),
   }));
-  await session.evaluate(`
-    (async () => {
-      await navigator.serviceWorker.register('/upeg_service_worker.js?toolkit-check');
-      await navigator.serviceWorker.ready;
-    })()
-  `);
+  await session.evaluate("navigator.serviceWorker.register('/upeg_service_worker.js?toolkit-check')");
+  await waitFor('service-worker activation', 10000, async () => {
+    const state = await session.evaluate(`navigator.serviceWorker.getRegistration().then(
+      (registration) => registration?.active?.state ?? registration?.installing?.state ?? 'no worker',
+    )`);
+    return { ok: state === 'activated', detail: state };
+  });
   await session.send('Page.reload');
   await waitFor('service-worker control', 10000, async () => ({
     ok: await session.evaluate('Boolean(navigator.serviceWorker.controller)'),

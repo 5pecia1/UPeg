@@ -67,7 +67,11 @@ class BoardDetailsRobot {
           theme: UpegTheme.darkTheme(),
           home: Scaffold(
             body: throughTabs
-                ? BoardTabs(onOpenPalette: () {}, onOpenSettings: () {})
+                ? BoardTabs(
+                    onOpenToolDirectory: () {},
+                    onOpenPalette: () {},
+                    onOpenSettings: () {},
+                  )
                 : const BoardDetailsDialog(boardKey: boardDetailsTestKey),
           ),
         ),

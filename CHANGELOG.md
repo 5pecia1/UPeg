@@ -4,6 +4,13 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.14
+
+- Browse and search all tools by toolkit, open a tool, or add it to a board.
+- Localize tool names, descriptions, and form fields using translations declared
+  in toolkit TOML manifests.
+- Share public tools with direct links and navigate them with browser history.
+
 ## v0.7.13 (2026-11-30)
 
 - Inspect metadata from local images, videos, PDFs, and other files with the

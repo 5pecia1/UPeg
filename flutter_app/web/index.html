@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,7 +18,9 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="upeg — Universal Pegboard Flutter UI">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build a pegboard of tools with UPeg. Browse converters, formatters, file utilities, and more.">
+  <link rel="canonical" href="https://upeg.5pecia1.dev/">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -29,11 +31,111 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>upeg</title>
+  <title>UPeg | Universal Pegboard</title>
+  <meta name="upeg-document-title" content="UPeg | Universal Pegboard">
   <link rel="manifest" href="manifest.json">
 
+  <style>
+    html:not(.upeg-home-ready) { color-scheme: light; background: #f4f3ee; color: #252723; }
+    body { margin: 0; }
+    html:not(.upeg-home-ready) body { font: 1rem/1.55 system-ui, sans-serif; }
+    #app-introduction {
+      box-sizing: border-box;
+      max-width: 36rem;
+      margin: 0 auto;
+      padding: clamp(2rem, 12vh, 6rem) 1.5rem;
+    }
+    #app-introduction h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.75rem; }
+    #app-introduction p { margin: 0 0 1.25rem; }
+    #app-introduction a { color: #343d35; text-underline-offset: 0.2em; }
+    #app-introduction a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    #upeg-home-loader { display: none; }
+    .upeg-home-loading #app-introduction { visibility: hidden; }
+    .upeg-home-loading #upeg-home-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 1rem;
+      background: #f4f3ee;
+      color: #55574f;
+      font-size: 0.875rem;
+      text-align: center;
+    }
+    #upeg-home-loader svg { display: block; width: 64px; height: 64px; }
+    #upeg-home-loader p { margin: 0; }
+    .upeg-home-failed #app-introduction {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      max-width: none;
+      overflow: auto;
+      padding-inline: max(1.5rem, calc((100vw - 33rem) / 2));
+      background: #f4f3ee;
+    }
+  </style>
+  <script>
+    // Install the cover before the body can paint. Keep it through both
+    // Flutter splash screens until the actual home route is presented.
+    (() => {
+      const root = document.documentElement;
+      root.classList.add('upeg-home-loading');
+      let settled = false;
+      const failureTimer = setTimeout(fail, 30000);
+      function settle() {
+        if (settled) return false;
+        settled = true;
+        clearTimeout(failureTimer);
+        root.classList.remove('upeg-home-loading');
+        return true;
+      }
+      function fail() {
+        if (!settle()) return;
+        root.classList.add('upeg-home-failed');
+        const introduction = document.getElementById('app-introduction');
+        if (introduction) introduction.hidden = false;
+      }
+      window.addEventListener('upeg-home-ready', () => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          settle();
+          root.classList.remove('upeg-home-failed');
+          root.classList.add('upeg-home-ready');
+          const introduction = document.getElementById('app-introduction');
+          if (introduction) introduction.hidden = true;
+        }));
+      }, { once: true });
+      window.addEventListener('upeg-home-error', fail, { once: true });
+      window.addEventListener('error', (event) => {
+        if (event.target === window || /(?:flutter_bootstrap|main\.dart)\.js(?:\?|$)/.test(event.target?.src || '')) fail();
+      }, true);
+      window.addEventListener('unhandledrejection', fail);
+    })();
+  </script>
 </head>
 <body>
+  <main id="app-introduction">
+    <h1>UPeg</h1>
+    <p>Build a pegboard of converters, formatters, file utilities, and other tools.</p>
+    <p><a href="/tools/">Browse the tool directory</a></p>
+  </main>
+  <div id="upeg-home-loader" role="status" aria-live="polite">
+    <!-- Canonical resting mark from brand/mark.svg, inline for first paint. -->
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true" focusable="false" width="64" height="64">
+      <rect x="0" y="0" width="512" height="512" rx="112" fill="#14171C"/>
+      <path fill="#F4F3EE" fill-rule="evenodd" d="M62.485 288.059A32 32 0 0 1 66.035 242.943L90.368 222.161A32 32 0 0 1 135.484 225.712L213.417 316.96A56 56 0 0 0 298.583 244.222L220.649 152.973A32 32 0 0 1 224.2 107.858L248.533 87.076A32 32 0 0 1 293.648 90.626L449.515 273.124A32 32 0 0 1 445.965 318.239L397.299 359.804L390.355 351.674A152 152 0 0 1 140.418 379.307ZM158.918 348.134a18 18 0 1 0 36 0a18 18 0 1 0 -36 0ZM305.543 359.673a18 18 0 1 0 36 0a18 18 0 1 0 -36 0ZM384.625 292.131a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z"/>
+      <circle cx="267.54" cy="133.966" r="26" fill="#FF7A45"/>
+    </svg>
+    <p>Opening UPeg…</p>
+  </div>
+  <script>
+    if ((navigator.language || '').toLowerCase().startsWith('ko')) {
+      const status = document.querySelector('#upeg-home-loader p');
+      status.lang = 'ko';
+      status.textContent = 'UPeg을 여는 중입니다…';
+    }
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
@@ -42,6 +144,7 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script src="upeg_public_catalog.js"></script>
   <script src="upeg_toolkit_loader.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

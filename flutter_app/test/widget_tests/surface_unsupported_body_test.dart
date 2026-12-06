@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/rust/api/capability.dart';
@@ -8,6 +9,9 @@ import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
 import 'package:upeg/src/widgets/surface_unsupported_body.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
+import 'package:upeg/src/widgets/expanded_modal/external_readiness_panel.dart';
+import 'package:upeg/src/state/external_readiness_provider.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
 
@@ -32,6 +36,63 @@ ToolDto _mediaTool() => ToolDto(
 );
 
 void main() {
+  testWidgets('pairing opens directly and Escape preserves input', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [...i18nTestOverrides],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                TextField(key: Key('tool-input')),
+                HostPairingButton(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byKey(const Key('tool-input')), 'kept');
+    await tester.tap(find.byKey(hostPairingButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(hostPairingDialogKey), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(hostPairingDialogKey), findsNothing);
+    expect(find.text('kept'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus?.context?.widget, isNotNull);
+  });
+
+  testWidgets('only connection readiness errors offer pairing', (tester) async {
+    Future<void> showError(Object error) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [...i18nTestOverrides],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ExternalReadinessInspectionView(
+                inspection: AsyncError(error, StackTrace.empty),
+                onRecheck: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await showError(const HostReadinessUnauthorized());
+    expect(find.byKey(hostPairingButtonKey), findsOneWidget);
+    expect(find.byKey(externalReadinessRetryKey), findsOneWidget);
+    await showError(const HostReadinessUnreachable());
+    expect(find.byKey(hostPairingButtonKey), findsOneWidget);
+    await showError(const HostReadinessMalformed());
+    expect(find.byKey(hostPairingButtonKey), findsNothing);
+    expect(find.byKey(externalReadinessRetryKey), findsOneWidget);
+  });
+
   group('hostAttachCanSolve', () {
     test('every_unsupported_reason_is_solvable_by_host_attach', () {
       // Every wasm/PWA-unsupported reason — including nativeOnlyTool — is
@@ -116,14 +177,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(surfaceUnsupportedBodyKey), findsOneWidget);
-        expect(
-          find.text(
-            i18nEn(
-              surfaceUnsupportedHintKey(UnsupportedReasonDto.nativeOnlyTool),
-            ),
-          ),
-          findsOneWidget,
-        );
+        expect(find.byKey(hostPairingButtonKey), findsOneWidget);
       },
     );
 

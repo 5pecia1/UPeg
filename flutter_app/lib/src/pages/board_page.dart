@@ -20,16 +20,22 @@ library;
 export 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 export 'package:upeg/src/pages/board_page/quit_confirm_dialog.dart';
 
+import 'package:upeg/src/features/host_attach/host_attach_config_provider.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/boot/startup_profile.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 import 'package:upeg/src/pages/embed_page.dart';
+import 'package:upeg/src/pages/tool_directory_page.dart';
 import 'package:upeg/src/platform/keyboard_label.dart';
+import 'package:upeg/src/platform/web_tool_home.dart';
+import 'package:upeg/src/platform/web_tool_history.dart';
 import 'package:upeg/src/rust/api/boot.dart';
 import 'package:upeg/src/rust/api/keyboard.dart';
 import 'package:upeg/src/rust/api/palette.dart';
@@ -74,17 +80,20 @@ import 'package:upeg/src/widgets/pin_color_dialog.dart';
 import 'package:upeg/src/widgets/status_bar.dart';
 import 'package:upeg/src/widgets/tag_chips.dart';
 import 'package:upeg/src/pages/board_page/board_selection_commands.dart';
-import 'package:upeg/src/pages/board_page/directional_focus.dart';
 
 class BoardPage extends ConsumerStatefulWidget {
   const BoardPage({
     required this.report,
     required this.onQuitRequest,
+    this.initialWebTool,
+    this.openToolDirectory = false,
     super.key,
   });
 
   final AppInitReport report;
   final Future<void> Function() onQuitRequest;
+  final WebToolEntry? initialWebTool;
+  final bool openToolDirectory;
 
   @override
   ConsumerState<BoardPage> createState() => _BoardPageState();
@@ -97,9 +106,12 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     skipTraversal: true,
   );
   final FocusNode _gridFocus = FocusNode(debugLabel: 'Board grid');
+  VoidCallback? _removeDirectoryRestoreListener;
+  bool _directoryOpen = false;
 
   @override
   void dispose() {
+    _removeDirectoryRestoreListener?.call();
     _gridFocus.dispose();
     _rootFocus.dispose();
     super.dispose();
@@ -116,6 +128,126 @@ class _BoardPageState extends ConsumerState<BoardPage> {
       });
     }
     Future<void>.microtask(_restorePegboardSelection);
+    if (widget.openToolDirectory) {
+      _removeDirectoryRestoreListener = whenWebToolDirectoryRestored(() {
+        if (mounted) unawaited(_openInitialWebOverlay());
+      });
+    }
+    if (widget.initialWebTool != null || widget.openToolDirectory) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openInitialWebOverlay());
+      });
+    }
+  }
+
+  Future<void> _openInitialWebOverlay() async {
+    final entry = widget.initialWebTool;
+    if (entry != null) {
+      final semantics = kIsWeb
+          ? SemanticsBinding.instance.ensureSemantics()
+          : null;
+      try {
+        await _openPublishedTool(entry);
+      } finally {
+        semantics?.dispose();
+        if (mounted) replaceWebToolLocationWithHome();
+      }
+      return;
+    }
+
+    if (_directoryOpen) return;
+    try {
+      await _openToolDirectory();
+    } finally {
+      if (mounted) replaceWebToolLocationWithHome();
+    }
+  }
+
+  Future<void> _openToolDirectory() async {
+    if (_directoryOpen) return;
+    _directoryOpen = true;
+    final semantics = kIsWeb
+        ? SemanticsBinding.instance.ensureSemantics()
+        : null;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ToolDirectoryPage(onOpenTool: _openDirectoryTool),
+        ),
+      );
+    } finally {
+      semantics?.dispose();
+      _directoryOpen = false;
+    }
+  }
+
+  Future<void> _openDirectoryTool(String id) async {
+    if (kIsWeb) {
+      final entry = publicToolById(id);
+      if (entry != null) await _openPublishedTool(entry);
+      return;
+    }
+
+    final toolId = ToolId.parse(id);
+    final activation = ref.read(pinActivationProvider)(
+      toolId: toolId,
+      argsJson: ToolArgs.emptyJson,
+    );
+    await _dispatchActivation(activation, fromDirectory: true);
+  }
+
+  Future<void> _openPublishedTool(WebToolEntry entry) async {
+    final toolId = ToolId.tryParse(entry.id);
+    final hostHint = entry.requiresHost
+        ? tRead(ref, 'surface.unsupported.attach_hint')
+        : null;
+    String message =
+        hostHint != null && !ref.read(hostAttachConfigProvider).isConfigured
+        ? hostHint
+        : tRead(ref, 'common.unknown_tool', {'tool_id': entry.id});
+    if (toolId != null) {
+      try {
+        final result = await openExpandedModalForToolId(
+          context,
+          ref,
+          toolId,
+          webEntry: entry,
+          hostHint: hostHint,
+        );
+        if (result is ExpandedModalOpened) return;
+      } on Exception catch (error) {
+        if (!mounted) return;
+        message =
+            hostHint != null && !ref.read(hostAttachConfigProvider).isConfigured
+            ? hostHint
+            : tRead(ref, 'popup.catalogue_failed', {'msg': '$error'});
+      }
+    }
+    if (!mounted) return;
+    signalWebToolError();
+    await pushPublishedToolSurface(
+      context,
+      entry,
+      () => DialogRoute<void>(
+        context: context,
+        animationStyle: AnimationStyle.noAnimation,
+        builder: (context) => AlertDialog(
+          title: Text(entry.title),
+          content: Text(
+            [
+              if (entry.description.isNotEmpty) entry.description,
+              message,
+            ].join('\n\n'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tRead(ref, 'modal.header.close')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Boot-time hydration from the shared native pegboard selection.
@@ -134,18 +266,28 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     final toolId = ToolId.parse(placement.toolId);
     final pinKey = (boardKey, PinId.parse(placement.pinId));
     ref.read(focusedPinProvider.notifier).focus(pinKey.$2);
-    await _openModalForToolId(boardKey, toolId, pinKey: pinKey);
+    await _openModalForToolId(toolId, pinKey: pinKey);
   }
 
-  Future<void> _openModalForToolId(
-    BoardKey boardKey,
-    ToolId toolId, {
-    PinKey? pinKey,
-  }) async {
+  Future<void> _openModalForToolId(ToolId toolId, {PinKey? pinKey}) async {
     // Seed the modal with anything typed inline on the tile (points 1 + 3).
-    final draft = pinKey == null
+    ToolArgs? draft = pinKey == null
         ? null
         : ref.read(inlineDraftProvider).read(pinKey);
+    if (draft == null && pinKey != null) {
+      final placements =
+          ref
+              .read(layoutProvider(LayoutQuery.all(pinKey.$1)))
+              .value
+              ?.placements ??
+          visiblePlacementsForKeyboard(ref);
+      final placement = placements
+          .where((pin) => pin.pinId == pinKey.$2.value)
+          .firstOrNull;
+      if (placement?.argsPresetJson case final preset?) {
+        draft = ToolArgs.tryDecodeObject(preset);
+      }
+    }
     final result = await openExpandedModalForToolId(
       context,
       ref,
@@ -203,6 +345,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
   Future<void> _dispatchActivation(
     PinActivationDto activation, {
     PinKey? pinKey,
+    bool fromDirectory = false,
   }) async {
     switch (activation) {
       case PinActivationDto_OpenEmbed(:final toolId):
@@ -210,7 +353,8 @@ class _BoardPageState extends ConsumerState<BoardPage> {
         // Focus it rather than pushing a full-screen EmbedPage. The
         // full-screen surface stays only for off-board entry (deep
         // links, tools not pinned on the visible board).
-        if (pinKey != null || _isPinnedOnVisibleBoard(toolId)) {
+        if (!fromDirectory &&
+            (pinKey != null || _isPinnedOnVisibleBoard(toolId))) {
           final placement = visiblePlacementsForKeyboard(
             ref,
           ).where((p) => p.toolId == toolId).firstOrNull;
@@ -239,7 +383,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
           );
           return;
         }
-        unawaited(EmbedPage.open(context, tool));
+        await EmbedPage.open(context, tool);
       case PinActivationDto_DispatchImmediate(:final toolId):
         final parsedToolId = ToolId.parse(toolId);
         final tool = ref.read(toolByIdProvider(parsedToolId));
@@ -296,18 +440,15 @@ class _BoardPageState extends ConsumerState<BoardPage> {
         }
         if (!mounted) return;
         final pinnedOnBoard = _isPinnedOnVisibleBoard(toolId);
-        if (!outcome.ok || !pinnedOnBoard) {
+        if (fromDirectory || !outcome.ok || !pinnedOnBoard) {
           final messenger = ScaffoldMessenger.maybeOf(context);
           if (messenger == null) return;
           final text = outcome.snackbarText('$parsedToolId: ok');
           messenger.showSnackBar(SnackBar(content: Text(text)));
         }
       case PinActivationDto_OpenModal(:final toolId):
-        final boardKey = ref.read(currentBoardKeyProvider);
-        if (boardKey == null) return;
-        unawaited(
-          _openModalForToolId(boardKey, ToolId.parse(toolId), pinKey: pinKey),
-        );
+        if (!fromDirectory && ref.read(currentBoardKeyProvider) == null) return;
+        await _openModalForToolId(ToolId.parse(toolId), pinKey: pinKey);
     }
   }
 
@@ -332,15 +473,28 @@ class _BoardPageState extends ConsumerState<BoardPage> {
   }
 
   void _onPaletteHit(PaletteHit hit, PinKey? pinKey) {
-    // Route palette selections through the same activation policy as
-    // pin taps so embed tools land in EmbedPage and launcher tools fire
-    // immediately. Without this, every palette hit forced the modal,
-    // which renders nothing useful for embed-kind tools.
+    // Share pin activation policy: embeds open their page, launchers fire,
+    // modal-kind tools open their expanded view.
+    if (pinKey != null) {
+      ref.read(focusedPinProvider.notifier).focus(pinKey.$2);
+    }
     _activateToolId(ToolId.parse(hit.id), pinKey: pinKey);
   }
 
-  Future<void> _openPalette() {
-    return showPaletteOverlay(context, onPick: _onPaletteHit);
+  Future<void> _openPalette() async {
+    final invoker = FocusManager.instance.primaryFocus;
+    (PaletteHit, PinKey?)? selected;
+    await showPaletteOverlay(
+      context,
+      onPick: (hit, pinKey) => selected = (hit, pinKey),
+    );
+    if (!mounted) return;
+    // Restore focus before opening a selected tool's route; its own focus
+    // scope will then remember the original search or grid control.
+    if (invoker?.context != null) invoker!.requestFocus();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (selected case (final hit, final pinKey)) _onPaletteHit(hit, pinKey);
   }
 
   Future<void> _openSettings() {
@@ -593,13 +747,13 @@ class _BoardPageState extends ConsumerState<BoardPage> {
       // Variants that don't apply at the BoardPage scope fall through
       // so the key event keeps propagating to a more specific handler.
       case KeyboardCommandDto_Move(:final direction):
-        _moveKeyboardFocus(direction);
+        moveKeyboardFocus(ref, direction);
         return true;
       case KeyboardCommandDto_FocusNext():
-        _moveKeyboardFocusLinear(forward: true);
+        moveKeyboardFocusLinear(ref, forward: true);
         return true;
       case KeyboardCommandDto_FocusPrevious():
-        _moveKeyboardFocusLinear(forward: false);
+        moveKeyboardFocusLinear(ref, forward: false);
         return true;
       case KeyboardCommandDto_EditPinColor():
         return _openPinColorDialog();
@@ -771,59 +925,11 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     if (placement != null) {
       unawaited(
         _openModalForToolId(
-          boardKey,
           ToolId.parse(placement.toolId),
           pinKey: (boardKey, toolId),
         ),
       );
     }
-  }
-
-  void _moveKeyboardFocusLinear({required bool forward}) {
-    final placements = visiblePlacementsForKeyboard(ref);
-    if (placements.isEmpty) return;
-    final current = ref.read(focusedPinProvider);
-    final ids = [
-      for (final placement in placements) PinId.parse(placement.pinId),
-    ];
-    var idx = current == null ? -1 : ids.indexOf(current);
-    if (idx < 0) {
-      idx = forward ? ids.length - 1 : 0;
-    }
-    final nextIdx = forward
-        ? (idx + 1) % ids.length
-        : idx == 0
-        ? ids.length - 1
-        : idx - 1;
-    ref.read(focusedPinProvider.notifier).focus(ids[nextIdx]);
-  }
-
-  void _moveKeyboardFocus(DirectionDto direction) {
-    final placements = visiblePlacementsForKeyboard(ref);
-    if (placements.isEmpty) return;
-    final current = ref.read(focusedPinProvider);
-    if (current == null) {
-      _moveKeyboardFocusLinear(
-        forward:
-            direction == DirectionDto.right || direction == DirectionDto.down,
-      );
-      return;
-    }
-    final currentPlacement = placementForTool(placements, current);
-    if (currentPlacement == null) {
-      _moveKeyboardFocusLinear(
-        forward:
-            direction == DirectionDto.right || direction == DirectionDto.down,
-      );
-      return;
-    }
-    final next = spatialPlacementCandidate(
-      placements,
-      currentPlacement,
-      direction,
-    );
-    if (next == null) return;
-    ref.read(focusedPinProvider.notifier).focus(PinId.parse(next.pinId));
   }
 
   @override
@@ -840,6 +946,9 @@ class _BoardPageState extends ConsumerState<BoardPage> {
           body: Column(
             children: [
               BoardTabs(
+                onOpenToolDirectory: kIsWeb
+                    ? openWebToolDirectory
+                    : () => unawaited(_openToolDirectory()),
                 onOpenPalette: () => unawaited(_openPalette()),
                 onOpenSettings: () => unawaited(_openSettings()),
               ),

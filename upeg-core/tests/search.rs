@@ -357,3 +357,59 @@ fn search_match_tiers_sort_in_exact_prefix_substring_order() {
     assert_eq!(results[1].match_tier, SearchMatchTier::Prefix);
     assert_eq!(results[2].match_tier, SearchMatchTier::Substring);
 }
+
+#[test]
+fn search_normalizes_name_separators_after_literal_matches() {
+    let tools = [
+        test_tool(
+            "num.hex_to_decimal",
+            "num",
+            "hex_to_decimal",
+            "Hex → Decimal",
+            &[],
+            ALL_SURFACES,
+        ),
+        test_tool(
+            "num.decimal_to_hex",
+            "num",
+            "decimal_to_hex",
+            "Decimal → Hex",
+            &[],
+            ALL_SURFACES,
+        ),
+        test_tool(
+            "alias.converter",
+            "alias",
+            "converter",
+            "Hex to Decimal",
+            &[],
+            ALL_SURFACES,
+        ),
+    ];
+    let tool_refs = refs(&tools);
+
+    let exact = search_tools(
+        &tool_refs,
+        query("num.hex_to_decimal"),
+        SearchSignals::default(),
+    );
+    assert_eq!(result_ids(&exact), vec!["num.hex_to_decimal"]);
+    assert_eq!(exact[0].match_tier, SearchMatchTier::Exact);
+
+    let natural = search_tools(
+        &tool_refs,
+        query("hex to decimal"),
+        SearchSignals::default(),
+    );
+    assert_eq!(
+        result_ids(&natural),
+        vec!["alias.converter", "num.hex_to_decimal"]
+    );
+    assert_eq!(natural[1].match_tier, SearchMatchTier::Normalized);
+
+    for needle in ["hex-to-decimal", "hex_to_decimal", "hex → decimal"] {
+        let results = search_tools(&tool_refs, query(needle), SearchSignals::default());
+        assert!(result_ids(&results).contains(&"num.hex_to_decimal"));
+        assert!(!result_ids(&results).contains(&"num.decimal_to_hex"));
+    }
+}

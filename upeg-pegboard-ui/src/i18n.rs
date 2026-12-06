@@ -16,6 +16,7 @@
 //! `Locale` into [`t`] / [`t_args`]. This crate is Signal-free on purpose.
 
 mod board_guidance;
+mod directory;
 mod media;
 mod readiness;
 mod surface_io;
@@ -47,6 +48,7 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
     match locale {
         Locale::En => EN
             .get(key)
+            .or_else(|| directory::EN.get(key))
             .or_else(|| surface_io::EN.get(key))
             .or_else(|| board_guidance::EN.get(key))
             .or_else(|| media::EN.get(key))
@@ -54,6 +56,7 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
             .copied(),
         Locale::Ko => KO
             .get(key)
+            .or_else(|| directory::KO.get(key))
             .or_else(|| surface_io::KO.get(key))
             .or_else(|| board_guidance::KO.get(key))
             .or_else(|| media::KO.get(key))
@@ -119,8 +122,17 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.more" => "More actions",
     "palette.tag_filter" => "Tag filter: {tag}",
     "palette.clear_tag_filter" => "Show all tools",
+    "palette.find_tool" => "Find tool",
+    "palette.saved_pin" => "Saved preset (column {col}, row {row})",
+    "palette.board_pin" => "Board pin (column {col}, row {row})",
+    "tags.filter" => "Filter",
+    "tags.more" => "More tags",
+    "tags.clear" => "Clear",
+    "palette.browse_directory" => "Browse all tools",
     "palette.search_current_tag" => "Search current tag: {tag}",
     "clipboard.copy" => "Copy",
+    "share.copy_link" => "Copy link",
+    "share.link_copied" => "Link copied",
     "clipboard.copied" => "Copied",
     "clipboard.copy_failed" => "Could not copy. Try again.",
     "clipboard.no_text_result" => "No text result to copy. Run the tool or use its file action.",
@@ -210,6 +222,9 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     // (features/tweaks/mod.rs).
     "settings.title"                => "settings",
     "settings.close"                => "close",
+    "settings.section.work_environment" => "Work environment",
+    "host_attach.open_pairing" => "Connect host",
+    "toolkit.retry_run" => "Run again to retry the download.",
     "settings.section.theme"        => "theme",
     "settings.section.layout"       => "layout",
     "settings.section.language"     => "language",
@@ -354,6 +369,7 @@ static EN: Map<&'static str, &'static str> = phf_map! {
 
     // Structured-output URL action (expanded_modal/structured_output.dart).
     "modal.output.open_url"         => "open",
+    "modal.footer.tool_info"        => "Tool info",
     "modal.footer.source_prefix"    => "source: ",
     "modal.footer.source_body"      => "static · #[upeg::tool] · invoker={invoker}",
     "modal.footer.surfaces"         => "surfaces: {label}",
@@ -443,10 +459,11 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "modal.approval.dismiss"        => "Got it",
 
     // Bespoke forms (hex_to_dec_form.dart, uuid_v7_form.dart).
-    "modal.hex.hint"                => "e.g. ff or 0xCAFE",
+    "modal.hex.hint"                => "Enter a hex value, e.g. 0xff or ff",
     "modal.hex.empty"               => "(empty)",
     "modal.hex.invalid"             => "not a valid hex value",
     "modal.hex.shortcut_hints"      => "[F1] run",
+    "modal.outcome.copy_hint"       => "[F2] copy result",
     "modal.hex.output_copy_hint"    => "[F2] copy OUTPUT result",
 
     // Pin color dialog (flutter_app/lib/src/widgets/pin_color_dialog.dart).
@@ -575,8 +592,17 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.more" => "더보기",
     "palette.tag_filter" => "태그 필터: {tag}",
     "palette.clear_tag_filter" => "모든 도구 보기",
+    "palette.find_tool" => "도구 찾기",
+    "palette.saved_pin" => "저장된 프리셋 ({col}열, {row}행)",
+    "palette.board_pin" => "보드 핀 ({col}열, {row}행)",
+    "tags.filter" => "필터",
+    "tags.more" => "태그 더 보기",
+    "tags.clear" => "해제",
+    "palette.browse_directory" => "모든 도구 둘러보기",
     "palette.search_current_tag" => "현재 태그에서 검색: {tag}",
     "clipboard.copy" => "복사",
+    "share.copy_link" => "링크 복사",
+    "share.link_copied" => "링크를 복사했습니다",
     "clipboard.copied" => "복사했습니다",
     "clipboard.copy_failed" => "복사하지 못했습니다. 다시 시도하세요.",
     "clipboard.no_text_result" => "복사할 텍스트 결과가 없습니다. 도구를 실행하거나 파일 동작을 사용하세요.",
@@ -660,6 +686,9 @@ static KO: Map<&'static str, &'static str> = phf_map! {
 
     "settings.title"                => "설정",
     "settings.close"                => "닫기",
+    "settings.section.work_environment" => "작업 환경",
+    "host_attach.open_pairing" => "호스트 연결",
+    "toolkit.retry_run" => "다운로드를 다시 시도하려면 실행하세요.",
     "settings.section.theme"        => "테마",
     "settings.section.layout"       => "레이아웃",
     "settings.section.language"     => "언어",
@@ -776,6 +805,7 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "modal.validation.max"             => "최대 {value}",
 
     "modal.output.open_url"         => "열기",
+    "modal.footer.tool_info"        => "도구 정보",
     "modal.footer.source_prefix"    => "출처: ",
     "modal.footer.source_body"      => "static · #[upeg::tool] · invoker={invoker}",
     "modal.footer.surfaces"         => "표면: {label}",
@@ -852,10 +882,11 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "modal.approval.denied_body"    => "{tool}은(는) {surfaces}의 승인만 인정합니다. 데스크톱 앱은 여기에 없어서 실행이 승인 장벽에서 멈춥니다.",
     "modal.approval.dismiss"        => "알겠습니다",
 
-    "modal.hex.hint"                => "예: ff 또는 0xCAFE",
+    "modal.hex.hint"                => "16진수 값을 입력하세요 (예: 0xff 또는 ff)",
     "modal.hex.empty"               => "(비어 있음)",
     "modal.hex.invalid"             => "올바른 hex 값이 아닙니다",
     "modal.hex.shortcut_hints"      => "[F1] 실행",
+    "modal.outcome.copy_hint"       => "[F2] 결과 복사",
     "modal.hex.output_copy_hint"    => "[F2] OUTPUT 결과 복사",
 
     "pin_color.title"               => "핀 색상",

@@ -229,7 +229,7 @@ class _SuggestionTile extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    tool.label,
+                    toolMetadata(ref, tool, key: 'label', fallback: tool.label),
                     style: TextStyle(
                       fontFamily: upegMonoFontFamily,
                       fontFamilyFallback: upegMonoFontFamilyFallback,

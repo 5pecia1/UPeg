@@ -20,6 +20,7 @@ import 'package:upeg/src/rust/api/i18n.dart'
     as frb
     show translate, translateArgs;
 import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
+import 'package:upeg/src/rust/api/tools.dart' show ToolDto;
 import 'package:upeg/src/state/locale_provider.dart' show localeProvider;
 
 /// Plain `translate(key, locale) -> String` function shape.
@@ -92,3 +93,80 @@ String _translate(
     args.values.toList(growable: false),
   );
 }
+
+/// Translate metadata when a catalog entry exists, otherwise keep its source.
+String tMetadata(WidgetRef ref, String key, String fallback) {
+  final value = t(ref, key);
+  return metadataOrFallback(value, key, fallback);
+}
+
+/// Resolve missing catalog values consistently for any locale.
+String metadataOrFallback(String value, String key, String fallback) {
+  return value == '???' || value == key || value.isEmpty ? fallback : value;
+}
+
+/// Resolve a tool's author translation for a specific locale, then its
+/// built-in catalogue entry, finally the original metadata value.
+String toolMetadataForLocale(
+  ToolDto tool,
+  LocaleDto locale,
+  I18nTranslate translate, {
+  required String key,
+  required String fallback,
+  String? fieldKey,
+  bool output = false,
+}) =>
+    toolMetadataOverrideForLocale(
+      tool,
+      locale,
+      translate,
+      key: key,
+      fieldKey: fieldKey,
+      output: output,
+    ) ??
+    fallback;
+
+/// Returns null only when neither the author nor the built-in catalogue
+/// supplies a value, so callers can retain their own source metadata.
+String? toolMetadataOverrideForLocale(
+  ToolDto tool,
+  LocaleDto locale,
+  I18nTranslate translate, {
+  required String key,
+  String? fieldKey,
+  bool output = false,
+}) {
+  final translation = switch (locale) {
+    LocaleDto.en => tool.translations?.en,
+    LocaleDto.ko => tool.translations?.ko,
+  };
+  final field = fieldKey == null
+      ? null
+      : (output ? translation?.outputs : translation?.inputs)?[fieldKey];
+  final author = fieldKey == null
+      ? (key == 'label' ? translation?.displayLabel : translation?.description)
+      : (key == 'label' ? field?.label : field?.description);
+  if (author != null && author.isNotEmpty) return author;
+  final catalogKey = fieldKey == null
+      ? 'tool.${tool.id}.$key'
+      : 'tool.${tool.id}.${output ? 'output' : 'input'}.$fieldKey.$key';
+  final value = translate(catalogKey, locale);
+  return value == '???' || value == catalogKey || value.isEmpty ? null : value;
+}
+
+String toolMetadata(
+  WidgetRef ref,
+  ToolDto tool, {
+  required String key,
+  required String fallback,
+  String? fieldKey,
+  bool output = false,
+}) => toolMetadataForLocale(
+  tool,
+  ref.watch(localeProvider),
+  ref.watch(i18nTranslateOverride),
+  key: key,
+  fallback: fallback,
+  fieldKey: fieldKey,
+  output: output,
+);

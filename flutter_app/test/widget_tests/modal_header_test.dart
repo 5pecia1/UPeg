@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/pages/expanded_modal_page.dart';
+import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
+import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/expanded_modal/kind_badge.dart';
@@ -20,10 +23,21 @@ import '../test_helpers/tool_fixture.dart';
 import '../test_helpers/i18n_test_catalog.dart';
 import '../test_helpers/dispatch_stream_fixture.dart';
 
-Widget _harness({required ToolDto tool}) {
+Widget _harness({required ToolDto tool, bool korean = false}) {
   return ProviderScope(
     overrides: [
-      ...i18nTestOverrides,
+      if (!korean) ...i18nTestOverrides,
+      if (korean) ...[
+        i18nTranslateArgsOverride.overrideWithValue(i18nTestTranslateArgs),
+        localeProvider.overrideWithValue(LocaleDto.ko),
+        i18nTranslateOverride.overrideWithValue(
+          (key, locale) => switch (key) {
+            'tool.time.cron_inspect.label' => 'cron 검사',
+            'tool.time.cron_inspect.description' => '다음 실행 시각을 UTC로 보여줍니다.',
+            _ => '???',
+          },
+        ),
+      ],
       dispatchStreamFnProvider.overrideWithValue(
         stubDispatchStream(
           ({required toolId, required args, required approve}) async =>
@@ -39,6 +53,43 @@ Widget _harness({required ToolDto tool}) {
 }
 
 void main() {
+  testWidgets('native detail localizes built-in metadata in Korean', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        korean: true,
+        tool: fixtureToolDto(
+          id: 'time.cron_inspect',
+          label: 'Inspect cron',
+          description: 'Explain cron.',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('cron 검사'), findsOneWidget);
+    expect(find.text('다음 실행 시각을 UTC로 보여줍니다.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'native detail keeps custom metadata when translation is missing',
+    (tester) async {
+      await tester.pumpWidget(
+        _harness(
+          korean: true,
+          tool: fixtureToolDto(
+            id: 'custom.example',
+            label: 'Custom title',
+            description: 'Custom description',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Custom title'), findsOneWidget);
+      expect(find.text('Custom description'), findsOneWidget);
+    },
+  );
+
   group('ExpandedModalPage header chrome', () {
     testWidgets(
       'the_modal_header_shows_a_kindbadge_matching_the_tool_pinkind',
@@ -79,8 +130,10 @@ void main() {
         invoker: InvokerDto.http,
       );
       await tester.pumpWidget(_harness(tool: tool));
-      // invokerDtoLabel(InvokerDto.http) → 'http'.
-      expect(find.textContaining('http'), findsWidgets);
+      expect(find.text('invoker: http'), findsNothing);
+      await tester.tap(find.byKey(const Key('expanded-modal-tool-info-btn')));
+      await tester.pump();
+      expect(find.text('invoker: http'), findsOneWidget);
     });
   });
 }

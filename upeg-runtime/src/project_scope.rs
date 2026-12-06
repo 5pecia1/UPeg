@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use upeg_core::{ToolMeta, ToolkitMeta};
+use upeg_core::ToolkitMeta;
 
 use crate::dispatch::ToolDispatcher;
 
@@ -189,7 +189,7 @@ impl Drop for ActiveCallGuard {
 #[derive(Clone)]
 pub struct ProjectToolSnapshot {
     id: &'static str,
-    previous_meta: Option<&'static ToolMeta>,
+    previous_tool: Option<crate::toolbox::RuntimeToolEntry>,
     previous_dispatcher: Option<ToolDispatcher>,
     previous_provenance: crate::ToolProvenance,
     previous_approval: crate::ToolApprovalPolicy,
@@ -208,7 +208,7 @@ impl ProjectToolSnapshot {
     pub fn take(id: &'static str) -> Self {
         let snapshot = Self {
             id,
-            previous_meta: crate::toolbox::take_runtime_tool(id),
+            previous_tool: crate::toolbox::take_runtime_tool(id),
             previous_dispatcher: crate::dispatch::take_runtime_dispatcher(id),
             previous_provenance: crate::tool_provenance(id),
             previous_approval: crate::tool_approval_policy(id),
@@ -224,7 +224,7 @@ impl ProjectToolSnapshot {
     }
 
     pub fn previous_source_label(&self) -> Option<String> {
-        self.previous_meta
+        self.previous_tool
             .as_ref()
             .map(|_| self.previous_provenance.label())
     }
@@ -233,8 +233,8 @@ impl ProjectToolSnapshot {
         crate::toolbox::take_runtime_tool(self.id);
         crate::dispatch::take_runtime_dispatcher(self.id);
         clear_sidecars(self.id);
-        if let Some(meta) = self.previous_meta {
-            crate::toolbox_add_tool(meta.clone());
+        if let Some(entry) = self.previous_tool {
+            crate::toolbox_add_tool_with_translations(entry.meta.clone(), entry.translations);
         }
         if let Some(dispatcher) = self.previous_dispatcher {
             crate::dispatch::restore_runtime_dispatcher(self.id, dispatcher);

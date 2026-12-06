@@ -443,8 +443,8 @@ fn handle_key_stroke_with_area(
         return Effect::None;
     };
 
-    let picker_signals = if matches!(state.view, View::ToolPicker { .. }) {
-        Some(tool_picker_search_signals(state))
+    let picker_context = if matches!(state.view, View::ToolPicker { .. }) {
+        Some((tool_picker_search_signals(state), state.tweaks.locale))
     } else {
         None
     };
@@ -670,10 +670,10 @@ fn handle_key_stroke_with_area(
                 Effect::None
             }
             KeyboardCommand::Move(NavDirection::Down) => {
-                let Some(signals) = picker_signals else {
+                let Some(context) = picker_context else {
                     return Effect::None;
                 };
-                let len = tool_picker_results_with_signals(*mode, query, tools, signals).len();
+                let len = tool_picker_results_with_signals(*mode, query, tools, context).len();
                 let next = cursor.saturating_add(1);
                 *cursor = next.min(len.saturating_sub(1));
                 Effect::None

@@ -112,9 +112,8 @@ class ModalPersistenceRobot {
   }
 
   Future<void> pressEnterOutsideEditor() async {
-    FocusScope.of(
-      tester.element(find.byKey(const Key('expanded-modal-run-btn'))),
-    ).requestFocus();
+    // The first editor is focused on mount. Tab reaches its Run button.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

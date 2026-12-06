@@ -18,6 +18,7 @@ import 'package:upeg/src/features/host_attach/attach_client.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
 
 /// Widget key so tests locate the notice without depending on copy.
 const Key hostAttachNoticeBodyKey = Key('host-attach-notice-body');
@@ -52,10 +53,12 @@ HostAttachNotice? hostAttachNoticeFor(AttachDispatchResult? result) {
     AttachDispatchUnauthorized() => const HostAttachNotice(
       labelKey: kHostAttachUnauthorizedLabelKey,
       hintKey: kHostAttachUnauthorizedHintKey,
+      canEditConnection: true,
     ),
     AttachDispatchUnreachable() => const HostAttachNotice(
       labelKey: kHostAttachUnreachableLabelKey,
       hintKey: kHostAttachUnreachableHintKey,
+      canEditConnection: true,
     ),
     // A daemon-supplied 503 hint is authored copy — pass it through. The
     // client's own fallback is a fixed English diagnostic, so it renders
@@ -117,18 +120,24 @@ HostAttachNotice? hostAttachNoticeFor(AttachDispatchResult? result) {
 /// translate.
 @immutable
 class HostAttachNotice {
-  const HostAttachNotice({required this.labelKey, this.hintKey, this.hintText})
-    : assert(
-        (hintKey == null) != (hintText == null),
-        'exactly one of hintKey / hintText must be set',
-      );
+  const HostAttachNotice({
+    required this.labelKey,
+    this.hintKey,
+    this.hintText,
+    this.canEditConnection = false,
+  }) : assert(
+         (hintKey == null) != (hintText == null),
+         'exactly one of hintKey / hintText must be set',
+       );
 
   final String labelKey;
   final String? hintKey;
   final String? hintText;
+  final bool canEditConnection;
 
   @override
-  int get hashCode => Object.hash(labelKey, hintKey, hintText);
+  int get hashCode =>
+      Object.hash(labelKey, hintKey, hintText, canEditConnection);
 
   @override
   bool operator ==(Object other) =>
@@ -137,7 +146,8 @@ class HostAttachNotice {
           runtimeType == other.runtimeType &&
           labelKey == other.labelKey &&
           hintKey == other.hintKey &&
-          hintText == other.hintText;
+          hintText == other.hintText &&
+          canEditConnection == other.canEditConnection;
 }
 
 class HostAttachNoticeBody extends ConsumerWidget {
@@ -179,19 +189,26 @@ class HostAttachNoticeBody extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            hint,
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 9.5,
-              color: tokens.fg4,
-              height: 1.3,
+          if (notice.canEditConnection)
+            Tooltip(
+              message: hint,
+              child: const HostPairingButton(compact: true),
+            )
+          else ...[
+            const SizedBox(height: 2),
+            Text(
+              hint,
+              style: TextStyle(
+                fontFamily: upegMonoFontFamily,
+                fontFamilyFallback: upegMonoFontFamilyFallback,
+                fontSize: 9.5,
+                color: tokens.fg4,
+                height: 1.3,
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
+          ],
         ],
       ),
     );
