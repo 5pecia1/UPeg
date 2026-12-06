@@ -6,11 +6,16 @@
 /// only; platform branching is inside `WebViewPanel`.
 library;
 
+import 'package:upeg/src/features/host_attach/host_attach_config_provider.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/widgets/copy_tool_link_button.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/platform/web_tool_entry.dart';
+import 'package:upeg/src/platform/web_tool_history.dart';
 import 'package:upeg/src/rust/api/embed.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/embed_resolver_provider.dart';
@@ -24,11 +29,15 @@ class EmbedPage extends ConsumerStatefulWidget {
     required this.tool,
     this.debugTargetOverride,
     this.focusExternalAction = false,
+    this.webEntry,
+    this.hostHint,
     super.key,
   });
 
   final ToolDto tool;
   final bool focusExternalAction;
+  final WebToolEntry? webEntry;
+  final String? hostHint;
 
   /// Forwarded to `WebViewPanel` so widget tests can pin the platform
   /// branch without depending on the actual build target.
@@ -39,8 +48,10 @@ class EmbedPage extends ConsumerStatefulWidget {
     ToolDto tool, {
     bool focusExternalAction = false,
   }) {
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    return pushToolSurface(
+      context,
+      tool,
+      () => MaterialPageRoute<void>(
         builder: (_) =>
             EmbedPage(tool: tool, focusExternalAction: focusExternalAction),
       ),
@@ -99,12 +110,18 @@ class _EmbedPageState extends ConsumerState<EmbedPage> {
                 children: [
                   _EmbedHeader(
                     tool: widget.tool,
+                    title: widget.webEntry?.title,
                     onClose: () => Navigator.of(context).pop(),
                     onOpenExternally: resolution == null
                         ? null
                         : _openExternally,
                     autofocusExternal: widget.focusExternalAction,
                   ),
+                  if (widget.webEntry case final entry?)
+                    WebEmbedDescription(
+                      entry: entry,
+                      hostHint: widget.hostHint,
+                    ),
                   Expanded(
                     child: resolution == null
                         ? Center(
@@ -137,12 +154,14 @@ class _CloseIntent extends Intent {
 class _EmbedHeader extends ConsumerWidget {
   const _EmbedHeader({
     required this.tool,
+    this.title,
     required this.onClose,
     required this.onOpenExternally,
     required this.autofocusExternal,
   });
 
   final ToolDto tool;
+  final String? title;
   final VoidCallback onClose;
   final VoidCallback? onOpenExternally;
   final bool autofocusExternal;
@@ -171,11 +190,13 @@ class _EmbedHeader extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              tool.label,
+              title ??
+                  toolMetadata(ref, tool, key: 'label', fallback: tool.label),
               style: TextStyle(color: tokens.fg, fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          CopyToolLinkButton(toolId: tool.id),
           TextButton(
             key: const Key('embed-page-open-externally'),
             autofocus: autofocusExternal,
@@ -192,4 +213,33 @@ class _EmbedHeader extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Public description and host availability for a shared embed link.
+class WebEmbedDescription extends ConsumerWidget {
+  const WebEmbedDescription({required this.entry, this.hostHint, super.key});
+
+  final WebToolEntry entry;
+  final String? hostHint;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          [
+            if (entry.description.isNotEmpty) entry.description,
+            if (!ref.watch(hostAttachConfigProvider).isConfigured) ?hostHint,
+          ].join('\n\n'),
+          style: TextStyle(color: context.upeg.fg3),
+        ),
+        if (entry.requiresHost &&
+            !ref.watch(hostAttachConfigProvider).isConfigured)
+          const HostPairingButton(),
+      ],
+    ),
+  );
 }

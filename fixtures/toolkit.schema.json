@@ -87,6 +87,17 @@
           ],
           "default": null
         },
+        "i18n": {
+          "description": "Optional English and Korean display text. Omitted and empty strings use the base\nmanifest text. Input and output translations use declared field names.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolTranslations"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "inputs": {
           "description": "Typed input fields accepted by this tool. Omit for tools with no inputs.",
           "type": "array",
@@ -415,6 +426,101 @@
       ],
       "x-doc-reference": true,
       "x-doc-order": 2
+    },
+    "ToolTranslations": {
+      "description": "Optional display text supplied by a tool's author for supported UI locales.",
+      "type": "object",
+      "properties": {
+        "en": {
+          "description": "English display text.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolTranslation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ko": {
+          "description": "Korean display text.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolTranslation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "x-doc-reference": true,
+      "x-doc-order": 22
+    },
+    "ToolTranslation": {
+      "description": "Display text for one locale. Missing and empty strings use the base manifest text.",
+      "type": "object",
+      "properties": {
+        "display_label": {
+          "description": "Localized tool label.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "description": {
+          "description": "Localized tool description.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "inputs": {
+          "description": "Input display text keyed by exact declared `inputs[].name`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ToolFieldTranslation"
+          }
+        },
+        "outputs": {
+          "description": "Output display text keyed by exact declared `outputs[].name`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ToolFieldTranslation"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-doc-reference": true,
+      "x-doc-order": 23
+    },
+    "ToolFieldTranslation": {
+      "description": "Display text for one input or output field.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "description": "Localized field label.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "description": {
+          "description": "Localized field description.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "x-doc-reference": true,
+      "x-doc-order": 24
     },
     "InputFieldToml": {
       "description": "One typed input field declared in Toolkit TOML.",

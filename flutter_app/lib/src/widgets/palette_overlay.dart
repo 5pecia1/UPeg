@@ -9,6 +9,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:upeg/src/platform/web_tool_home.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
@@ -26,6 +28,8 @@ import 'package:upeg/src/state/pegboard_mutations_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart';
 import 'package:upeg/src/state/tag_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+
+typedef _PaletteEntry = ({PaletteHit hit, PinKey? pinKey, String? pinHint});
 
 typedef PaletteHitCallback = void Function(PaletteHit hit, PinKey? pinKey);
 
@@ -75,9 +79,16 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
     // Scroll the highlighted item into view after the frame builds.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
-        final itemExtent = 48.0; // Approximate row height
+        final position = _scrollController.position;
+        // Rows grow when their expert identity or placement hint is revealed;
+        // estimate from the actual content extent instead of assuming 48px.
+        final extent = position.maxScrollExtent + position.viewportDimension;
+        final offset = (_highlighted * extent / max).clamp(
+          0.0,
+          position.maxScrollExtent,
+        );
         _scrollController.animateTo(
-          _highlighted * itemExtent,
+          offset,
           duration: const Duration(milliseconds: 100),
           curve: Curves.easeOut,
         );
@@ -85,18 +96,18 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
     });
   }
 
-  void _commit(List<PaletteHit> hits) {
+  void _commit(List<_PaletteEntry> hits) {
     if (hits.isEmpty) return;
     final i = _highlighted.clamp(0, hits.length - 1);
-    _pickHit(hits[i], null);
+    _pickHit(hits[i].hit, hits[i].pinKey);
   }
 
   /// Shared Enter / row-tap path: reveal the tool's pinned board (if
   /// any), close the palette, then forward the hit to the caller so the
   /// activation lands on the already-visible pin.
-  void _pickHit(PaletteHit hit, PinKey? _) {
+  void _pickHit(PaletteHit hit, PinKey? pinKey) {
     Navigator.of(context).pop();
-    widget.onPick(hit, null);
+    widget.onPick(hit, pinKey);
   }
 
   /// Cmd/Ctrl+Enter — open the selected hit AND pin it onto the
@@ -166,11 +177,13 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
     });
   }
 
-  KeyEventResult _handlePaletteKey(KeyEvent event, List<PaletteHit> hits) {
+  KeyEventResult _handlePaletteKey(KeyEvent event, List<_PaletteEntry> hits) {
     if (primaryFocusHasActiveTextComposition()) return KeyEventResult.ignored;
     if (isPrimaryKeyboardShortcut(event, 'Enter')) {
       if (event is KeyDownEvent && hits.isNotEmpty) {
-        unawaited(_commitWithPin(hits[_highlighted.clamp(0, hits.length - 1)]));
+        unawaited(
+          _commitWithPin(hits[_highlighted.clamp(0, hits.length - 1)].hit),
+        );
       }
       return KeyEventResult.handled;
     }
@@ -203,7 +216,7 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
     return KeyEventResult.handled;
   }
 
-  KeyEventResult _commitCommand(List<PaletteHit> hits) {
+  KeyEventResult _commitCommand(List<_PaletteEntry> hits) {
     _commit(hits);
     return KeyEventResult.handled;
   }
@@ -239,7 +252,47 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
     // Search must expose every Desktop-searchable tool. The dialog height
     // stays bounded by the surrounding ConstrainedBox; the ListView scrolls
     // instead of dropping rows.
-    final hits = results.value ?? const <PaletteHit>[];
+    final boardKey = ref.watch(currentBoardKeyProvider);
+    final query = ref.watch(paletteQueryProvider);
+    final placements = boardKey == null || query.trim().isNotEmpty
+        ? null
+        : ref
+              .watch(layoutProvider(LayoutQuery.all(boardKey)))
+              .value
+              ?.placements;
+    final rankedResults = results.whenData((hits) {
+      final byId = {for (final hit in hits) hit.id: hit};
+      final pinned = <_PaletteEntry>[];
+      final pinnedIds = <String>{};
+      if (boardKey != null && placements != null) {
+        // Keep each placement distinct, without displaying saved values
+        // (which may contain secrets). Presets precede ordinary pins.
+        for (final preset in [true, false]) {
+          for (final pin in placements) {
+            if ((pin.argsPresetJson != null) != preset) continue;
+            final hit = byId[pin.toolId];
+            if (hit == null) continue;
+            pinnedIds.add(pin.toolId);
+            pinned.add((
+              hit: hit,
+              pinKey: (boardKey, PinId.parse(pin.pinId)),
+              pinHint: t(
+                ref,
+                preset ? 'palette.saved_pin' : 'palette.board_pin',
+                {'col': '${pin.x + 1}', 'row': '${pin.y + 1}'},
+              ),
+            ));
+          }
+        }
+      }
+      return [
+        ...pinned,
+        for (final hit in hits)
+          if (!pinnedIds.contains(hit.id))
+            (hit: hit, pinKey: null, pinHint: null),
+      ];
+    });
+    final hits = rankedResults.value ?? const <_PaletteEntry>[];
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) {
@@ -308,7 +361,7 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
                   child: _PaletteBody(
                     tokens: tokens,
                     query: ref.watch(paletteQueryProvider),
-                    results: results,
+                    results: rankedResults,
                     highlighted: _highlighted,
                     currentBoardKey: ref.watch(currentBoardKeyProvider),
                     scrollController: _scrollController,
@@ -332,6 +385,15 @@ class _PaletteOverlayState extends ConsumerState<PaletteOverlay> {
                           fontSize: 11,
                         ),
                       ),
+                    ),
+                  ),
+                if (kIsWeb)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      key: const Key('public-tools-directory'),
+                      onPressed: openWebToolDirectory,
+                      child: Text(t(ref, 'palette.browse_directory')),
                     ),
                   ),
                 _PaletteFooter(tokens: tokens, count: hits.length),
@@ -429,7 +491,7 @@ class _PaletteBody extends ConsumerWidget {
 
   final UpegTokens tokens;
   final String query;
-  final AsyncValue<List<PaletteHit>> results;
+  final AsyncValue<List<_PaletteEntry>> results;
   final int highlighted;
 
   /// Active board key — enables the current-board add button on
@@ -501,16 +563,28 @@ class _PaletteBody extends ConsumerWidget {
           padding: const EdgeInsets.all(6),
           itemCount: hits.length,
           itemBuilder: (context, i) {
-            final hit = hits[i];
+            final entry = hits[i];
+            final hit = entry.hit;
             final highlighted = i == this.highlighted;
             return _PaletteRow(
-              key: ValueKey('palette-hit-${hit.id}'),
+              key: ValueKey(
+                entry.pinKey == null
+                    ? 'palette-hit-${hit.id}'
+                    : 'palette-pin-${entry.pinKey!.$2.value}',
+              ),
               tokens: tokens,
               hit: hit,
               highlighted: highlighted,
+              pinHint: entry.pinHint,
+              showIdentity:
+                  highlighted ||
+                  hits.any(
+                    (other) =>
+                        other.hit.id != hit.id && other.hit.label == hit.label,
+                  ),
               currentBoardKey: currentBoardKey,
               onHover: () => onHover(i),
-              onTap: () => onPick(hit, null),
+              onTap: () => onPick(hit, entry.pinKey),
               onPickWithPin: () => onPickWithPin(hit),
               onAdd: onAdd,
               pinPending: pinPending,
@@ -527,6 +601,8 @@ class _PaletteRow extends ConsumerWidget {
     required this.tokens,
     required this.hit,
     required this.highlighted,
+    required this.pinHint,
+    required this.showIdentity,
     required this.currentBoardKey,
     required this.onHover,
     required this.onTap,
@@ -539,6 +615,8 @@ class _PaletteRow extends ConsumerWidget {
   final UpegTokens tokens;
   final PaletteHit hit;
   final bool highlighted;
+  final String? pinHint;
+  final bool showIdentity;
   final BoardKey? currentBoardKey;
   final VoidCallback onHover;
   final VoidCallback onTap;
@@ -563,92 +641,129 @@ class _PaletteRow extends ConsumerWidget {
         },
         child: Material(
           color: bg,
-          borderRadius: BorderRadius.circular(5),
-          child: InkWell(
-            onTap: onTap,
-            focusColor: tokens.focusRing.withValues(alpha: 0.22),
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(5),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: tokens.bg2,
-                      border: Border.all(color: tokens.line),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                hit.label,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: upegMonoFontFamily,
-                                  fontFamilyFallback:
-                                      upegMonoFontFamilyFallback,
-                                  fontSize: 12.5,
-                                  color: tokens.fg,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
+            side: BorderSide(
+              color: highlighted ? tokens.focusRing : Colors.transparent,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  key: Key('palette-open-${hit.id}'),
+                  button: true,
+                  child: InkWell(
+                    onTap: onTap,
+                    onFocusChange: (focused) {
+                      if (focused) onHover();
+                    },
+                    focusColor: tokens.focusRing.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(5),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          if (pinHint != null) ...[
+                            Icon(
+                              Icons.push_pin_outlined,
+                              size: 14,
+                              color: tokens.fg2,
                             ),
-                            if (hit.label != hit.id) ...[
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  hit.id,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: upegMonoFontFamily,
-                                    fontFamilyFallback:
-                                        upegMonoFontFamilyFallback,
-                                    fontSize: 10,
-                                    color: tokens.fg4,
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Tooltip(
+                                  message: hit.id,
+                                  child: Text(
+                                    hit.label,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: tokens.fg,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (hit.description.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              hit.description,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: tokens.fg3, fontSize: 11),
+                                if (pinHint != null)
+                                  Text(
+                                    pinHint!,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: tokens.fg2,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                if (hit.description.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      hit.description,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: tokens.fg3,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                if (showIdentity)
+                                  Row(
+                                    children: [
+                                      KindBadge(
+                                        key: Key(
+                                          'palette-kind-badge-${hit.id}',
+                                        ),
+                                        pinKind: hit.pinKind,
+                                      ),
+                                      if (hit.label != hit.id) ...[
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            hit.id,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: upegMonoFontFamily,
+                                              fontFamilyFallback:
+                                                  upegMonoFontFamilyFallback,
+                                              fontSize: 11,
+                                              color: tokens.fg2,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                              ],
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  // H11 — kind badge precedes the current-board add button.
-                  KindBadge(
-                    key: Key('palette-kind-badge-${hit.id}'),
-                    pinKind: hit.pinKind,
-                  ),
-                  const SizedBox(width: 8),
-                  if (currentBoardKey != null)
-                    TextButton(
-                      key: Key('palette-add-${hit.id}'),
-                      onPressed: pinPending ? null : () => onAdd(toolId),
-                      child: Text(t(ref, 'desktop.tab.add_tool')),
-                    ),
-                ],
+                ),
               ),
-            ),
+              if (currentBoardKey != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: TextButton(
+                    key: Key('palette-add-${hit.id}'),
+                    onPressed: pinPending ? null : () => onAdd(toolId),
+                    child: Text(
+                      t(ref, 'desktop.tab.add_tool'),
+                      semanticsLabel:
+                          '${t(ref, 'desktop.tab.add_tool')} · ${hit.label}',
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

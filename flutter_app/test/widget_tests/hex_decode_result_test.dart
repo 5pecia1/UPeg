@@ -16,28 +16,28 @@ void main() {
     test('decodehex_returns_valid_hex_as_decimal', () {
       expect(
         decodeHex('ff'),
-        const HexDecodeResult.ok(decimal: 255, hexNormalized: 'ff'),
+        HexDecodeResult.ok(decimal: BigInt.from(255), hexNormalized: 'ff'),
       );
     });
 
     test('decodehex_accepts_a_0x_prefix', () {
       expect(
         decodeHex('0xFF'),
-        const HexDecodeResult.ok(decimal: 255, hexNormalized: 'ff'),
+        HexDecodeResult.ok(decimal: BigInt.from(255), hexNormalized: 'ff'),
       );
     });
 
     test('decodehex_strips_surrounding_whitespace', () {
       expect(
         decodeHex('  ff  '),
-        const HexDecodeResult.ok(decimal: 255, hexNormalized: 'ff'),
+        HexDecodeResult.ok(decimal: BigInt.from(255), hexNormalized: 'ff'),
       );
     });
 
     test('decodehex_normalizes_uppercase_to_lowercase', () {
       expect(
         decodeHex('CAFE'),
-        const HexDecodeResult.ok(decimal: 0xcafe, hexNormalized: 'cafe'),
+        HexDecodeResult.ok(decimal: BigInt.from(0xcafe), hexNormalized: 'cafe'),
       );
     });
 
@@ -53,6 +53,18 @@ void main() {
       final r = decodeHex('xyz');
       expect(r, isA<HexDecodeError>());
       expect((r as HexDecodeError).message, isNotEmpty);
+    });
+
+    test('decodehex handles the Rust unsigned 128-bit domain exactly', () {
+      final max =
+          decodeHex('0xffffffffffffffffffffffffffffffff') as HexDecodeOk;
+      expect(max.decimal, (BigInt.one << 128) - BigInt.one);
+      expect(
+        decodeHex('100000000000000000000000000000000'),
+        isA<HexDecodeError>(),
+      );
+      expect(decodeHex('-1'), isA<HexDecodeError>());
+      expect((decodeHex('+ff') as HexDecodeOk).decimal, BigInt.from(255));
     });
 
     test('decodehex_returns_error_for_a_bare_0x', () {

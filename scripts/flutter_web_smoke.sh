@@ -68,6 +68,7 @@ fi
 # python3: static server. node: CDP runner (builtins only, no npm deps).
 require_command python3
 require_command node
+node "$repo_root/scripts/tool_entry_smoke_check.mjs"
 chrome="$(choose_chrome)"
 
 mkdir -p "$out_dir"

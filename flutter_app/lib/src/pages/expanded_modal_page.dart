@@ -14,11 +14,16 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:upeg/src/widgets/web_tool_ready.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
+import 'package:upeg/src/state/locale_provider.dart' show localeProvider;
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/platform/web_tool_entry.dart';
+import 'package:upeg/src/platform/web_tool_history.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 import 'package:upeg/src/pages/embed_page.dart';
 import 'package:upeg/src/rust/api/keyboard.dart';
@@ -29,6 +34,10 @@ import 'package:upeg/src/rust/canonical_tool_result_view.dart';
 import 'package:upeg/src/rust/api/dispatch_stream.dart';
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/capability_provider.dart';
+import 'package:upeg/src/features/host_attach/host_attach_config_provider.dart';
+import 'package:upeg/src/rust/api/capability.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
+import 'package:upeg/src/widgets/surface_unsupported_body.dart';
 import 'package:upeg/src/state/dispatch_stream_provider.dart';
 import 'package:upeg/src/widgets/diagnostics_section.dart';
 import 'package:upeg/src/state/external_readiness_provider.dart';
@@ -47,6 +56,7 @@ import 'package:upeg/src/widgets/controlled_embed/surface.dart';
 import 'package:upeg/src/widgets/copy_to_clipboard_button.dart';
 import 'package:upeg/src/widgets/copyable_outcome_text.dart';
 import 'package:upeg/src/widgets/expanded_modal/bespoke_forms/registry.dart';
+import 'package:upeg/src/widgets/expanded_modal/bespoke_forms/hex_decode_result.dart';
 import 'package:upeg/src/widgets/expanded_modal/generic_form.dart';
 import 'package:upeg/src/widgets/expanded_modal/image_conversion_form_policy.dart';
 import 'package:upeg/src/widgets/expanded_modal/external_readiness_panel.dart';
@@ -109,6 +119,8 @@ class ExpandedModalPage extends ConsumerStatefulWidget {
     this.collapseBoundInputs = false,
     this.onRefresh,
     this.autoRunRead = false,
+    this.webEntry,
+    this.hostHint,
     super.key,
   });
 
@@ -127,6 +139,9 @@ class ExpandedModalPage extends ConsumerStatefulWidget {
   final ValueChanged<PresentationRefreshRequest>? onRefresh;
   final bool autoRunRead;
 
+  final WebToolEntry? webEntry;
+  final String? hostHint;
+
   /// Helper that pushes this page onto the navigator, used by
   /// Pin taps and palette hits. The `initialInput` flag is reserved
   /// for the deep-link path which builds the page directly.
@@ -135,21 +150,31 @@ class ExpandedModalPage extends ConsumerStatefulWidget {
     ToolDto tool, {
     ToolArgs? initialInput,
     PinKey? pinKey,
+    WebToolEntry? webEntry,
+    String? hostHint,
   }) {
-    return Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
+    final barrierLabel = MaterialLocalizations.of(
+      context,
+    ).modalBarrierDismissLabel;
+    return pushToolSurface(
+      context,
+      tool,
+      () => PageRouteBuilder<void>(
         opaque: false,
         barrierColor: Colors.black54,
         barrierDismissible: true,
-        barrierLabel: MaterialLocalizations.of(
-          context,
-        ).modalBarrierDismissLabel,
+        barrierLabel: barrierLabel,
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) => ExpandedModalPage(
-          tool: tool,
-          initialInput: initialInput,
-          pinKey: pinKey,
+        pageBuilder: (_, _, _) => WebToolReady(
+          enabled: webEntry != null,
+          child: ExpandedModalPage(
+            tool: tool,
+            initialInput: initialInput,
+            pinKey: pinKey,
+            webEntry: webEntry,
+            hostHint: hostHint,
+          ),
         ),
       ),
     );
@@ -173,6 +198,12 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
   bool _savingDraft = false;
   bool _publishingOutcome = false;
   bool _pinPending = false;
+  bool _toolInfoOpen = false;
+  final FocusNode _toolInfoFocus = FocusNode(debugLabel: 'tool-info');
+
+  void _toggleToolInfo() {
+    setState(() => _toolInfoOpen = !_toolInfoOpen);
+  }
 
   void _updatePinState(VoidCallback change) {
     if (mounted) setState(change);
@@ -277,6 +308,7 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
 
   @override
   void dispose() {
+    _toolInfoFocus.dispose();
     _drafts.removeListener(_handleSharedDraftChanged);
     super.dispose();
   }
@@ -833,6 +865,8 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
     required bool collapseBoundInputs,
     required bool autoRunRead,
   }) async {
+    // This is a contextual continuation, not a standalone tool opening.
+    // Browser Forward must not replay its bound action or automatic read.
     await Navigator.of(context).push<void>(
       PageRouteBuilder<void>(
         opaque: false,
@@ -939,30 +973,7 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
     return true;
   }
 
-  bool _runCommand() {
-    if ((widget.tool.inputFields.isEmpty || _formAllOk) &&
-        _readinessAllowsRun()) {
-      _handleRun();
-    }
-    return true;
-  }
-
-  bool _readinessAllowsRun() {
-    final tool = widget.tool;
-    if (tool.invoker != InvokerDto.external_) return true;
-    final target = readinessTargetFor(
-      tool,
-      boardKey: ref.read(currentBoardKeyProvider),
-    );
-    return externalReadinessAllowsRun(
-      ref.read(externalReadinessProvider(target)),
-    );
-  }
-
-  bool _closeCommand() {
-    Navigator.of(context).pop();
-    return true;
-  }
+  void _close() => Navigator.of(context).pop();
 
   bool _openSettingsCommand() {
     final openSettings = ref.read(settingsOverlayLauncherProvider);

@@ -165,6 +165,50 @@ void main() {
       },
     );
 
+    testWidgets(
+      'compact filter opens by keyboard and clears the selected board tag',
+      (tester) async {
+        final container = _container(const [
+          'all',
+          'convert',
+          'id',
+          'text',
+          'dev',
+          'web',
+        ]);
+        addTearDown(container.dispose);
+        await tester.binding.setSurfaceSize(const Size(360, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          _harness(
+            tags: const ['all', 'convert', 'id', 'text', 'dev', 'web'],
+            container: container,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final menu = find.byKey(const Key('tag-filter-menu'));
+        expect(menu, findsOneWidget);
+        expect(find.byKey(const Key('tag-chip-convert')), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('web 0'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('web 0'), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tag-menu-web')));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedTagProvider), const TagSpecific('web'));
+        expect(find.byKey(const Key('tag-chip-web')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('tag-filter-clear')));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedTagProvider), const TagAll());
+      },
+    );
+
     testWidgets('TagChipRow_moves_the_selected_tag_with_the_keyboard', (
       tester,
     ) async {

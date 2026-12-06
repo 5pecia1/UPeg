@@ -124,6 +124,7 @@ The table below documents the user-authored Toolkit TOML shape. It intentionally
 | `tags` | no | array<string> or null | Tool-specific tags appended to toolkit-level tags. |
 | `display_label` | no | string or null | Human-readable tool label for UI surfaces. |
 | `description` | no | string or null | Human-readable tool description. |
+| `i18n` | no | ToolTranslations or null | Optional English and Korean display text. Omitted and empty strings use the base<br>manifest text. Input and output translations use declared field names. |
 | `inputs` | no | array<InputFieldToml> | Typed input fields accepted by this tool. Omit for tools with no inputs. |
 | `outputs` | no | array<OutputFieldToml> | Typed output fields produced by this tool. Omit for action-only tools. |
 | `primary_output_id` | no | string or null | Canonical output field id used for the default CLI result, MCP text<br>fallback, and UI primary emphasis. Required when `outputs` is non-empty,<br>and omitted when `outputs` is empty. |
@@ -364,6 +365,29 @@ The table below documents the user-authored Toolkit TOML shape. It intentionally
 | `fields` | no | array<PresentationColumnToml> | Ordered scalar fields in the selected result or row. |
 | `markdown_pointer` | no | string or null | Optional Markdown string pointer. |
 | `diff_pointer` | no | string or null | Optional unified diff string pointer. |
+
+### ToolTranslations
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `en` | no | ToolTranslation or null | English display text. |
+| `ko` | no | ToolTranslation or null | Korean display text. |
+
+### ToolTranslation
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `display_label` | no | string or null | Localized tool label. |
+| `description` | no | string or null | Localized tool description. |
+| `inputs` | no | object | Input display text keyed by exact declared `inputs[].name`. |
+| `outputs` | no | object | Output display text keyed by exact declared `outputs[].name`. |
+
+### ToolFieldTranslation
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `label` | no | string or null | Localized field label. |
+| `description` | no | string or null | Localized field description. |
 
 ## Tool output contracts
 

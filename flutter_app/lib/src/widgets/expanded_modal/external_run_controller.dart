@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/features/host_attach/attach_client.dart';
 import 'package:upeg/src/features/host_attach/host_attach_dispatch_provider.dart';
+import 'package:upeg/src/features/host_attach/host_attach_config_provider.dart';
+import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/tools.dart';
@@ -16,16 +18,25 @@ import 'package:upeg/src/state/external_readiness_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart' show PinKey;
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 import 'package:upeg/src/widgets/host_attach_notice_body.dart';
+import 'package:upeg/src/widgets/surface_unsupported_body.dart';
 
 const String _attachDispatchFailedCode = 'host_attach_dispatch_failed';
+const String hostAttachUnauthorizedCode = 'host_attach_unauthorized';
+const String hostAttachUnreachableCode = 'host_attach_unreachable';
 
 final class ExternalRunController {
   const ExternalRunController(this.ref);
 
   final WidgetRef ref;
 
-  bool usesRemoteHost(ToolDto tool) =>
-      tool.invoker == InvokerDto.external_ && ref.read(isWasmRuntimeProvider);
+  bool usesRemoteHost(ToolDto tool) {
+    if (!ref.read(isWasmRuntimeProvider)) return false;
+    if (tool.invoker == InvokerDto.external_) return true;
+    if (!ref.read(hostAttachConfigProvider).isConfigured) return false;
+    final capability = ref.read(toolCapabilityFnProvider)(tool.id);
+    return capability is DispatchCapabilityDto_Unsupported &&
+        hostAttachCanSolve(capability.reason);
+  }
 
   Future<ExternalReadinessInspection> inspect(ToolDto tool) {
     if (tool.invoker != InvokerDto.external_) {
@@ -94,7 +105,11 @@ final class ExternalRunController {
       ok: false,
       outputs: const <CanonicalOutputEntry>[],
       error: CanonicalToolError(
-        code: _attachDispatchFailedCode,
+        code: switch (result) {
+          AttachDispatchUnauthorized() => hostAttachUnauthorizedCode,
+          AttachDispatchUnreachable() => hostAttachUnreachableCode,
+          _ => _attachDispatchFailedCode,
+        },
         message: message,
       ),
     );

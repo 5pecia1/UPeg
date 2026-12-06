@@ -25,6 +25,7 @@ ToolDto fixtureToolDto({
   String toolkit = 'fixture',
   String label = 'fixture tool',
   String description = '',
+  ToolTranslationsDto? translations,
   List<String> tags = const <String>[],
   List<InputFieldDto> inputFields = const <InputFieldDto>[],
   List<OutputFieldDto> outputFields = const <OutputFieldDto>[],
@@ -38,6 +39,7 @@ ToolDto fixtureToolDto({
   ToolPresentationDto? presentation,
 }) {
   return ToolDto(
+    translations: translations,
     id: id,
     toolkit: toolkit,
     label: label,

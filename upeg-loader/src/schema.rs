@@ -64,6 +64,9 @@ mod tests {
         ("PresentationColumnToml", 16),
         ("PresentationActionToml", 17),
         ("PresentationBindingToml", 18),
+        ("ToolTranslations", 22),
+        ("ToolTranslation", 23),
+        ("ToolFieldTranslation", 24),
     ];
 
     #[test]

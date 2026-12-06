@@ -12,6 +12,7 @@ use upeg_core::ToolMeta;
 use crate::i18n::t;
 
 use super::super::model::{State, ToolPickerMode};
+use super::super::tool_text::ToolText;
 
 pub(super) struct ToolPickerRender<'a> {
     pub(super) state: &'a State,
@@ -84,7 +85,9 @@ pub(super) fn render_tool_picker(frame: &mut Frame, area: Rect, render: ToolPick
                 Span::styled(tool.id.to_string(), row_style),
                 Span::raw("  "),
                 Span::styled(
-                    tool.display_label.to_string(),
+                    ToolText::new(Some(tool), locale)
+                        .display_label(tool)
+                        .to_string(),
                     Style::default().fg(Color::Gray),
                 ),
             ]));

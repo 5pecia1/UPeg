@@ -85,18 +85,6 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!isWeb) ...[
-          _Section(
-            label: t(ref, 'settings.section.project').toUpperCase(),
-            child: const ProjectContextSection(),
-          ),
-          const SizedBox(height: 14),
-        ],
-        _Section(
-          label: t(ref, 'settings.section.diagnostics').toUpperCase(),
-          child: const DiagnosticsSection(),
-        ),
-        const SizedBox(height: 14),
         _Section(
           label: t(ref, 'settings.section.theme').toUpperCase(),
           child: Column(
@@ -159,36 +147,6 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
           ),
         ),
         const SizedBox(height: 14),
-        // The whole host control plane is one switch: ON makes this app
-        // the local HTTP host at next boot, OFF leaves it a pure client
-        // that attaches to whatever host is already running. Nothing to
-        // poll — the preference is the state.
-        if (!isWeb) ...[
-          _Section(
-            label: t(ref, 'settings.section.host').toUpperCase(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ToggleRow(
-                  label: t(ref, 'settings.toggle.local_http_host'),
-                  onLabel: t(ref, 'settings.toggle.on'),
-                  offLabel: t(ref, 'settings.toggle.off'),
-                  value: _current.localHttpHost,
-                  keyName: kLocalHttpHostToggleKeyName,
-                  onChanged: (v) =>
-                      _apply(_copyWith(_current, localHttpHost: v)),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  key: kLocalHttpHostHelpKey,
-                  t(ref, 'settings.toggle.local_http_host_help'),
-                  style: TextStyle(fontSize: 10.5, color: context.upeg.fg3),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
         _Section(
           label: t(ref, 'settings.section.language').toUpperCase(),
           child: _RadioRow(
@@ -200,14 +158,71 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
           ),
         ),
         const SizedBox(height: 14),
-        _Section(
-          label: t(ref, 'settings.section.backup').toUpperCase(),
-          child: const BackupSection(),
-        ),
-        const SizedBox(height: 14),
-        _Section(
-          label: t(ref, 'settings.section.host_attach').toUpperCase(),
-          child: const HostAttachSection(),
+        Material(
+          color: Colors.transparent,
+          child: ExpansionTile(
+            key: const Key('settings-work-environment'),
+            maintainState: true,
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: Text(t(ref, 'settings.section.work_environment')),
+            children: [
+              if (!isWeb) ...[
+                _Section(
+                  label: t(ref, 'settings.section.project').toUpperCase(),
+                  child: const ProjectContextSection(),
+                ),
+                const SizedBox(height: 14),
+              ],
+              _Section(
+                label: t(ref, 'settings.section.diagnostics').toUpperCase(),
+                child: const DiagnosticsSection(),
+              ),
+              const SizedBox(height: 14),
+              // The whole host control plane is one switch: ON makes this app
+              // the local HTTP host at next boot, OFF leaves it a pure client
+              // that attaches to whatever host is already running. Nothing to
+              // poll — the preference is the state.
+              if (!isWeb) ...[
+                _Section(
+                  label: t(ref, 'settings.section.host').toUpperCase(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ToggleRow(
+                        label: t(ref, 'settings.toggle.local_http_host'),
+                        onLabel: t(ref, 'settings.toggle.on'),
+                        offLabel: t(ref, 'settings.toggle.off'),
+                        value: _current.localHttpHost,
+                        keyName: kLocalHttpHostToggleKeyName,
+                        onChanged: (v) =>
+                            _apply(_copyWith(_current, localHttpHost: v)),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        key: kLocalHttpHostHelpKey,
+                        t(ref, 'settings.toggle.local_http_host_help'),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: context.upeg.fg3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              _Section(
+                label: t(ref, 'settings.section.backup').toUpperCase(),
+                child: const BackupSection(),
+              ),
+              const SizedBox(height: 14),
+              _Section(
+                label: t(ref, 'settings.section.host_attach').toUpperCase(),
+                child: const HostAttachSection(),
+              ),
+            ],
+          ),
         ),
       ],
     );

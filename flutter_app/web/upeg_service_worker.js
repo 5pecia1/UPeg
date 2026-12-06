@@ -9,7 +9,7 @@
 //
 // 캐시 전략은 세 갈래다:
 //   - navigation(문서 요청): network-first. 온라인이면 항상 새 문서를 받고,
-//     실패하면 캐시된 app shell 문서로 떨어진다. 앱이 영원히 낡은 채로
+//     실패하면 캐시된 도구 문서나 app shell 문서로 떨어진다. 앱이 영원히 낡은 채로
 //     남는(Flutter가 자기 SW를 죽인 이유였던) 실패를 막는다.
 //   - 부팅을 결정하는 산출물(`NETWORK_FIRST_FILE_NAMES`): 같은 network-first.
 //     이유는 아래 상수 옆에 적었다.
@@ -17,7 +17,7 @@
 //     주고 뒤에서 갱신한다. 오프라인이면 갱신만 실패하고 응답은 캐시에서 온다.
 //
 // 프리캐시 목록이 짧은 이유: 빌드 형태와 무관하게 이름이 고정된 산출물은
-// 문서 · 부트스트랩 · 웹 앱 manifest 셋뿐이다(`main.dart.js`는 dart2js
+// 문서 · 부트스트랩 · 웹 앱 manifest다(`main.dart.js`는 dart2js
 // 빌드에만 있는 이름이다). 이 셋은 SW가 페이지를 제어하기 *전에* 브라우저가
 // 받아 가므로 설치 때 직접 넣는다. 나머지 셸(main.dart.js · canvaskit ·
 // pkg/*.wasm · 폰트)은 첫 로드에서 SWR이 통째로 집어간다 —
@@ -48,9 +48,14 @@ const CACHE_NAME =
   (new URL(self.location.href).searchParams.get(CACHE_VERSION_PARAM) ||
     UNVERSIONED_CACHE_SUFFIX);
 const SHELL_DOCUMENT_URL = './';
+const SHELL_DOCUMENT_PATH = new URL(SHELL_DOCUMENT_URL, self.location.href).pathname;
+// Tool documents are cached only after a successful visit.
+const TOOL_PATH_PREFIX = new URL('tools/', self.location.href).pathname;
 const BOOTSTRAP_URL = 'flutter_bootstrap.js';
 const MANIFEST_URL = 'manifest.json';
-const PRECACHED_URLS = [SHELL_DOCUMENT_URL, BOOTSTRAP_URL, MANIFEST_URL];
+const TOOL_STYLES_URL = 'tool-pages.css';
+const TOOL_ENTRY_URL = 'upeg_tool_entry.js';
+const PRECACHED_URLS = [SHELL_DOCUMENT_URL, BOOTSTRAP_URL, MANIFEST_URL, TOOL_STYLES_URL, TOOL_ENTRY_URL];
 const CACHEABLE_METHOD = 'GET';
 const NAVIGATE_REQUEST_MODE = 'navigate';
 
@@ -64,7 +69,7 @@ const NAVIGATE_REQUEST_MODE = 'navigate';
 //
 // 오프라인에서 잃는 것은 없다: network-first는 fetch가 실패하면 캐시로
 // 떨어진다.
-const NETWORK_FIRST_FILE_NAMES = ['flutter_bootstrap.js', 'main.dart.js'];
+const NETWORK_FIRST_FILE_NAMES = ['flutter_bootstrap.js', 'main.dart.js', 'upeg_public_catalog.js'];
 const NETWORK_FIRST_PATHS = new Set(
   NETWORK_FIRST_FILE_NAMES.map(
     (name) => new URL(name, self.location.href).pathname,
@@ -94,6 +99,11 @@ self.addEventListener('install', (event) => {
       await cache.addAll(
         PRECACHED_URLS.map((url) => new Request(url, { cache: 'reload' })),
       );
+      // This generated asset is absent in development builds. Cache it when
+      // available without preventing service worker installation otherwise.
+      try {
+        await cache.add(new Request('upeg_public_catalog.js', { cache: 'reload' }));
+      } catch (_) { /* optional in development or offline */ }
       await self.skipWaiting();
     })(),
   );
@@ -117,6 +127,15 @@ self.addEventListener('activate', (event) => {
       // 첫 방문에서도 이 SW가 곧바로 페이지를 제어해야 앱이 받아오는 셸
       // 리소스가 SWR을 타고 캐시에 들어간다.
       await self.clients.claim();
+      // A direct visit may have loaded its document before this worker took
+      // control. Save that first visit as well for a later offline reload.
+      const clients = await self.clients.matchAll({type: 'window'});
+      await Promise.all(clients.map(async (client) => {
+        const url = new URL(client.url);
+        if (url.origin !== self.location.origin || !url.pathname.startsWith(TOOL_PATH_PREFIX)) return;
+        const key = url.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/');
+        try { await respondToolDocument(new Request(url.href), key); } catch (_) { /* offline */ }
+      }));
     })(),
   );
 });
@@ -132,15 +151,14 @@ function isCacheableRequest(request) {
  * network-first: 온라인이면 항상 새것, 실패하면 캐시.
  *
  * 무엇을 보내는지(`fetchRequest`)와 무엇으로 캐시에 넣고 찾는지(`cacheKey`)를
- * 따로 받는다. navigation은 어느 경로로 들어왔든 같은 app shell 문서로
- * 답해야 해서 키를 셸 문서 하나로 모으고, 부팅 산출물은 요청 자체를 키로
- * 쓰되 보내는 쪽만 재검증 사본으로 바꾼다.
+ * 따로 받는다. 도구의 navigation은 쿼리와 관계없이 전용 문서를 키로 쓰고,
+ * 부팅 산출물은 요청 자체를 키로 쓰되 보내는 쪽만 재검증 사본으로 바꾼다.
  */
-async function respondNetworkFirst(fetchRequest, cacheKey) {
+async function respondNetworkFirst(fetchRequest, cacheKey, cacheResponse = true) {
   const cache = await caches.open(CACHE_NAME);
   try {
     const response = await fetch(fetchRequest);
-    if (response.ok) {
+    if (response.ok && cacheResponse) {
       await cache.put(cacheKey, response.clone());
     }
     return response;
@@ -178,13 +196,42 @@ async function respondFromCacheWhileRevalidating(event, request) {
   return revalidated;
 }
 
+// Do not cache a host's soft-404 app shell as a tool page. The generator
+// supplies this marker on every real tool document.
+async function respondToolDocument(request, cacheKey) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const response = await fetch(request);
+    const finalPath = response.url ? new URL(response.url).pathname : '';
+    const finalCanonicalPath = finalPath.replace(/index\.html$/, '').replace(/\/?$/, '/');
+    const html = response.ok && finalCanonicalPath === cacheKey
+      ? await response.clone().text() : '';
+    if (/<meta\s+name=["']upeg-tool-id["']\s+content=["'][^"']+["']/i.test(html) ||
+        (cacheKey === TOOL_PATH_PREFIX && /<meta\s+name=["']upeg-tool-directory["']\s+content=["']true["']/i.test(html))) {
+      await cache.put(cacheKey, response.clone());
+    }
+    return response;
+  } catch (error) {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+    throw error;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (new URL(request.url).pathname.startsWith(TOOLKIT_PATH_PREFIX)) {
     return;
   }
   if (request.mode === NAVIGATE_REQUEST_MODE) {
-    event.respondWith(respondNetworkFirst(request, SHELL_DOCUMENT_URL));
+    const path = new URL(request.url).pathname;
+    if (path.startsWith(TOOL_PATH_PREFIX)) {
+      const canonicalPath = path.replace(/index\.html$/, '').replace(/\/?$/, '/');
+      event.respondWith(respondToolDocument(request, canonicalPath));
+      return;
+    }
+    const isShell = path === SHELL_DOCUMENT_PATH || path === `${SHELL_DOCUMENT_PATH}index.html`;
+    event.respondWith(respondNetworkFirst(request, SHELL_DOCUMENT_URL, isShell));
     return;
   }
   if (!isCacheableRequest(request)) {

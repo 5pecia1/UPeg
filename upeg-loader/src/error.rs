@@ -15,6 +15,13 @@ pub enum LoadError {
     Project(String),
     #[error("invalid result presentation: {0}")]
     InvalidPresentation(String),
+    #[error("tool `{tool}` has an undeclared field {name:?} in `i18n.{locale}.{section}`")]
+    UnknownTranslatedField {
+        tool: String,
+        locale: &'static str,
+        section: &'static str,
+        name: String,
+    },
     #[error("TOML parse error: {0}")]
     Toml(#[from] toml::de::Error),
 

@@ -28,8 +28,19 @@
 // 않는다 — dev 루프에서 캐시가 낡은 코드를 되돌려주면 안 되기 때문이다.
 // 빌드마다 값이 갈리는 덕에 셸 캐시 이름도 빌드 단위로 갈린다
 // (`upeg_service_worker.js`의 `APP_SHELL_CACHE_PREFIX` 주석).
+window.addEventListener('flutter-first-frame', () => {
+  const introduction = document.getElementById('app-introduction');
+  if (introduction && !document.getElementById('upeg-home-loader') &&
+      !document.querySelector('meta[name="upeg-tool-id"]')) {
+    introduction.hidden = true;
+  }
+}, { once: true });
+
 const UPEG_SERVICE_WORKER_VERSION = {{flutter_service_worker_version}};
-const UPEG_SERVICE_WORKER_URL = `upeg_service_worker.js?v=${UPEG_SERVICE_WORKER_VERSION}`;
+const UPEG_SERVICE_WORKER_URL = new URL(
+  `upeg_service_worker.js?v=${UPEG_SERVICE_WORKER_VERSION}`,
+  document.baseURI,
+);
 const UPEG_CANVASKIT_BASE_URL = 'canvaskit/';
 // SW 등록이 어떤 이유로든 늦어져도 앱은 떠야 한다. Flutter loader가 자기
 // SW에 쓰던 4초와 같은 자릿수.
@@ -71,9 +82,5 @@ upegWithTimeout(
     console.warn('upeg: service worker did not take control:', error);
   })
   .finally(() => {
-    _flutter.loader.load({
-      config: {
-        canvasKitBaseUrl: UPEG_CANVASKIT_BASE_URL,
-      },
-    });
+    _flutter.loader.load({ config: { canvasKitBaseUrl: UPEG_CANVASKIT_BASE_URL } });
   });

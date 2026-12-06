@@ -17,6 +17,7 @@ library;
 
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
+import '../shared/directory_translations.dart';
 import 'catalog_ui_workflows.dart';
 import 'i18n_test_catalog_media.dart';
 
@@ -208,8 +209,25 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
   },
 
   // Board tab bar.
+  'directory.title': {LocaleDto.en: 'All tools', LocaleDto.ko: '모든 도구'},
   'desktop.tab.add_board': {LocaleDto.en: '+ board', LocaleDto.ko: '+ 보드'},
   'desktop.tab.add_tool': {LocaleDto.en: '+ pin', LocaleDto.ko: '+ 핀'},
+  'palette.browse_directory': {
+    LocaleDto.en: 'Browse all tools',
+    LocaleDto.ko: '모든 도구 둘러보기',
+  },
+  'palette.saved_pin': {
+    LocaleDto.en: 'Saved preset (column {col}, row {row})',
+    LocaleDto.ko: '저장된 프리셋 ({col}열, {row}행)',
+  },
+  'palette.board_pin': {
+    LocaleDto.en: 'Board pin (column {col}, row {row})',
+    LocaleDto.ko: '보드 핀 ({col}열, {row}행)',
+  },
+  'palette.find_tool': {LocaleDto.en: 'Find tool', LocaleDto.ko: '도구 찾기'},
+  'tags.filter': {LocaleDto.en: 'Filter', LocaleDto.ko: '필터'},
+  'tags.more': {LocaleDto.en: 'More tags', LocaleDto.ko: '태그 더 보기'},
+  'tags.clear': {LocaleDto.en: 'Clear', LocaleDto.ko: '해제'},
   'desktop.tab.search': {LocaleDto.en: 'search ', LocaleDto.ko: '검색 '},
   'desktop.tab.settings': {LocaleDto.en: 'settings', LocaleDto.ko: '설정'},
   'desktop.tab.load_failed': {
@@ -379,6 +397,7 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
     LocaleDto.en: 'pinned {tool_id} to {board}',
     LocaleDto.ko: '{tool_id}을(를) {board}에 핀했습니다',
   },
+  'modal.footer.tool_info': {LocaleDto.en: 'Tool info', LocaleDto.ko: '도구 정보'},
   'modal.footer.source_prefix': {
     LocaleDto.en: 'source: ',
     LocaleDto.ko: '출처: ',
@@ -503,8 +522,8 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
     LocaleDto.ko: '파일을 읽지 못했습니다: {file}',
   },
   'modal.hex.hint': {
-    LocaleDto.en: 'e.g. ff or 0xCAFE',
-    LocaleDto.ko: '예: ff 또는 0xCAFE',
+    LocaleDto.en: 'Enter a hex value, e.g. 0xff or ff',
+    LocaleDto.ko: '16진수 값을 입력하세요 (예: 0xff 또는 ff)',
   },
   'modal.hex.empty': {LocaleDto.en: '(empty)', LocaleDto.ko: '(비어 있음)'},
   'modal.hex.invalid': {
@@ -559,6 +578,10 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
   'pin_color.reset': {LocaleDto.en: 'Reset', LocaleDto.ko: '초기화'},
 
   // Settings + host attach.
+  'host_attach.open_pairing': {
+    LocaleDto.en: 'Connect host',
+    LocaleDto.ko: '호스트 연결',
+  },
   'settings.close': {LocaleDto.en: 'close', LocaleDto.ko: '닫기'},
   'settings.load_failed': {
     LocaleDto.en: 'failed to load tweaks: {msg}',
@@ -878,7 +901,7 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
 /// `translate` fake — catalog lookup with En fallback, then key-as-marker.
 String i18nTestTranslate(String key, LocaleDto locale) {
   final row = i18nTestCatalog[key];
-  if (row == null) return key;
+  if (row == null) return directoryTestTranslation(key, locale);
   return row[locale] ?? row[LocaleDto.en] ?? key;
 }
 

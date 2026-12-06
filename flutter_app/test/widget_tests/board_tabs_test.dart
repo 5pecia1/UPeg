@@ -39,7 +39,11 @@ Widget _harness({
     child: MaterialApp(
       theme: UpegTheme.darkTheme(),
       home: Scaffold(
-        body: BoardTabs(onOpenPalette: () {}, onOpenSettings: () {}),
+        body: BoardTabs(
+          onOpenToolDirectory: () {},
+          onOpenPalette: () {},
+          onOpenSettings: () {},
+        ),
       ),
     ),
   );
@@ -58,7 +62,11 @@ Widget _sizedHarness({
         body: SizedBox(
           width: size.width,
           height: size.height,
-          child: BoardTabs(onOpenPalette: () {}, onOpenSettings: () {}),
+          child: BoardTabs(
+            onOpenToolDirectory: () {},
+            onOpenPalette: () {},
+            onOpenSettings: () {},
+          ),
         ),
       ),
     ),
@@ -228,6 +236,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('open-palette-btn')), findsOneWidget);
+      expect(find.byKey(const Key('open-tool-directory-btn')), findsOneWidget);
       expect(find.byKey(const Key('open-settings-btn')), findsOneWidget);
     });
 
@@ -247,6 +256,7 @@ void main() {
       expect(find.text('설정'), findsOneWidget);
       expect(find.text('+ 보드'), findsOneWidget);
       expect(find.byKey(const Key('open-palette-btn')), findsOneWidget);
+      expect(find.byKey(const Key('open-tool-directory-btn')), findsOneWidget);
     });
 
     testWidgets('BoardTabs_renders_the_UpegPopover_on_right_click', (
@@ -603,6 +613,7 @@ void main() {
       // The rest of the action cluster still renders.
       expect(find.byKey(const Key('open-settings-btn')), findsOneWidget);
       expect(find.byKey(const Key('open-palette-btn')), findsOneWidget);
+      expect(find.byKey(const Key('open-tool-directory-btn')), findsOneWidget);
     });
   });
 }

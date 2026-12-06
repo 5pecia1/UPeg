@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/widgets/host_pairing_button.dart';
 
 /// Catalog key for the badge copy — tests assert through `t()` + this key.
 const String surfaceUnsupportedLabelKey = 'surface.unsupported.label';
@@ -108,35 +109,21 @@ class SurfaceUnsupportedBody extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            t(ref, surfaceUnsupportedHintKey(reason)),
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 9.5,
-              color: tokens.fg4,
-              height: 1.3,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (showAttachHint) ...[
-            const SizedBox(height: 3),
+          if (!showAttachHint) const SizedBox(height: 2),
+          if (!showAttachHint)
             Text(
-              t(ref, surfaceUnsupportedAttachHintKey),
-              key: const Key('surface-unsupported-attach-hint'),
+              t(ref, surfaceUnsupportedHintKey(reason)),
               style: TextStyle(
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
                 fontSize: 9.5,
-                color: tokens.accent,
+                color: tokens.fg4,
                 height: 1.3,
               ),
-              maxLines: 2,
+              maxLines: showAttachHint ? 1 : 2,
               overflow: TextOverflow.ellipsis,
             ),
-          ],
+          if (showAttachHint) const HostPairingButton(compact: true),
         ],
       ),
     );

@@ -69,9 +69,9 @@ Linux 아카이브는 glibc 환경을 대상으로 한다. 릴리스별 요구�
 
 **데스크톱 창**을 사용하려면 [최신 릴리스](https://github.com/5pecia1/UPeg/releases/latest)에서
 universal macOS DMG 또는 Linux x86_64 `.deb` / `.rpm` / AppImage를 선택한다.
-**v0.7.13에는 Windows 패키지가 없다.** Windows 사용자는 CLI ZIP 또는 데스크톱
-MSIX를 [v0.7.12 릴리스](https://github.com/5pecia1/UPeg/releases/tag/v0.7.12)에서
-받을 수 있다. Intel Mac에는 universal GUI 패키지가 있으며 이 설치 명령은
+**v0.7.13에는 Windows 패키지가 없다.** Windows 사용자는 [릴리스 페이지](https://github.com/5pecia1/UPeg/releases)에서
+최신 전체 플랫폼 릴리스의 CLI ZIP 또는 데스크톱 MSIX를 선택할 수 있다.
+Intel Mac에는 universal GUI 패키지가 있으며 이 설치 명령은
 Intel Mac용 CLI를 제공하지 않는다. Windows MSIX는 서명되지 않아 일반 Windows
 환경에서 설치가 실패할 수 있다.
 [수동 설치 안내](docs/guides/installation.md#choose-a-download)를 확인한다.

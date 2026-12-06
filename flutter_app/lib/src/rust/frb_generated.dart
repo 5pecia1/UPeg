@@ -3638,6 +3638,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Map<String, ToolFieldTranslationDto>
+  dco_decode_Map_String_tool_field_translation_dto_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_string_tool_field_translation_dto(
+        raw,
+      ).map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
   RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
@@ -4058,6 +4069,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_tool_presentation_dto(raw);
+  }
+
+  @protected
+  ToolTranslationDto dco_decode_box_autoadd_tool_translation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tool_translation_dto(raw);
+  }
+
+  @protected
+  ToolTranslationsDto dco_decode_box_autoadd_tool_translations_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tool_translations_dto(raw);
   }
 
   @protected
@@ -5036,6 +5061,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<(String, ToolFieldTranslationDto)>
+  dco_decode_list_record_string_tool_field_translation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_record_string_tool_field_translation_dto)
+        .toList();
+  }
+
+  @protected
   List<ScopeBindingsDto> dco_decode_list_scope_bindings_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_scope_bindings_dto).toList();
@@ -5322,6 +5356,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return raw == null
         ? null
         : dco_decode_box_autoadd_tool_presentation_dto(raw);
+  }
+
+  @protected
+  ToolTranslationDto? dco_decode_opt_box_autoadd_tool_translation_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_tool_translation_dto(raw);
+  }
+
+  @protected
+  ToolTranslationsDto? dco_decode_opt_box_autoadd_tool_translations_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_tool_translations_dto(raw);
   }
 
   @protected
@@ -5752,6 +5806,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  (String, ToolFieldTranslationDto)
+  dco_decode_record_string_tool_field_translation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (
+      dco_decode_String(arr[0]),
+      dco_decode_tool_field_translation_dto(arr[1]),
+    );
+  }
+
+  @protected
   ScopeBindingsDto dco_decode_scope_bindings_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5842,25 +5910,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ToolDto dco_decode_tool_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return ToolDto(
-      id: dco_decode_String(arr[0]),
-      toolkit: dco_decode_String(arr[1]),
-      label: dco_decode_String(arr[2]),
-      description: dco_decode_String(arr[3]),
-      tags: dco_decode_list_String(arr[4]),
-      inputFields: dco_decode_list_input_field_dto(arr[5]),
-      outputFields: dco_decode_list_output_field_dto(arr[6]),
-      pinKind: dco_decode_pin_kind_dto(arr[7]),
-      invoker: dco_decode_invoker_dto(arr[8]),
-      pegboardUnits: dco_decode_pegboard_units_dto(arr[9]),
-      source: dco_decode_source_dto(arr[10]),
-      credentialName: dco_decode_opt_String(arr[11]),
-      requiresApproval: dco_decode_bool(arr[12]),
-      approvalSurfaces: dco_decode_list_String(arr[13]),
-      effect: dco_decode_tool_effect_dto(arr[14]),
-      presentation: dco_decode_opt_box_autoadd_tool_presentation_dto(arr[15]),
+      translations: dco_decode_opt_box_autoadd_tool_translations_dto(arr[0]),
+      id: dco_decode_String(arr[1]),
+      toolkit: dco_decode_String(arr[2]),
+      label: dco_decode_String(arr[3]),
+      description: dco_decode_String(arr[4]),
+      tags: dco_decode_list_String(arr[5]),
+      inputFields: dco_decode_list_input_field_dto(arr[6]),
+      outputFields: dco_decode_list_output_field_dto(arr[7]),
+      pinKind: dco_decode_pin_kind_dto(arr[8]),
+      invoker: dco_decode_invoker_dto(arr[9]),
+      pegboardUnits: dco_decode_pegboard_units_dto(arr[10]),
+      source: dco_decode_source_dto(arr[11]),
+      credentialName: dco_decode_opt_String(arr[12]),
+      requiresApproval: dco_decode_bool(arr[13]),
+      approvalSurfaces: dco_decode_list_String(arr[14]),
+      effect: dco_decode_tool_effect_dto(arr[15]),
+      presentation: dco_decode_opt_box_autoadd_tool_presentation_dto(arr[16]),
     );
   }
 
@@ -5868,6 +5937,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ToolEffectDto dco_decode_tool_effect_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ToolEffectDto.values[raw as int];
+  }
+
+  @protected
+  ToolFieldTranslationDto dco_decode_tool_field_translation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ToolFieldTranslationDto(
+      label: dco_decode_opt_String(arr[0]),
+      description: dco_decode_opt_String(arr[1]),
+    );
   }
 
   @protected
@@ -5883,6 +5964,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       rowKey: dco_decode_opt_String(arr[3]),
       columns: dco_decode_list_presentation_column_dto(arr[4]),
       actions: dco_decode_list_presentation_action_dto(arr[5]),
+    );
+  }
+
+  @protected
+  ToolTranslationDto dco_decode_tool_translation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return ToolTranslationDto(
+      displayLabel: dco_decode_opt_String(arr[0]),
+      description: dco_decode_opt_String(arr[1]),
+      inputs: dco_decode_Map_String_tool_field_translation_dto_None(arr[2]),
+      outputs: dco_decode_Map_String_tool_field_translation_dto_None(arr[3]),
+    );
+  }
+
+  @protected
+  ToolTranslationsDto dco_decode_tool_translations_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ToolTranslationsDto(
+      en: dco_decode_opt_box_autoadd_tool_translation_dto(arr[0]),
+      ko: dco_decode_opt_box_autoadd_tool_translation_dto(arr[1]),
     );
   }
 
@@ -6042,6 +6149,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
     return AnyhowException(inner);
+  }
+
+  @protected
+  Map<String, ToolFieldTranslationDto>
+  sse_decode_Map_String_tool_field_translation_dto_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_string_tool_field_translation_dto(
+      deserializer,
+    );
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
   }
 
   @protected
@@ -6527,6 +6646,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_tool_presentation_dto(deserializer));
+  }
+
+  @protected
+  ToolTranslationDto sse_decode_box_autoadd_tool_translation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tool_translation_dto(deserializer));
+  }
+
+  @protected
+  ToolTranslationsDto sse_decode_box_autoadd_tool_translations_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tool_translations_dto(deserializer));
   }
 
   @protected
@@ -7809,6 +7944,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<(String, ToolFieldTranslationDto)>
+  sse_decode_list_record_string_tool_field_translation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(String, ToolFieldTranslationDto)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(
+        sse_decode_record_string_tool_field_translation_dto(deserializer),
+      );
+    }
+    return ans_;
+  }
+
+  @protected
   List<ScopeBindingsDto> sse_decode_list_scope_bindings_dto(
     SseDeserializer deserializer,
   ) {
@@ -8220,6 +8372,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_tool_presentation_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ToolTranslationDto? sse_decode_opt_box_autoadd_tool_translation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tool_translation_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ToolTranslationsDto? sse_decode_opt_box_autoadd_tool_translations_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tool_translations_dto(deserializer));
     } else {
       return null;
     }
@@ -8736,6 +8914,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  (String, ToolFieldTranslationDto)
+  sse_decode_record_string_tool_field_translation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_String(deserializer);
+    var var_field1 = sse_decode_tool_field_translation_dto(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
   ScopeBindingsDto sse_decode_scope_bindings_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_scope = sse_decode_keyboard_scope_dto(deserializer);
@@ -8839,6 +9028,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   ToolDto sse_decode_tool_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_translations = sse_decode_opt_box_autoadd_tool_translations_dto(
+      deserializer,
+    );
     var var_id = sse_decode_String(deserializer);
     var var_toolkit = sse_decode_String(deserializer);
     var var_label = sse_decode_String(deserializer);
@@ -8858,6 +9050,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     return ToolDto(
+      translations: var_translations,
       id: var_id,
       toolkit: var_toolkit,
       label: var_label,
@@ -8885,6 +9078,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ToolFieldTranslationDto sse_decode_tool_field_translation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_label = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_opt_String(deserializer);
+    return ToolFieldTranslationDto(
+      label: var_label,
+      description: var_description,
+    );
+  }
+
+  @protected
   ToolPresentationDto sse_decode_tool_presentation_dto(
     SseDeserializer deserializer,
   ) {
@@ -8903,6 +9109,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       columns: var_columns,
       actions: var_actions,
     );
+  }
+
+  @protected
+  ToolTranslationDto sse_decode_tool_translation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_displayLabel = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_opt_String(deserializer);
+    var var_inputs = sse_decode_Map_String_tool_field_translation_dto_None(
+      deserializer,
+    );
+    var var_outputs = sse_decode_Map_String_tool_field_translation_dto_None(
+      deserializer,
+    );
+    return ToolTranslationDto(
+      displayLabel: var_displayLabel,
+      description: var_description,
+      inputs: var_inputs,
+      outputs: var_outputs,
+    );
+  }
+
+  @protected
+  ToolTranslationsDto sse_decode_tool_translations_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_en = sse_decode_opt_box_autoadd_tool_translation_dto(deserializer);
+    var var_ko = sse_decode_opt_box_autoadd_tool_translation_dto(deserializer);
+    return ToolTranslationsDto(en: var_en, ko: var_ko);
   }
 
   @protected
@@ -9075,6 +9312,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_Map_String_tool_field_translation_dto_None(
+    Map<String, ToolFieldTranslationDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_string_tool_field_translation_dto(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
   }
 
   @protected
@@ -9594,6 +9843,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_tool_presentation_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tool_translation_dto(
+    ToolTranslationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tool_translation_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tool_translations_dto(
+    ToolTranslationsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tool_translations_dto(self, serializer);
   }
 
   @protected
@@ -10706,6 +10973,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_record_string_tool_field_translation_dto(
+    List<(String, ToolFieldTranslationDto)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_string_tool_field_translation_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_scope_bindings_dto(
     List<ScopeBindingsDto> self,
     SseSerializer serializer,
@@ -11093,6 +11372,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_tool_presentation_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tool_translation_dto(
+    ToolTranslationDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tool_translation_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tool_translations_dto(
+    ToolTranslationsDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tool_translations_dto(self, serializer);
     }
   }
 
@@ -11505,6 +11810,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_record_string_tool_field_translation_dto(
+    (String, ToolFieldTranslationDto) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.$1, serializer);
+    sse_encode_tool_field_translation_dto(self.$2, serializer);
+  }
+
+  @protected
   void sse_encode_scope_bindings_dto(
     ScopeBindingsDto self,
     SseSerializer serializer,
@@ -11587,6 +11902,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_tool_dto(ToolDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_tool_translations_dto(
+      self.translations,
+      serializer,
+    );
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.toolkit, serializer);
     sse_encode_String(self.label, serializer);
@@ -11618,6 +11937,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_tool_field_translation_dto(
+    ToolFieldTranslationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.label, serializer);
+    sse_encode_opt_String(self.description, serializer);
+  }
+
+  @protected
   void sse_encode_tool_presentation_dto(
     ToolPresentationDto self,
     SseSerializer serializer,
@@ -11629,6 +11958,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.rowKey, serializer);
     sse_encode_list_presentation_column_dto(self.columns, serializer);
     sse_encode_list_presentation_action_dto(self.actions, serializer);
+  }
+
+  @protected
+  void sse_encode_tool_translation_dto(
+    ToolTranslationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.displayLabel, serializer);
+    sse_encode_opt_String(self.description, serializer);
+    sse_encode_Map_String_tool_field_translation_dto_None(
+      self.inputs,
+      serializer,
+    );
+    sse_encode_Map_String_tool_field_translation_dto_None(
+      self.outputs,
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_tool_translations_dto(
+    ToolTranslationsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_tool_translation_dto(self.en, serializer);
+    sse_encode_opt_box_autoadd_tool_translation_dto(self.ko, serializer);
   }
 
   @protected

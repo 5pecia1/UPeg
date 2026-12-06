@@ -12,7 +12,7 @@ import 'tools/presentation_view.dart';
 part 'tools.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `error`, `register_toolkit_runtime`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 PresentationRowsDto resolveToolPresentationRows({
   required String toolId,
@@ -582,6 +582,7 @@ sealed class SourceDto with _$SourceDto {
 /// expanded modal's kind badge and invoker label, and the multi-unit
 /// cell size without crossing the FFI boundary again per Pin.
 class ToolDto {
+  final ToolTranslationsDto? translations;
   final String id;
   final String toolkit;
   final String label;
@@ -641,6 +642,7 @@ class ToolDto {
   final ToolPresentationDto? presentation;
 
   const ToolDto({
+    this.translations,
     required this.id,
     required this.toolkit,
     required this.label,
@@ -661,6 +663,7 @@ class ToolDto {
 
   @override
   int get hashCode =>
+      translations.hashCode ^
       id.hashCode ^
       toolkit.hashCode ^
       label.hashCode ^
@@ -683,6 +686,7 @@ class ToolDto {
       identical(this, other) ||
       other is ToolDto &&
           runtimeType == other.runtimeType &&
+          translations == other.translations &&
           id == other.id &&
           toolkit == other.toolkit &&
           label == other.label &&
@@ -702,6 +706,24 @@ class ToolDto {
 }
 
 enum ToolEffectDto { read, write, unknown }
+
+class ToolFieldTranslationDto {
+  final String? label;
+  final String? description;
+
+  const ToolFieldTranslationDto({this.label, this.description});
+
+  @override
+  int get hashCode => label.hashCode ^ description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ToolFieldTranslationDto &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          description == other.description;
+}
 
 class ToolPresentationDto {
   final int version;
@@ -740,6 +762,55 @@ class ToolPresentationDto {
           rowKey == other.rowKey &&
           columns == other.columns &&
           actions == other.actions;
+}
+
+class ToolTranslationDto {
+  final String? displayLabel;
+  final String? description;
+  final Map<String, ToolFieldTranslationDto> inputs;
+  final Map<String, ToolFieldTranslationDto> outputs;
+
+  const ToolTranslationDto({
+    this.displayLabel,
+    this.description,
+    required this.inputs,
+    required this.outputs,
+  });
+
+  @override
+  int get hashCode =>
+      displayLabel.hashCode ^
+      description.hashCode ^
+      inputs.hashCode ^
+      outputs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ToolTranslationDto &&
+          runtimeType == other.runtimeType &&
+          displayLabel == other.displayLabel &&
+          description == other.description &&
+          inputs == other.inputs &&
+          outputs == other.outputs;
+}
+
+class ToolTranslationsDto {
+  final ToolTranslationDto? en;
+  final ToolTranslationDto? ko;
+
+  const ToolTranslationsDto({this.en, this.ko});
+
+  @override
+  int get hashCode => en.hashCode ^ ko.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ToolTranslationsDto &&
+          runtimeType == other.runtimeType &&
+          en == other.en &&
+          ko == other.ko;
 }
 
 /// Dart-mirrored view of [`upeg_core::ToolkitMeta`].

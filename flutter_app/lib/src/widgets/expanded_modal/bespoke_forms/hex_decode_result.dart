@@ -21,7 +21,7 @@ sealed class HexDecodeResult {
   const factory HexDecodeResult.empty() = HexDecodeEmpty;
 
   const factory HexDecodeResult.ok({
-    required int decimal,
+    required BigInt decimal,
     required String hexNormalized,
   }) = HexDecodeOk;
 
@@ -42,7 +42,7 @@ final class HexDecodeEmpty extends HexDecodeResult {
 final class HexDecodeOk extends HexDecodeResult {
   const HexDecodeOk({required this.decimal, required this.hexNormalized});
 
-  final int decimal;
+  final BigInt decimal;
   final String hexNormalized;
 
   @override
@@ -87,8 +87,12 @@ HexDecodeResult decodeHex(String raw) {
   if (stripped.isEmpty) {
     return const HexDecodeResult.error(message: hexDecodeErrorMessage);
   }
-  final value = int.tryParse(stripped, radix: 16);
-  if (value == null) {
+  // Rust uses u128 and accepts an optional leading plus. BigInt keeps
+  // both web and native previews exact over the same unsigned domain.
+  final value = RegExp(r'^\+?[0-9a-f]+$').hasMatch(stripped)
+      ? BigInt.tryParse(stripped, radix: 16)
+      : null;
+  if (value == null || value.bitLength > 128) {
     return const HexDecodeResult.error(message: hexDecodeErrorMessage);
   }
   return HexDecodeResult.ok(decimal: value, hexNormalized: stripped);

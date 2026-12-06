@@ -50,6 +50,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  Map<String, ToolFieldTranslationDto>
+  dco_decode_Map_String_tool_field_translation_dto_None(dynamic raw);
+
+  @protected
   RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
 
   @protected
@@ -228,6 +232,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToolPresentationDto dco_decode_box_autoadd_tool_presentation_dto(dynamic raw);
+
+  @protected
+  ToolTranslationDto dco_decode_box_autoadd_tool_translation_dto(dynamic raw);
+
+  @protected
+  ToolTranslationsDto dco_decode_box_autoadd_tool_translations_dto(dynamic raw);
 
   @protected
   TweaksDto dco_decode_box_autoadd_tweaks_dto(dynamic raw);
@@ -497,6 +507,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
+  List<(String, ToolFieldTranslationDto)>
+  dco_decode_list_record_string_tool_field_translation_dto(dynamic raw);
+
+  @protected
   List<ScopeBindingsDto> dco_decode_list_scope_bindings_dto(dynamic raw);
 
   @protected
@@ -626,6 +640,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ToolTranslationDto? dco_decode_opt_box_autoadd_tool_translation_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ToolTranslationsDto? dco_decode_opt_box_autoadd_tool_translations_dto(
+    dynamic raw,
+  );
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -729,6 +753,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
+  (String, ToolFieldTranslationDto)
+  dco_decode_record_string_tool_field_translation_dto(dynamic raw);
+
+  @protected
   ScopeBindingsDto dco_decode_scope_bindings_dto(dynamic raw);
 
   @protected
@@ -753,7 +781,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ToolEffectDto dco_decode_tool_effect_dto(dynamic raw);
 
   @protected
+  ToolFieldTranslationDto dco_decode_tool_field_translation_dto(dynamic raw);
+
+  @protected
   ToolPresentationDto dco_decode_tool_presentation_dto(dynamic raw);
+
+  @protected
+  ToolTranslationDto dco_decode_tool_translation_dto(dynamic raw);
+
+  @protected
+  ToolTranslationsDto dco_decode_tool_translations_dto(dynamic raw);
 
   @protected
   ToolkitDto dco_decode_toolkit_dto(dynamic raw);
@@ -799,6 +836,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  Map<String, ToolFieldTranslationDto>
+  sse_decode_Map_String_tool_field_translation_dto_None(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<String> sse_decode_StreamSink_String_Sse(
@@ -1031,6 +1074,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToolPresentationDto sse_decode_box_autoadd_tool_presentation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ToolTranslationDto sse_decode_box_autoadd_tool_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ToolTranslationsDto sse_decode_box_autoadd_tool_translations_dto(
     SseDeserializer deserializer,
   );
 
@@ -1370,6 +1423,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<(String, ToolFieldTranslationDto)>
+  sse_decode_list_record_string_tool_field_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ScopeBindingsDto> sse_decode_list_scope_bindings_dto(
     SseDeserializer deserializer,
   );
@@ -1523,6 +1582,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ToolTranslationDto? sse_decode_opt_box_autoadd_tool_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ToolTranslationsDto? sse_decode_opt_box_autoadd_tool_translations_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -1668,6 +1737,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, ToolFieldTranslationDto)
+  sse_decode_record_string_tool_field_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ScopeBindingsDto sse_decode_scope_bindings_dto(SseDeserializer deserializer);
 
   @protected
@@ -1700,7 +1775,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ToolEffectDto sse_decode_tool_effect_dto(SseDeserializer deserializer);
 
   @protected
+  ToolFieldTranslationDto sse_decode_tool_field_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ToolPresentationDto sse_decode_tool_presentation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ToolTranslationDto sse_decode_tool_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ToolTranslationsDto sse_decode_tool_translations_dto(
     SseDeserializer deserializer,
   );
 
@@ -1753,6 +1843,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_tool_field_translation_dto_None(
+    Map<String, ToolFieldTranslationDto> self,
     SseSerializer serializer,
   );
 
@@ -2044,6 +2140,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_tool_presentation_dto(
     ToolPresentationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tool_translation_dto(
+    ToolTranslationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tool_translations_dto(
+    ToolTranslationsDto self,
     SseSerializer serializer,
   );
 
@@ -2474,6 +2582,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_tool_field_translation_dto(
+    List<(String, ToolFieldTranslationDto)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_scope_bindings_dto(
     List<ScopeBindingsDto> self,
     SseSerializer serializer,
@@ -2653,6 +2767,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_tool_presentation_dto(
     ToolPresentationDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tool_translation_dto(
+    ToolTranslationDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tool_translations_dto(
+    ToolTranslationsDto? self,
     SseSerializer serializer,
   );
 
@@ -2843,6 +2969,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_record_string_tool_field_translation_dto(
+    (String, ToolFieldTranslationDto) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_scope_bindings_dto(
     ScopeBindingsDto self,
     SseSerializer serializer,
@@ -2882,8 +3014,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_tool_effect_dto(ToolEffectDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_tool_field_translation_dto(
+    ToolFieldTranslationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_tool_presentation_dto(
     ToolPresentationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tool_translation_dto(
+    ToolTranslationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tool_translations_dto(
+    ToolTranslationsDto self,
     SseSerializer serializer,
   );
 

@@ -16,6 +16,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/pages/embed_page.dart' show WebEmbedDescription;
+import 'package:upeg/src/platform/web_tool_entry.dart';
+import 'package:upeg/src/platform/web_tool_history.dart';
 import 'package:upeg/src/rust/api/embed.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/pin_provider.dart';
@@ -25,18 +28,28 @@ import 'package:upeg/src/widgets/controlled_embed/tile.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 
 class ControlledEmbedSurface extends ConsumerWidget {
-  const ControlledEmbedSurface({required this.tool, this.pinKey, super.key});
+  const ControlledEmbedSurface({
+    required this.tool,
+    this.pinKey,
+    this.webEntry,
+    this.hostHint,
+    super.key,
+  });
 
   final ToolDto tool;
   final PinKey? pinKey;
+  final WebToolEntry? webEntry;
+  final String? hostHint;
 
   static Future<void> open(
     BuildContext context,
     ToolDto tool, {
     PinKey? pinKey,
   }) {
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    return pushToolSurface(
+      context,
+      tool,
+      () => MaterialPageRoute<void>(
         builder: (_) => ControlledEmbedSurface(tool: tool, pinKey: pinKey),
       ),
     );
@@ -73,9 +86,12 @@ class ControlledEmbedSurface extends ConsumerWidget {
                 children: [
                   _Header(
                     tool: tool,
+                    title: webEntry?.title,
                     tokens: tokens,
                     onClose: () => Navigator.of(context).pop(),
                   ),
+                  if (webEntry case final entry?)
+                    WebEmbedDescription(entry: entry, hostHint: hostHint),
                   Expanded(
                     child: resolution == null
                         ? Center(
@@ -115,10 +131,12 @@ class _CloseIntent extends Intent {
 class _Header extends ConsumerWidget {
   const _Header({
     required this.tool,
+    this.title,
     required this.tokens,
     required this.onClose,
   });
   final ToolDto tool;
+  final String? title;
   final UpegTokens tokens;
   final VoidCallback onClose;
 
@@ -145,7 +163,8 @@ class _Header extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              tool.label,
+              title ??
+                  toolMetadata(ref, tool, key: 'label', fallback: tool.label),
               style: TextStyle(color: tokens.fg, fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),

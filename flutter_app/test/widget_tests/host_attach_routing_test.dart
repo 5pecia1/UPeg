@@ -362,10 +362,7 @@ void main() {
       );
 
       expect(find.byKey(surfaceUnsupportedBodyKey), findsOneWidget);
-      expect(
-        find.text(i18nEn(surfaceUnsupportedAttachHintKey)),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('host-pairing-button')), findsOneWidget);
     });
 
     testWidgets('an_unauthorized_result_shows_the_token_guidance', (
@@ -395,7 +392,11 @@ void main() {
       await tester.tap(find.byType(Pin));
       await tester.pumpAndSettle();
       expect(find.byKey(hostAttachNoticeBodyKey), findsOneWidget);
-      expect(find.text(i18nEn(kHostAttachUnauthorizedHintKey)), findsOneWidget);
+      expect(find.byKey(const Key('host-pairing-button')), findsOneWidget);
+      expect(
+        find.byTooltip(i18nEn(kHostAttachUnauthorizedHintKey)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a_host_503_response_shows_its_hint', (tester) async {

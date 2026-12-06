@@ -8,12 +8,14 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/rust/api/tools/input_field.dart';
 import 'package:upeg/src/widgets/expanded_modal/form_value.dart';
 import 'package:upeg/src/widgets/expanded_modal/generic_form.dart';
 
 import '../test_helpers/tool_fixture.dart';
+import '../test_helpers/i18n_test_catalog.dart';
 
 void main() {
   group('GenericForm MultiOptions field', () {
@@ -39,9 +41,12 @@ void main() {
         );
         final controller = GenericFormController();
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: GenericFormWidget(tool: tool, controller: controller),
+          ProviderScope(
+            overrides: i18nTestOverrides,
+            child: MaterialApp(
+              home: Scaffold(
+                body: GenericFormWidget(tool: tool, controller: controller),
+              ),
             ),
           ),
         );
@@ -74,9 +79,12 @@ void main() {
       );
       final controller = GenericFormController();
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: GenericFormWidget(tool: tool, controller: controller),
+        ProviderScope(
+          overrides: i18nTestOverrides,
+          child: MaterialApp(
+            home: Scaffold(
+              body: GenericFormWidget(tool: tool, controller: controller),
+            ),
           ),
         ),
       );

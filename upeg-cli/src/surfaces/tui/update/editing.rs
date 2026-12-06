@@ -1,6 +1,9 @@
+use std::borrow::Cow;
+
+use upeg_core::prefs::Locale;
 use upeg_core::{
     PinColorHex, Surface, ToolMeta,
-    search::{SearchQuery, SearchResult, SearchSignals},
+    search::{SearchQuery, SearchResult, SearchSignals, search_tools_with_localized_labels},
 };
 
 use super::super::effects::Effect;
@@ -8,6 +11,7 @@ use super::super::model::{
     BoardEditMode, BoardFilter, FocusArea, State, ToolPickerMode, ToolPickerReturn, View,
 };
 use super::super::scroll::ScrollOffset;
+use super::super::tool_text::ToolText;
 
 pub(super) fn commit_board_editor(state: &mut State) -> Effect {
     let View::BoardEditor { mode, buffer } = &state.view else {
@@ -194,6 +198,7 @@ pub(crate) fn tool_picker_results(
         query,
         visible_tools,
         tool_picker_search_signals(state),
+        state.tweaks.locale,
     )
     .into_iter()
     .map(|result| result.tool)
@@ -202,33 +207,25 @@ pub(crate) fn tool_picker_results(
 
 #[cfg(test)]
 pub(crate) fn tool_picker_search_results(state: &State, query: &str) -> Vec<SearchResult<'static>> {
-    search_runtime_tool_picker_results(query, tool_picker_search_signals(state))
+    tool_picker_search_results_for_mode(
+        ToolPickerMode::Pin,
+        query,
+        &[],
+        tool_picker_search_signals(state),
+        state.tweaks.locale,
+    )
 }
 
 pub(super) fn tool_picker_results_with_signals(
     mode: ToolPickerMode,
     query: &str,
     visible_tools: &[&'static ToolMeta],
-    signals: SearchSignals,
+    (signals, locale): (SearchSignals, Locale),
 ) -> Vec<&'static ToolMeta> {
-    tool_picker_search_results_for_mode(mode, query, visible_tools, signals)
+    tool_picker_search_results_for_mode(mode, query, visible_tools, signals, locale)
         .into_iter()
         .map(|result| result.tool)
         .collect()
-}
-
-fn search_runtime_tool_picker_results(
-    query: &str,
-    signals: SearchSignals,
-) -> Vec<SearchResult<'static>> {
-    upeg_runtime::search_toolbox_tools(
-        SearchQuery {
-            needle: query,
-            surface: Some(Surface::Tui),
-            limit: None,
-        },
-        signals,
-    )
 }
 
 fn tool_picker_search_results_for_mode(
@@ -236,19 +233,30 @@ fn tool_picker_search_results_for_mode(
     query: &str,
     visible_tools: &[&'static ToolMeta],
     signals: SearchSignals,
+    locale: Locale,
 ) -> Vec<SearchResult<'static>> {
-    match mode {
-        ToolPickerMode::Pin => search_runtime_tool_picker_results(query, signals),
-        ToolPickerMode::Search => upeg_core::search::search_tools(
-            visible_tools,
-            SearchQuery {
-                needle: query,
-                surface: Some(Surface::Tui),
-                limit: None,
-            },
-            signals,
-        ),
-    }
+    let _catalog = upeg_runtime::project_scope::catalog_read_guard();
+    let candidate_tools;
+    let tools = match mode {
+        ToolPickerMode::Pin => {
+            candidate_tools = upeg_runtime::toolbox_tools().collect::<Vec<_>>();
+            &candidate_tools
+        }
+        ToolPickerMode::Search => visible_tools,
+    };
+    search_tools_with_localized_labels(
+        tools,
+        SearchQuery {
+            needle: query,
+            surface: Some(Surface::Tui),
+            limit: None,
+        },
+        signals,
+        |tool| {
+            let text = ToolText::new(Some(tool), locale);
+            text.translation()?.display_label.clone().map(Cow::Owned)
+        },
+    )
 }
 
 pub(super) fn tool_picker_search_signals(state: &State) -> SearchSignals {

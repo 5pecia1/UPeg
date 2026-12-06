@@ -1,7 +1,7 @@
 /// Top board tab bar.
 ///
 /// One underlined button per registered board, with `+ board` beside the
-/// tabs and board details, `search ⌘K` and settings on the right (a narrow
+/// tabs and board details, All Tools, `search ⌘K` and settings on the right (a narrow
 /// bar folds `+ board`, details and settings into a more menu). Switching
 /// writes to `currentBoardKeyProvider`. A pin's color is edited from the pin
 /// itself (the `c` key or its context menu), not from this bar.
@@ -15,6 +15,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
@@ -29,6 +30,7 @@ import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/platform/keyboard_label.dart';
 import 'package:upeg/src/widgets/no_transition_dialog.dart';
 import 'package:upeg/src/widgets/board_details_dialog.dart';
+import 'package:upeg/src/widgets/control_focus_ring.dart';
 import 'package:upeg/src/widgets/board_details_keys.dart';
 import 'package:upeg/src/widgets/popover.dart';
 
@@ -46,6 +48,7 @@ const double _tabRowScrollBreakpoint = 720;
 
 class BoardTabs extends ConsumerWidget {
   const BoardTabs({
+    required this.onOpenToolDirectory,
     required this.onOpenPalette,
     required this.onOpenSettings,
     super.key,
@@ -53,6 +56,7 @@ class BoardTabs extends ConsumerWidget {
 
   /// Opens the command palette overlay.
   final VoidCallback onOpenPalette;
+  final VoidCallback onOpenToolDirectory;
 
   /// Opens the settings dialog/overlay.
   final VoidCallback onOpenSettings;
@@ -93,6 +97,7 @@ class BoardTabs extends ConsumerWidget {
           onRenameBoard: (board) => promptRenameBoard(context, ref, board),
           onDeleteBoard: (board) => confirmDeleteBoard(context, ref, board),
           onOpenPalette: onOpenPalette,
+          onOpenToolDirectory: onOpenToolDirectory,
           onOpenSettings: onOpenSettings,
         ),
       ),
@@ -108,6 +113,7 @@ class _TabRow extends ConsumerWidget {
     required this.onAddBoard,
     required this.onRenameBoard,
     required this.onDeleteBoard,
+    required this.onOpenToolDirectory,
     required this.onOpenPalette,
     required this.onOpenSettings,
   });
@@ -119,6 +125,7 @@ class _TabRow extends ConsumerWidget {
   final ValueChanged<BoardDto> onRenameBoard;
   final ValueChanged<BoardDto> onDeleteBoard;
   final VoidCallback onOpenPalette;
+  final VoidCallback onOpenToolDirectory;
   final VoidCallback onOpenSettings;
 
   @override
@@ -139,7 +146,13 @@ class _TabRow extends ConsumerWidget {
             ),
             const SizedBox(width: 12),
             if (compact) ...[
-              _paletteButton(context, ref),
+              _directoryButton(ref),
+              const SizedBox(width: 4),
+              _paletteButton(
+                context,
+                ref,
+                iconOnly: constraints.maxWidth < 440,
+              ),
               const SizedBox(width: 4),
               _moreButton(context, ref),
             ] else
@@ -187,6 +200,8 @@ class _TabRow extends ConsumerWidget {
             : () => unawaited(showBoardDetailsDialog(context, selectedKey!)),
       ),
       const SizedBox(width: 4),
+      _directoryButton(ref),
+      const SizedBox(width: 4),
       _paletteButton(context, ref),
       const SizedBox(width: 4),
       _GhostButton(
@@ -198,57 +213,72 @@ class _TabRow extends ConsumerWidget {
     ];
   }
 
-  Widget _paletteButton(BuildContext context, WidgetRef ref) => _GhostButton(
+  Widget _directoryButton(WidgetRef ref) => _GhostButton(
+    key: const Key('open-tool-directory-btn'),
+    icon: const Icon(Icons.apps, size: 14),
+    label: t(ref, 'directory.title'),
+    onPressed: onOpenToolDirectory,
+  );
+
+  Widget _paletteButton(
+    BuildContext context,
+    WidgetRef ref, {
+    bool iconOnly = false,
+  }) => _GhostButton(
     key: const Key('open-palette-btn'),
     icon: const Icon(Icons.search, size: 14),
-    label: t(ref, 'desktop.tab.search').trim(),
+    label: iconOnly
+        ? null
+        : t(ref, kIsWeb ? 'palette.find_tool' : 'desktop.tab.search').trim(),
     tooltip: t(ref, 'desktop.tab.add_tool_title'),
     accent: context.upeg.accent,
     accentFill: true,
-    trailing: _Kbd(
-      text: shortcutLabel(ref.watch(keyboardPlatformProvider), 'K'),
-    ),
+    trailing: iconOnly
+        ? null
+        : _Kbd(text: shortcutLabel(ref.watch(keyboardPlatformProvider), 'K')),
     onPressed: onOpenPalette,
   );
 
   Widget _moreButton(BuildContext context, WidgetRef ref) {
     final tokens = context.upeg;
-    return PopupMenuButton<_ToolbarSelection>(
-      key: const Key('board-more-actions-btn'),
-      tooltip: t(ref, 'desktop.tab.more'),
-      icon: Icon(Icons.more_horiz, size: 18, color: tokens.fg2),
-      constraints: const BoxConstraints(minWidth: 180),
-      padding: EdgeInsets.zero,
-      color: tokens.surface,
-      surfaceTintColor: Colors.transparent,
-      onSelected: (selection) {
-        switch (selection.action) {
-          case _ToolbarAction.addBoard:
-            onAddBoard();
-          case _ToolbarAction.details:
-            unawaited(showBoardDetailsDialog(context, selection.boardKey!));
-          case _ToolbarAction.settings:
-            onOpenSettings();
-        }
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          key: const Key('add-board-btn'),
-          value: (action: _ToolbarAction.addBoard, boardKey: null),
-          child: Text(tRead(ref, 'desktop.tab.add_board')),
-        ),
-        PopupMenuItem(
-          key: BoardDetailsKeys.open,
-          value: (action: _ToolbarAction.details, boardKey: selectedKey),
-          enabled: selectedKey != null,
-          child: Text(tRead(ref, 'board.details.open')),
-        ),
-        PopupMenuItem(
-          key: const Key('open-settings-btn'),
-          value: (action: _ToolbarAction.settings, boardKey: null),
-          child: Text(tRead(ref, 'desktop.tab.settings')),
-        ),
-      ],
+    return ControlFocusRing(
+      child: PopupMenuButton<_ToolbarSelection>(
+        key: const Key('board-more-actions-btn'),
+        tooltip: t(ref, 'desktop.tab.more'),
+        icon: Icon(Icons.more_horiz, size: 18, color: tokens.fg2),
+        constraints: const BoxConstraints(minWidth: 180),
+        padding: EdgeInsets.zero,
+        color: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        onSelected: (selection) {
+          switch (selection.action) {
+            case _ToolbarAction.addBoard:
+              onAddBoard();
+            case _ToolbarAction.details:
+              unawaited(showBoardDetailsDialog(context, selection.boardKey!));
+            case _ToolbarAction.settings:
+              onOpenSettings();
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            key: const Key('add-board-btn'),
+            value: (action: _ToolbarAction.addBoard, boardKey: null),
+            child: Text(tRead(ref, 'desktop.tab.add_board')),
+          ),
+          PopupMenuItem(
+            key: BoardDetailsKeys.open,
+            value: (action: _ToolbarAction.details, boardKey: selectedKey),
+            enabled: selectedKey != null,
+            child: Text(tRead(ref, 'board.details.open')),
+          ),
+          PopupMenuItem(
+            key: const Key('open-settings-btn'),
+            value: (action: _ToolbarAction.settings, boardKey: null),
+            child: Text(tRead(ref, 'desktop.tab.settings')),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -353,27 +383,32 @@ class _BoardTabButton extends ConsumerWidget {
             onLongPressStart: (details) => unawaited(
               _showContextMenu(context, ref, details.globalPosition),
             ),
-            child: InkWell(
-              onTap: onTap,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: underline, width: 2),
+            child: ControlFocusRing(
+              child: InkWell(
+                onTap: onTap,
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
                   ),
-                ),
-                child: Text(
-                  board.title,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontFamily: upegMonoFontFamily,
-                    fontFamilyFallback: upegMonoFontFamilyFallback,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: underline, width: 2),
+                    ),
+                  ),
+                  child: Text(
+                    board.title,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontFamily: upegMonoFontFamily,
+                      fontFamilyFallback: upegMonoFontFamilyFallback,
+                    ),
                   ),
                 ),
               ),
@@ -386,7 +421,7 @@ class _BoardTabButton extends ConsumerWidget {
 }
 
 /// Ghost outlined chip with optional accent fill.
-class _GhostButton extends StatelessWidget {
+class _GhostButton extends StatefulWidget {
   const _GhostButton({
     this.label,
     this.icon,
@@ -413,20 +448,31 @@ class _GhostButton extends StatelessWidget {
   final String? tooltip;
 
   @override
+  State<_GhostButton> createState() => _GhostButtonState();
+}
+
+class _GhostButtonState extends State<_GhostButton> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
-    final borderColor = accent ?? tokens.line;
-    final bgColor = accentFill ? (accent ?? tokens.accent) : Colors.transparent;
-    final fgColor = accentFill
+    final borderColor = widget.accent ?? tokens.line;
+    final bgColor = widget.accentFill
+        ? (widget.accent ?? tokens.accent)
+        : Colors.transparent;
+    final fgColor = widget.accentFill
         ? UpegTokens.onFill(bgColor)
-        : (accent ?? tokens.fg2);
-    final disabled = onPressed == null;
+        : (widget.accent ?? tokens.fg2);
+    final disabled = widget.onPressed == null;
     final child = Semantics(
       button: true,
       enabled: !disabled,
-      label: label,
+      label: widget.label,
       child: InkWell(
-        onTap: onPressed,
+        onTap: widget.onPressed,
+        onFocusChange: (value) => setState(() => _focused = value),
+        focusColor: tokens.focusRing.withValues(alpha: 0.30),
         borderRadius: BorderRadius.circular(UpegSizing.radius1),
         child: Container(
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
@@ -434,22 +480,25 @@ class _GhostButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: bgColor,
-            border: Border.all(color: borderColor),
+            border: Border.all(
+              color: _focused ? tokens.focusRing : borderColor,
+              width: _focused ? 2 : 1,
+            ),
             borderRadius: BorderRadius.circular(UpegSizing.radius1),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
+              if (widget.icon != null) ...[
                 IconTheme.merge(
                   data: IconThemeData(color: fgColor, size: 11),
-                  child: icon!,
+                  child: widget.icon!,
                 ),
                 const SizedBox(width: 5),
               ],
-              if (label != null)
+              if (widget.label != null)
                 Text(
-                  label!,
+                  widget.label!,
                   style: TextStyle(
                     fontFamily: upegMonoFontFamily,
                     fontFamilyFallback: upegMonoFontFamilyFallback,
@@ -459,11 +508,11 @@ class _GhostButton extends StatelessWidget {
                     height: 1.0,
                   ),
                 ),
-              if (trailing != null) ...[
+              if (widget.trailing != null) ...[
                 const SizedBox(width: 5),
                 DefaultTextStyle.merge(
                   style: TextStyle(color: fgColor),
-                  child: trailing!,
+                  child: widget.trailing!,
                 ),
               ],
             ],
@@ -474,13 +523,13 @@ class _GhostButton extends StatelessWidget {
     if (disabled) {
       return Opacity(
         opacity: 0.45,
-        child: tooltip != null
-            ? Tooltip(message: tooltip!, child: child)
+        child: widget.tooltip != null
+            ? Tooltip(message: widget.tooltip!, child: child)
             : child,
       );
     }
-    if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: child);
+    if (widget.tooltip != null) {
+      return Tooltip(message: widget.tooltip!, child: child);
     }
     return child;
   }

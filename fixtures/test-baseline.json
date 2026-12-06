@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T05:56:06Z",
+  "generatedAt": "2026-12-06T08:34:18Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -12,7 +12,7 @@
         "--all-targets",
         "--no-fail-fast"
       ],
-      "total": 3769,
+      "total": 3777,
       "tests": [
         {
           "className": "adapters::credentials::tests",
@@ -5165,6 +5165,13 @@
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
           "fullName": "surfaces::tui::render_tests::approval_running::running_pane_without_output_shows_placeholder"
+        },
+        {
+          "className": "surfaces::tui::render_tests::authored_translations",
+          "methodName": "authored_translations_render_and_search_without_changing_selection_or_dispatch_keys",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "surfaces::tui::render_tests::authored_translations::authored_translations_render_and_search_without_changing_selection_or_dispatch_keys"
         },
         {
           "className": "surfaces::tui::render_tests",
@@ -12707,6 +12714,13 @@
         },
         {
           "className": "search::tests/search.rs",
+          "methodName": "search_normalizes_name_separators_after_literal_matches",
+          "status": "passed",
+          "target": "search::tests/search.rs",
+          "fullName": "search_normalizes_name_separators_after_literal_matches"
+        },
+        {
+          "className": "search::tests/search.rs",
           "methodName": "search_pinned_and_recent_rank_in_a_defined_order",
           "status": "passed",
           "target": "search::tests/search.rs",
@@ -15954,6 +15968,27 @@
           "fullName": "tests::presentation::presentation_v1_lowers_collection_and_row_binding"
         },
         {
+          "className": "tests::translations",
+          "methodName": "toml_translations_follow_the_active_registration_without_changing_tool_metadata",
+          "status": "passed",
+          "target": "upeg_loader::src/lib.rs",
+          "fullName": "tests::translations::toml_translations_follow_the_active_registration_without_changing_tool_metadata"
+        },
+        {
+          "className": "tests::translations",
+          "methodName": "toml_translations_report_unknown_locale_properties_and_field_names",
+          "status": "passed",
+          "target": "upeg_loader::src/lib.rs",
+          "fullName": "tests::translations::toml_translations_report_unknown_locale_properties_and_field_names"
+        },
+        {
+          "className": "tests::translations",
+          "methodName": "tool_author_guide_translation_example_parses",
+          "status": "passed",
+          "target": "upeg_loader::src/lib.rs",
+          "fullName": "tests::translations::tool_author_guide_translation_example_parses"
+        },
+        {
           "className": "controlled_embed_nesting_test::tests/controlled_embed_nesting_test.rs",
           "methodName": "empty_bindings_are_treated_as_optional",
           "status": "passed",
@@ -16627,10 +16662,24 @@
         },
         {
           "className": "i18n::tests",
+          "methodName": "built_in_field_translations_cover_cron_and_regex",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "i18n::tests::built_in_field_translations_cover_cron_and_regex"
+        },
+        {
+          "className": "i18n::tests",
           "methodName": "catalog_returns_none_for_unknown_keys",
           "status": "passed",
           "target": "upeg_pegboard_ui::src/lib.rs",
           "fullName": "i18n::tests::catalog_returns_none_for_unknown_keys"
+        },
+        {
+          "className": "i18n::tests",
+          "methodName": "directory_covers_builtin_snapshot_and_preserves_english_metadata",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "i18n::tests::directory_covers_builtin_snapshot_and_preserves_english_metadata"
         },
         {
           "className": "i18n::tests",
@@ -26396,6 +26445,13 @@
           "status": "passed",
           "target": "instance_lock_order::tests/instance_lock_order.rs",
           "fullName": "init_app_returns_already_running_before_registering_toolkits"
+        },
+        {
+          "className": "tests",
+          "methodName": "loaded_manifest_translations_reach_tool_dto",
+          "status": "passed",
+          "target": "tool_translations::tests/tool_translations.rs",
+          "fullName": "tests::loaded_manifest_translations_reach_tool_dto"
         }
       ]
     },
@@ -26433,7 +26489,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1573,
+      "total": 1613,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -28550,6 +28606,13 @@
           "fullName": "windowVisibilitySourceProvider::default_source_follows_window_manager_support"
         },
         {
+          "className": "flutter::flutter_app/test/unit/tool_translation_search_test.dart",
+          "methodName": "author fields fall back independently and search across locales",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/unit/tool_translation_search_test.dart",
+          "fullName": "author fields fall back independently and search across locales"
+        },
+        {
           "className": "UpegTheme.forAccent",
           "methodName": "every_light_theme_accent_foreground_contrasts_at_least_4_5_with_the_real_primary_background",
           "status": "passed",
@@ -30504,6 +30567,13 @@
         },
         {
           "className": "decodeHex",
+          "methodName": "decodehex handles the Rust unsigned 128-bit domain exactly",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/hex_decode_result_test.dart",
+          "fullName": "decodeHex::decodehex handles the Rust unsigned 128-bit domain exactly"
+        },
+        {
+          "className": "decodeHex",
           "methodName": "decodehex_accepts_a_0x_prefix",
           "status": "passed",
           "target": "flutter::flutter_app/test/widget_tests/hex_decode_result_test.dart",
@@ -32303,6 +32373,13 @@
         },
         {
           "className": "BoardPage keyboard wiring",
+          "methodName": "selection from the palette restores the invoking toolbar control after modal Escape",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardPage keyboard wiring::selection from the palette restores the invoking toolbar control after modal Escape"
+        },
+        {
+          "className": "BoardPage keyboard wiring",
           "methodName": "should activate the tab-focused toolbar button with  ",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -32356,6 +32433,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "BoardPage keyboard wiring::should open Create Board using the platform primary modifier on macOS"
+        },
+        {
+          "className": "BoardPage keyboard wiring",
+          "methodName": "should open the directory from the focused toolbar button",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardPage keyboard wiring::should open the directory from the focused toolbar button"
         },
         {
           "className": "BoardPage keyboard wiring",
@@ -33073,6 +33157,69 @@
         },
         {
           "className": "ExpandedModalPage",
+          "methodName": "Tool info opens via keyboard, Escape returns focus",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::Tool info opens via keyboard, Escape returns focus"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "fixture.echo Run is a named disabled then enabled button",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::fixture.echo Run is a named disabled then enabled button"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "fixture.echo Tab and Enter activate the Run button",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::fixture.echo Tab and Enter activate the Run button"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "fixture.echo composition prevents run and close",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::fixture.echo composition prevents run and close"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "fixture.echo keyboard-first run and exact copy",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::fixture.echo keyboard-first run and exact copy"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "num.hex_to_decimal Run is a named disabled then enabled button",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::num.hex_to_decimal Run is a named disabled then enabled button"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "num.hex_to_decimal Tab and Enter activate the Run button",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::num.hex_to_decimal Tab and Enter activate the Run button"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "num.hex_to_decimal composition prevents run and close",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::num.hex_to_decimal composition prevents run and close"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "num.hex_to_decimal keyboard-first run and exact copy",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::num.hex_to_decimal keyboard-first run and exact copy"
+        },
+        {
+          "className": "ExpandedModalPage",
           "methodName": "picking_an_embed_with_a_URL_in_the_Palette_opens_the_EmbedPage",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -33098,6 +33245,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "ExpandedModalPage::should copy the last Hex run after the draft becomes invalid"
+        },
+        {
+          "className": "ExpandedModalPage",
+          "methodName": "should show the child share link when opening a public nested search hit",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "ExpandedModalPage::should show the child share link when opening a public nested search hit"
         },
         {
           "className": "ExpandedModalPage",
@@ -34123,10 +34277,10 @@
         },
         {
           "className": "PaletteOverlay",
-          "methodName": "a_paletteoverlay_row_shows_the_pinkind_badge",
+          "methodName": "empty palette prioritizes distinct saved placements over catalogue hits",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "PaletteOverlay::a_paletteoverlay_row_shows_the_pinkind_badge"
+          "fullName": "PaletteOverlay::empty palette prioritizes distinct saved placements over catalogue hits"
         },
         {
           "className": "PaletteOverlay",
@@ -34134,6 +34288,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "PaletteOverlay::failed_open_and_pin_keeps_the_tool_unopened_for_retry"
+        },
+        {
+          "className": "PaletteOverlay",
+          "methodName": "open and pin are separate keyboard and semantic actions on compact screens",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "PaletteOverlay::open and pin are separate keyboard and semantic actions on compact screens"
         },
         {
           "className": "PaletteOverlay",
@@ -34176,6 +34337,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "PaletteOverlay::paletteoverlay_cmd_enter_adds_and_returns_the_new_pin"
+        },
+        {
+          "className": "PaletteOverlay",
+          "methodName": "paletteoverlay_discloses_identity_for_the_highlighted_row",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "PaletteOverlay::paletteoverlay_discloses_identity_for_the_highlighted_row"
         },
         {
           "className": "PaletteOverlay",
@@ -35292,6 +35460,13 @@
         },
         {
           "className": "TagChipRow",
+          "methodName": "compact filter opens by keyboard and clears the selected board tag",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "TagChipRow::compact filter opens by keyboard and clears the selected board tag"
+        },
+        {
+          "className": "TagChipRow",
           "methodName": "tapping_a_TagChipRow_chip_updates_selectedTagProvider",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36139,6 +36314,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "copies the published URL with keyboard and reports success",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "copies the published URL with keyboard and reports success"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "copy and save use the native redacted report",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36215,6 +36397,13 @@
           "fullName": "forwards a single click only when its caller enables read navigation"
         },
         {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "hides unpublished tool and reports clipboard failure",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "hides unpublished tool and reports clipboard failure"
+        },
+        {
           "className": "host attach routing",
           "methodName": "a_host_503_response_shows_its_hint",
           "status": "passed",
@@ -36269,6 +36458,20 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "host attach routing::without_a_host_the_unsupported_notice_shows_a_connect_hint"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "host guidance disappears after pairing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "host guidance disappears after pairing"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "host-only modal runs remotely only after the user retries",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "host-only modal runs remotely only after the user retries"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36419,6 +36622,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "native detail keeps custom metadata when translation is missing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "native detail keeps custom metadata when translation is missing"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "native detail localizes built-in metadata in Korean",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "native detail localizes built-in metadata in Korean"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "omitted_settings_use_browser_defaults_without_forced_mobile_settings",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36437,6 +36654,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "on_the_board_a_multi_options_field_beside_a_text_field_announces_runs_on_input_once_on_its_own_node"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "only connection readiness errors offer pairing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "only connection readiness errors offer pairing"
         },
         {
           "className": "openExpandedModalForPlacement",
@@ -36488,6 +36712,27 @@
           "fullName": "opens the complete canonical report from a recent row"
         },
         {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "opens the initial directory above the same board",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "opens the initial directory above the same board"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "opens the published tool once above the same board without running it",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "opens the published tool once above the same board without running it"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "pairing opens directly and Escape preserves input",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "pairing opens directly and Escape preserves input"
+        },
+        {
           "className": "pin activation dispatch",
           "methodName": "a_pin_tap_calls_dispatchtool_for_dispatchimmediate",
           "status": "passed",
@@ -36510,6 +36755,27 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "public modal header keeps actions reachable at 390.0 pixels",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "public modal header keeps actions reachable at 390.0 pixels"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "public modal header keeps actions reachable at 900.0 pixels",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "public modal header keeps actions reachable at 900.0 pixels"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "published tool displays Korean title and description",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "published tool displays Korean title and description"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "raw disclosure opens inside a colored result container",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36521,6 +36787,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "reattaching_the_view_for_the_debug_screen_keeps_the_same_page_and_controller"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "remote authentication failure offers connection settings",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "remote authentication failure offers connection settings"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36790,13 +37063,6 @@
         },
         {
           "className": "flutter::widget_tester.dart",
-          "methodName": "should keep search and settings reachable at 390 pixels",
-          "status": "passed",
-          "target": "flutter::widget_tester.dart",
-          "fullName": "should keep search and settings reachable at 390 pixels"
-        },
-        {
-          "className": "flutter::widget_tester.dart",
           "methodName": "should keep static when the native motion query stalls",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36808,6 +37074,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should keep the pin and plate fixed while the U moves"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should keep toolbar actions reachable at 320 pixels",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep toolbar actions reachable at 320 pixels"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36892,6 +37165,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should persist stream completion even after the modal closes"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should pin on the selected board and refresh after project change",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should pin on the selected board and refresh after project change"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37021,6 +37301,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should search Korean descriptions and block unavailable tools",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should search Korean descriptions and block unavailable tools"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should settle when the native preference changes during motion",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37116,6 +37403,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should unregister exit handler when widget is disposed"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should update field presentation while retaining keys and values when locale changes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should update field presentation while retaining keys and values when locale changes"
         },
         {
           "className": "showSettingsOverlay",
@@ -37231,6 +37525,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "shows a message if the tool is unavailable",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "shows a message if the tool is unavailable"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "shows diagnostics and disables actions for invalid row keys",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37238,10 +37539,31 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "shows host guidance if the host tool is unavailable",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "shows host guidance if the host tool is unavailable"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "superseded inline run is not shown or offered for Copy",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "superseded inline run is not shown or offered for Copy"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "supported browser tool does not offer host pairing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "supported browser tool does not offer host pairing"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "supported browser tool stays local when a host is paired",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "supported browser tool stays local when a host is paired"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37256,6 +37578,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "switching_the_format_shows_only_relevant_options_and_never_sends_a_hidden_error"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "tapping outside the published tool dismisses it to the same board",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "tapping outside the published tool dismisses it to the same board"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37424,6 +37753,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "tools without inputs::a_tool_without_inputs_hides_the_runs_on_input_hint"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "unknown custom tool retains its source metadata in Korean",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "unknown custom tool retains its source metadata in Korean"
         },
         {
           "className": "flutter::widget_tester.dart",

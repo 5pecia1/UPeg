@@ -21,6 +21,8 @@
 //   5. With the static server down and the browser offline, a reload still
 //      boots the app from cache. Because the server is really dead, a fake
 //      "the network answered" pass is impossible.
+//   6. The tool URL serves a static document, hands off to Flutter and
+//      revisits offline without replacing the cached root document.
 //
 // No npm dependencies — only Node 22+ globals `fetch`/`WebSocket` and
 // builtins.
@@ -60,7 +62,9 @@ const SERVICE_WORKER_VERSION_DECL = 'const UPEG_SERVICE_WORKER_VERSION = ';
 const REBUILT_VERSION_SUFFIX = '-rebuilt';
 const FRB_SCRIPT_SELECTOR = 'script[src="pkg/upeg_frb.js"]';
 const APP_ROOT_SELECTOR = 'flutter-view';
-const PAGE_TITLE = 'upeg';
+const PAGE_TITLE = 'UPeg | Universal Pegboard';
+const TOOL_DOCUMENT_PATH = '/tools/num/hex-to-decimal/';
+const TOOL_DOCUMENT_TITLE = 'Hex to Decimal Converter | upeg';
 const OFFLINE_PROBE_QUERY = '?upeg-offline-probe';
 const SERVICE_WORKER_READY_PROBE_TIMEOUT_MS = 1000;
 const DOM_SNAPSHOT_FILE = 'dom.html';
@@ -108,6 +112,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=root, **kwargs)
 
     def end_headers(self):
+        # Match Pages' document and boot-script cache headers. In particular,
+        # the bootstrap must be revalidated on the first load of a new build.
+        path = self.path.split('?', 1)[0]
+        if path in ('/', '/upeg_public_catalog.js'):
+            self.send_header('Cache-Control', 'public, max-age=0, must-revalidate')
+        elif path == '/index.html' or path.startswith('/tools/'):
+            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+        elif path in ('/flutter_bootstrap.js', '/main.dart.js', '/upeg_service_worker.js'):
+            self.send_header('Cache-Control', 'no-cache, must-revalidate')
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
         self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
@@ -298,6 +311,47 @@ async function assertBootedShell(session, phase) {
   );
 }
 
+async function assertToolDocument(session, url, phase, timeoutMs) {
+  await session.send('Page.navigate', { url: new URL(TOOL_DOCUMENT_PATH, url).href });
+  await awaitContract(`${phase} tool document and Flutter frame`, timeoutMs, async () => {
+    const state = await session.evaluate(`(() => {
+      const introduction = document.querySelector('main');
+      return {
+        introduction: introduction?.querySelector('h1')?.textContent,
+        visible: Boolean(introduction && introduction.getBoundingClientRect().height > 0 && getComputedStyle(introduction).display !== 'none'),
+        embedded: Boolean(document.querySelector('#app-introduction flutter-view')),
+        flutterViews: document.querySelectorAll('flutter-view').length,
+        loader: Boolean(window.UpegToolkitLoader),
+        title: document.title,
+        toolId: document.querySelector('meta[name="upeg-tool-id"]')?.content,
+        description: document.querySelector('meta[name="description"]')?.content,
+      };
+    })()`);
+    // The hidden static fallback is excluded from the accessibility tree. This
+    // checks the live Flutter modal, not just the presence of a canvas.
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    const liveNodes = nodes.filter((node) => !node.ignored);
+    const names = liveNodes.map((node) => node.name?.value || '');
+    const roles = liveNodes.map((node) => node.role?.value || '');
+    const semantics = {
+      title: liveNodes.some((node) => node.role?.value !== 'RootWebArea' && (node.name?.value || '').includes('Hex to Decimal Converter')),
+      description: Boolean(state.description) && names.some((name) => name.includes(state.description)),
+      input: roles.includes('textbox'),
+      run: liveNodes.some((node) => node.role?.value === 'button' && /run/i.test(node.name?.value || '')),
+      close: liveNodes.some((node) => node.role?.value === 'button' && /close/i.test(node.name?.value || '')),
+    };
+    return {
+      ok:
+        Object.values(semantics).every(Boolean) &&
+        state.introduction === 'Hex to Decimal Converter' && !state.visible && !state.embedded &&
+        state.flutterViews === 1 && state.loader &&
+        state.title === 'Hex to Decimal Converter | upeg' &&
+        state.toolId === 'num.hex_to_decimal',
+      detail: JSON.stringify({ ...state, semantics, names, roles }),
+    };
+  });
+}
+
 async function assertServiceWorkerActivated(session, url, timeoutMs) {
   const { detail: registration } = await awaitContract(
     'service worker activation',
@@ -418,8 +472,8 @@ function rebuildServedBootstrap(buildDir, currentVersion) {
 async function assertRebuildActivatesOnThisLoad(session, version, timeoutMs) {
   await session.send('Page.reload');
   await waitForAppShell(session, 'app shell after new-build reload', timeoutMs);
-  await assertBootedShell(session, 'new-build reload');
   await waitForAppReady(session, 'FRB app initialization after new-build reload', timeoutMs);
+  await assertBootedShell(session, 'new-build reload');
 
   await awaitContract(
     `new build's service worker (?${CACHE_VERSION_PARAM}=${version}) takes the page on this load`,
@@ -468,6 +522,7 @@ async function assertOfflineReloadBoots(session, url, timeoutMs) {
 
   await session.send('Page.reload');
   await waitForAppShell(session, 'app shell after offline reload', timeoutMs);
+  await waitForAppReady(session, 'FRB app initialization after offline reload', timeoutMs);
   await assertBootedShell(session, 'offline reload');
 
   const controller = await session.evaluate(
@@ -477,6 +532,243 @@ async function assertOfflineReloadBoots(session, url, timeoutMs) {
     scriptPathOf(controller) === serviceWorkerPath(url),
     `offline-reloaded document is not controlled by the service worker (controller=${controller})`,
   );
+}
+
+// Exercise the real palette and history rather than simulating navigation in
+// JavaScript. The marker detects a document reload during the live round trip.
+async function assertSharedModalHistory(session, connection, url, timeoutMs) {
+  const toolPath = '/tools/hash/sha256/';
+  const canonical = 'https://upeg.5pecia1.dev' + toolPath;
+  const secret = 'upeg-private-smoke-input';
+  const poll = async (label, predicate) => {
+    try {
+      await waitFor(label, timeoutMs, async () => {
+        try { return { ok: await predicate() }; } catch { return { ok: false }; }
+      });
+    } catch (error) {
+      let diagnostics;
+      try {
+        const active = await session.evaluate(`(() => {
+          const e = document.activeElement;
+          return { tag: e?.tagName, label: e?.getAttribute('aria-label'),
+            placeholder: e?.getAttribute('placeholder'), value: e?.value,
+            homeReady: document.documentElement.classList.contains('upeg-home-ready') };
+        })()`);
+        const { nodes } = await session.send('Accessibility.getFullAXTree');
+        const names = nodes.filter((node) => !node.ignored && node.name?.value &&
+          ['button', 'textbox', 'searchbox'].includes(node.role?.value))
+          .map((node) => `${node.role.value}: ${node.name.value}`).slice(0, 35);
+        diagnostics = JSON.stringify({ active, names });
+      } catch (diagnosticError) { diagnostics = diagnosticError.message; }
+      throw new Error(`${error.message}; browser state: ${diagnostics}`);
+    }
+  };
+  const key = async (name, code, modifiers = 0) => {
+    const event = { key: name, code, modifiers, windowsVirtualKeyCode: name === 'k' ? 75 : name === 'Tab' ? 9 : 13 };
+    await session.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event });
+    await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  };
+  const focusedButton = async (name) => {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.some((node) => !node.ignored && node.role?.value === 'button' &&
+      node.name?.value === name && node.properties?.some(
+        (property) => property.name === 'focused' && property.value?.value === true,
+      ));
+  };
+  const modalVisible = async () => {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.some((node) => !node.ignored && node.role?.value === 'button' &&
+      node.name?.value === 'Copy link');
+  };
+  await connection.send('Browser.grantPermissions', {
+    origin: new URL(url).origin,
+    permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
+  });
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await poll('ready home board and accessibility controls', async () => {
+    const homeReady = await session.evaluate(
+      "document.documentElement.classList.contains('upeg-home-ready')",
+    );
+    if (!homeReady) return false;
+    await session.evaluate("document.querySelector('flt-semantics-placeholder')?.click()");
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.some((node) => !node.ignored && node.role?.value === 'button' &&
+      node.name?.value?.includes('find and pin a tool to this board'));
+  });
+  await session.evaluate("window.__upegSharingDocument = true; document.querySelector('flutter-view').focus()");
+  await session.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 });
+  await key('k', 'KeyK', 2);
+  await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 0 });
+  const paletteFocus = () => session.evaluate(`(() => {
+    const field = document.activeElement;
+    return field?.tagName === 'INPUT' &&
+      field.getAttribute('placeholder')?.startsWith('search tools, paste, or type a command');
+  })()`);
+  await poll('palette query field focused and accessible', async () => {
+    if (!(await paletteFocus())) return false;
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.some((node) => !node.ignored && node.role?.value === 'textbox' &&
+      node.name?.value?.startsWith('search tools, paste, or type a command') &&
+      node.properties?.some((property) => property.name === 'focused' && property.value?.value));
+  });
+  await session.send('Input.insertText', { text: 'SHA-256' });
+  await poll('palette query accepted', async () => await paletteFocus() &&
+    await session.evaluate("document.activeElement.value === 'SHA-256'"));
+  await poll('SHA-256 palette result', async () => {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.some((node) => !node.ignored && node.role?.value === 'button' &&
+      node.name?.value?.includes('hash.sha256') && node.name.value.includes('SHA-256'));
+  });
+  await key('Enter', 'Enter');
+  await poll('SHA-256 modal and public URL', async () =>
+    await session.evaluate(`location.pathname === '${toolPath}' && document.activeElement?.tagName === 'TEXTAREA'`) &&
+    await modalVisible());
+  await session.send('Input.insertText', { text: secret });
+  await poll('private input entered', () => session.evaluate(
+    `document.activeElement?.value === '${secret}'`,
+  ));
+  assert(await session.evaluate('location.href') === new URL(toolPath, url).href,
+    'tool input must not be encoded in the public URL');
+  await session.evaluate("navigator.clipboard.writeText('upeg-share-sentinel')");
+  for (let i = 0; i < 14 && !(await focusedButton('Copy link')); i += 1) {
+    await key('Tab', 'Tab');
+    // Flutter updates its semantics focus asynchronously after each key.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert(await focusedButton('Copy link'), 'Copy link must be keyboard accessible');
+  await key('Enter', 'Enter');
+  await poll('canonical link copied', async () =>
+    await session.evaluate('navigator.clipboard.readText()') === canonical);
+  await session.evaluate('history.back()');
+  await poll('Back closes tool on the original board', async () =>
+    await session.evaluate("location.pathname === '/' && window.__upegSharingDocument === true") &&
+    !(await modalVisible()));
+  await session.evaluate('history.forward()');
+  await poll('Forward reopens tool on the original board', async () =>
+    await session.evaluate(`location.pathname === '${toolPath}' && window.__upegSharingDocument === true`) &&
+    await modalVisible());
+  await session.send('Page.reload');
+  await poll('direct tool after refresh', async () => {
+    await session.evaluate("document.querySelector('flt-semantics-placeholder')?.click()");
+    return await session.evaluate(`location.pathname === '${toolPath}' && document.activeElement?.tagName === 'TEXTAREA' && document.activeElement.value === ''`) &&
+      await modalVisible();
+  });
+  await session.evaluate('window.__upegDirectToolDocument = true; history.back()');
+  await poll('Back after refresh restores the home document', async () => {
+    const home = await session.evaluate(
+      `location.pathname === '/' && window.__upegDirectToolDocument !== true && document.querySelector('meta[name="upeg-document-title"]')?.content === '${PAGE_TITLE}' && document.documentElement.classList.contains('upeg-home-ready') && !!document.querySelector('flutter-view')`,
+    );
+    if (!home) return false;
+    await session.evaluate("document.querySelector('flt-semantics-placeholder')?.click()");
+    return !(await modalVisible());
+  });
+  await waitForAppReady(session, 'home initialization after shared tool', timeoutMs);
+  pass('shared modal URL, private input, clipboard and browser history');
+}
+
+async function assertDirectoryHistory(session, url, timeoutMs) {
+  const directoryPath = '/tools/';
+  const toolPath = '/tools/hash/sha256/';
+  const toolId = 'hash.sha256';
+  const directoryResponse = await fetch(new URL(directoryPath, url));
+  const directoryHtml = await directoryResponse.text();
+  assert(directoryResponse.ok &&
+    directoryHtml.includes('<link rel="canonical" href="https://upeg.5pecia1.dev/tools/">') &&
+    directoryHtml.includes(`href="${toolPath}" data-tool-id="${toolId}"`),
+  'the directory must include canonical metadata and static tool links');
+
+  const visibleNode = async (role, name) => {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.find((node) => !node.ignored && node.role?.value === role &&
+      name.test(node.name?.value ?? ''));
+  };
+  const waitForNode = async (label, role, name) => {
+    let match;
+    await awaitContract(label, timeoutMs, async () => {
+      match = await visibleNode(role, name);
+      return { ok: Boolean(match), detail: match?.name.value ?? 'missing' };
+    });
+    return match;
+  };
+  const clickNode = async (node) => {
+    const { model } = await session.send('DOM.getBoxModel', {
+      backendNodeId: node.backendDOMNodeId,
+    });
+    const [left, top, , , right, bottom] = model.border;
+    const position = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    await session.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed', ...position, button: 'left', clickCount: 1,
+    });
+    await session.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased', ...position, button: 'left', clickCount: 1,
+    });
+  };
+  const onPath = (path) =>
+    session.evaluate(`location.pathname === ${JSON.stringify(path)}`);
+  const directoryReady = async () =>
+    await onPath(directoryPath) &&
+    Boolean(await visibleNode('textbox', /Search tools/i));
+  const toolReady = async () =>
+    await onPath(toolPath) && Boolean(await visibleNode('button', /^Copy link$/));
+  const directoryRow = () => visibleNode('button', /SHA[- ]?256/i);
+  const waitForScreen = (label, ready) => awaitContract(label, timeoutMs, async () => {
+    try {
+      return { ok: await ready(), detail: await session.evaluate('location.pathname') };
+    } catch (error) {
+      return { ok: false, detail: error.message };
+    }
+  });
+
+  const header = await waitForNode('All tools on the board', 'button', /All tools/i);
+  await clickNode(header);
+  await waitForScreen('directory UI at its public URL', directoryReady);
+
+  const searchFocus = () => session.evaluate(`(() => {
+    let field = document.activeElement;
+    while (field?.shadowRoot?.activeElement) {
+      field = field.shadowRoot.activeElement;
+    }
+    return field?.tagName === 'INPUT' &&
+      field.getAttribute('aria-label') === 'Search tools' ? field.value : null;
+  })()`);
+  await awaitContract('directory search input focused', timeoutMs, async () => {
+    const value = await searchFocus();
+    if (value !== null) return { ok: true, detail: value };
+    // The text field's semantics can appear during the page transition,
+    // before the editable accepts pointer focus at its final position.
+    const search = await visibleNode('textbox', /Search tools/i);
+    if (search) await clickNode(search);
+    return { ok: false, detail: 'waiting for the editable to receive focus' };
+  });
+  await session.send('Input.insertText', { text: toolId });
+  await awaitContract('directory search query entered', timeoutMs, async () => {
+    const value = await searchFocus();
+    return { ok: value === toolId, detail: `active input value: ${JSON.stringify(value)}` };
+  });
+  const result = await waitForNode('public SHA-256 directory result', 'button', /SHA[- ]?256/i);
+  await session.evaluate('window.__upegDirectoryDocument = true');
+  await clickNode(result);
+  await waitForScreen('public tool opened from the directory', toolReady);
+
+  await session.evaluate('history.back()');
+  await waitForScreen('Back restores the directory query and result', async () =>
+    await directoryReady() && Boolean(await directoryRow()) &&
+    await session.evaluate('window.__upegDirectoryDocument === true'));
+  await session.evaluate('history.forward()');
+  await waitForScreen('Forward restores the public tool', async () =>
+    await toolReady() && await session.evaluate('window.__upegDirectoryDocument === true'));
+
+  await session.send('Page.reload');
+  await waitForScreen('refresh loads the public tool document', async () => {
+    await session.evaluate("document.querySelector('flt-semantics-placeholder')?.click()");
+    return await toolReady() &&
+      await session.evaluate('window.__upegDirectoryDocument !== true');
+  });
+  await session.evaluate('history.back()');
+  await waitForScreen('Back after refresh loads the directory', directoryReady);
+  await session.send('Page.navigate', { url });
+  await waitForAppReady(session, 'home initialization after browsing the directory', timeoutMs);
+  pass('public directory links, tool history, query restoration and refresh');
 }
 
 async function dumpDom(session, outDir) {
@@ -529,15 +821,27 @@ async function main() {
     });
     await waitForServer(url, timeoutMs);
 
+    const toolResponse = await fetch(new URL(TOOL_DOCUMENT_PATH, url));
+    const toolHtml = await toolResponse.text();
+    assert(
+      toolResponse.ok && toolHtml.includes(`<title>${TOOL_DOCUMENT_TITLE}</title>`) &&
+        toolHtml.includes('<h1>Hex to Decimal Converter</h1>') &&
+        toolHtml.includes('<code>0xff</code> converts to <code>255</code>'),
+      'direct tool request must include page-specific content before JavaScript runs',
+    );
+
     // 1) First load — does the app come up.
     await session.send('Page.navigate', { url });
     await waitForAppShell(session, 'first-load app shell', timeoutMs);
-    await assertBootedShell(session, 'first load');
     await waitForAppReady(session, 'first-load FRB app initialization', timeoutMs);
+    await assertBootedShell(session, 'first load');
     pass(
       `app initializes through a real FRB call on first load ` +
         `(${APP_ROOT_SELECTOR} x1, FRB script injected once)`,
     );
+
+    await assertSharedModalHistory(session, connection, url, timeoutMs);
+    await assertDirectoryHistory(session, url, timeoutMs);
 
     // 2) service worker registration/activation/control.
     const registration = await assertServiceWorkerActivated(
@@ -580,6 +884,7 @@ async function main() {
     pass(
       `on revisit, '${rebuiltCache.cacheName}' cache refilled with ${rebuiltCache.urls.length} app shell entries`,
     );
+    await assertToolDocument(session, url, 'online', timeoutMs);
 
     // 6) Bring the server down and revisit offline.
     await stopStaticServer(server, url, timeoutMs);
@@ -590,6 +895,10 @@ async function main() {
       downloadThroughput: -1,
       uploadThroughput: -1,
     });
+    await assertToolDocument(session, url, 'offline', timeoutMs);
+    pass('the direct tool document still hands off to Flutter offline');
+    await session.send('Page.navigate', { url });
+    await waitForAppShell(session, 'root app shell after opening the offline tool', timeoutMs);
     await assertOfflineReloadBoots(session, url, timeoutMs);
     await waitForAppReady(session, 'offline FRB app initialization', timeoutMs);
     pass('app shell still boots from cache on an offline reload');

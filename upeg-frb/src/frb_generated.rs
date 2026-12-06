@@ -3596,6 +3596,15 @@ impl SseDecode for flutter_rust_bridge::for_generated::anyhow::Error {
     }
 }
 
+impl SseDecode for std::collections::HashMap<String, crate::api::tools::ToolFieldTranslationDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner =
+            <Vec<(String, crate::api::tools::ToolFieldTranslationDto)>>::sse_decode(deserializer);
+        return inner.into_iter().collect();
+    }
+}
+
 impl SseDecode for StreamSink<String, flutter_rust_bridge::for_generated::SseCodec> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5377,6 +5386,20 @@ impl SseDecode for Vec<(String, String)> {
     }
 }
 
+impl SseDecode for Vec<(String, crate::api::tools::ToolFieldTranslationDto)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(
+                <(String, crate::api::tools::ToolFieldTranslationDto)>::sse_decode(deserializer),
+            );
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::keyboard::ScopeBindingsDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5805,6 +5828,32 @@ impl SseDecode for Option<crate::api::tools::ToolPresentationDto> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::tools::ToolPresentationDto>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::tools::ToolTranslationDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::tools::ToolTranslationDto>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::tools::ToolTranslationsDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::tools::ToolTranslationsDto>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -6402,6 +6451,15 @@ impl SseDecode for (String, String) {
     }
 }
 
+impl SseDecode for (String, crate::api::tools::ToolFieldTranslationDto) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <String>::sse_decode(deserializer);
+        let mut var_field1 = <crate::api::tools::ToolFieldTranslationDto>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
 impl SseDecode for crate::api::keyboard::ScopeBindingsDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6515,6 +6573,8 @@ impl SseDecode for crate::api::tools::input_field::StringConstraintsDto {
 impl SseDecode for crate::api::tools::ToolDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_translations =
+            <Option<crate::api::tools::ToolTranslationsDto>>::sse_decode(deserializer);
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_toolkit = <String>::sse_decode(deserializer);
         let mut var_label = <String>::sse_decode(deserializer);
@@ -6535,6 +6595,7 @@ impl SseDecode for crate::api::tools::ToolDto {
         let mut var_presentation =
             <Option<crate::api::tools::ToolPresentationDto>>::sse_decode(deserializer);
         return crate::api::tools::ToolDto {
+            translations: var_translations,
             id: var_id,
             toolkit: var_toolkit,
             label: var_label,
@@ -6568,6 +6629,18 @@ impl SseDecode for crate::api::tools::ToolEffectDto {
     }
 }
 
+impl SseDecode for crate::api::tools::ToolFieldTranslationDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_label = <Option<String>>::sse_decode(deserializer);
+        let mut var_description = <Option<String>>::sse_decode(deserializer);
+        return crate::api::tools::ToolFieldTranslationDto {
+            label: var_label,
+            description: var_description,
+        };
+    }
+}
+
 impl SseDecode for crate::api::tools::ToolPresentationDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6586,6 +6659,40 @@ impl SseDecode for crate::api::tools::ToolPresentationDto {
             row_key: var_rowKey,
             columns: var_columns,
             actions: var_actions,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tools::ToolTranslationDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_displayLabel = <Option<String>>::sse_decode(deserializer);
+        let mut var_description = <Option<String>>::sse_decode(deserializer);
+        let mut var_inputs = <std::collections::HashMap<
+            String,
+            crate::api::tools::ToolFieldTranslationDto,
+        >>::sse_decode(deserializer);
+        let mut var_outputs = <std::collections::HashMap<
+            String,
+            crate::api::tools::ToolFieldTranslationDto,
+        >>::sse_decode(deserializer);
+        return crate::api::tools::ToolTranslationDto {
+            display_label: var_displayLabel,
+            description: var_description,
+            inputs: var_inputs,
+            outputs: var_outputs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tools::ToolTranslationsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_en = <Option<crate::api::tools::ToolTranslationDto>>::sse_decode(deserializer);
+        let mut var_ko = <Option<crate::api::tools::ToolTranslationDto>>::sse_decode(deserializer);
+        return crate::api::tools::ToolTranslationsDto {
+            en: var_en,
+            ko: var_ko,
         };
     }
 }
@@ -9518,6 +9625,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tools::input_field::StringCon
 impl flutter_rust_bridge::IntoDart for crate::api::tools::ToolDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.translations.into_into_dart().into_dart(),
             self.id.into_into_dart().into_dart(),
             self.toolkit.into_into_dart().into_dart(),
             self.label.into_into_dart().into_dart(),
@@ -9567,6 +9675,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tools::ToolEffectDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tools::ToolFieldTranslationDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.label.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tools::ToolFieldTranslationDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tools::ToolFieldTranslationDto>
+    for crate::api::tools::ToolFieldTranslationDto
+{
+    fn into_into_dart(self) -> crate::api::tools::ToolFieldTranslationDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::tools::ToolPresentationDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -9588,6 +9717,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tools::ToolPresentationDto>
     for crate::api::tools::ToolPresentationDto
 {
     fn into_into_dart(self) -> crate::api::tools::ToolPresentationDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tools::ToolTranslationDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.display_label.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+            self.inputs.into_into_dart().into_dart(),
+            self.outputs.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tools::ToolTranslationDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tools::ToolTranslationDto>
+    for crate::api::tools::ToolTranslationDto
+{
+    fn into_into_dart(self) -> crate::api::tools::ToolTranslationDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tools::ToolTranslationsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.en.into_into_dart().into_dart(),
+            self.ko.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tools::ToolTranslationsDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tools::ToolTranslationsDto>
+    for crate::api::tools::ToolTranslationsDto
+{
+    fn into_into_dart(self) -> crate::api::tools::ToolTranslationsDto {
         self
     }
 }
@@ -9781,6 +9954,16 @@ impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(format!("{:?}", self), serializer);
+    }
+}
+
+impl SseEncode for std::collections::HashMap<String, crate::api::tools::ToolFieldTranslationDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<(String, crate::api::tools::ToolFieldTranslationDto)>>::sse_encode(
+            self.into_iter().collect(),
+            serializer,
+        );
     }
 }
 
@@ -11251,6 +11434,16 @@ impl SseEncode for Vec<(String, String)> {
     }
 }
 
+impl SseEncode for Vec<(String, crate::api::tools::ToolFieldTranslationDto)> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <(String, crate::api::tools::ToolFieldTranslationDto)>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::keyboard::ScopeBindingsDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11599,6 +11792,26 @@ impl SseEncode for Option<crate::api::tools::ToolPresentationDto> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::tools::ToolPresentationDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::tools::ToolTranslationDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::tools::ToolTranslationDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::tools::ToolTranslationsDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::tools::ToolTranslationsDto>::sse_encode(value, serializer);
         }
     }
 }
@@ -12073,6 +12286,14 @@ impl SseEncode for (String, String) {
     }
 }
 
+impl SseEncode for (String, crate::api::tools::ToolFieldTranslationDto) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.0, serializer);
+        <crate::api::tools::ToolFieldTranslationDto>::sse_encode(self.1, serializer);
+    }
+}
+
 impl SseEncode for crate::api::keyboard::ScopeBindingsDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -12155,6 +12376,7 @@ impl SseEncode for crate::api::tools::input_field::StringConstraintsDto {
 impl SseEncode for crate::api::tools::ToolDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::tools::ToolTranslationsDto>>::sse_encode(self.translations, serializer);
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.toolkit, serializer);
         <String>::sse_encode(self.label, serializer);
@@ -12194,6 +12416,14 @@ impl SseEncode for crate::api::tools::ToolEffectDto {
     }
 }
 
+impl SseEncode for crate::api::tools::ToolFieldTranslationDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.label, serializer);
+        <Option<String>>::sse_encode(self.description, serializer);
+    }
+}
+
 impl SseEncode for crate::api::tools::ToolPresentationDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -12203,6 +12433,30 @@ impl SseEncode for crate::api::tools::ToolPresentationDto {
         <Option<String>>::sse_encode(self.row_key, serializer);
         <Vec<crate::api::tools::PresentationColumnDto>>::sse_encode(self.columns, serializer);
         <Vec<crate::api::tools::PresentationActionDto>>::sse_encode(self.actions, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tools::ToolTranslationDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.display_label, serializer);
+        <Option<String>>::sse_encode(self.description, serializer);
+        <std::collections::HashMap<String, crate::api::tools::ToolFieldTranslationDto>>::sse_encode(
+            self.inputs,
+            serializer,
+        );
+        <std::collections::HashMap<String, crate::api::tools::ToolFieldTranslationDto>>::sse_encode(
+            self.outputs,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::tools::ToolTranslationsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::tools::ToolTranslationDto>>::sse_encode(self.en, serializer);
+        <Option<crate::api::tools::ToolTranslationDto>>::sse_encode(self.ko, serializer);
     }
 }
 

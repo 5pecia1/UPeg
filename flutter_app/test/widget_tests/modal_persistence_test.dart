@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/tools.dart';
+import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/rust/api/dispatch_stream.dart';
 import 'package:upeg/src/rust/api/tools/input_field.dart';
 import 'package:upeg/src/state/app_state.dart';
@@ -83,6 +84,9 @@ ProviderContainer _container(
       ...storage.overrides,
       toolsLoaderProvider.overrideWithValue(() => [tool ?? _genericTool]),
       isWasmRuntimeProvider.overrideWithValue(web),
+      toolCapabilityFnProvider.overrideWithValue(
+        (_) => const DispatchCapabilityDto.supported(),
+      ),
       dispatchStreamFnProvider.overrideWithValue(
         streamDispatch ??
             stubDispatchStream(

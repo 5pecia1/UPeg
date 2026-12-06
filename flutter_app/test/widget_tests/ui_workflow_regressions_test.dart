@@ -23,9 +23,10 @@ Widget _copyHarness(ControlledClipboardWriter writer) => ProviderScope(
 );
 
 void main() {
-  testWidgets('should keep search and settings reachable at 390 pixels', (
+  testWidgets('should keep toolbar actions reachable at 320 pixels', (
     tester,
   ) async {
+    var directories = 0;
     var searches = 0;
     var settings = 0;
     final robot = UiWorkflowRobot(tester);
@@ -53,8 +54,9 @@ void main() {
           theme: UpegTheme.darkTheme(),
           home: Scaffold(
             body: SizedBox(
-              width: 390,
+              width: 320,
               child: BoardTabs(
+                onOpenToolDirectory: () => directories++,
                 onOpenPalette: () => searches++,
                 onOpenSettings: () => settings++,
               ),
@@ -64,10 +66,12 @@ void main() {
       ),
     );
 
-    robot.expectPrimaryActionsReachable(390);
+    robot.expectPrimaryActionsReachable(320);
+    await robot.openDirectory();
     await robot.openSearch();
     await robot.openSettingsFromMore();
 
+    expect(directories, 1);
     expect(searches, 1);
     expect(settings, 1);
   });
@@ -100,7 +104,11 @@ void main() {
           container: container,
           child: MaterialApp(
             home: Scaffold(
-              body: BoardTabs(onOpenPalette: () {}, onOpenSettings: () {}),
+              body: BoardTabs(
+                onOpenToolDirectory: () {},
+                onOpenPalette: () {},
+                onOpenSettings: () {},
+              ),
             ),
           ),
         ),

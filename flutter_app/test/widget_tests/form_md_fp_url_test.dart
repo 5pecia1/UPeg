@@ -109,6 +109,7 @@ void main() {
       final controller = GenericFormController();
       await tester.pumpWidget(
         ProviderScope(
+          overrides: i18nTestOverrides,
           child: MaterialApp(
             home: Scaffold(
               body: GenericFormWidget(tool: tool, controller: controller),

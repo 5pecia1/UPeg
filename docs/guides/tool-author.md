@@ -108,6 +108,59 @@ behavior is declared through `invoker` / `embed_url` /
 `controlled_embed.bindings`. Full field reference: the
 [generated manifest guide](../TOOL_MANIFEST.md).
 
+## Localized labels and descriptions
+
+A TOML tool can declare English (`en`) and Korean (`ko`) display text under
+`[tools.i18n.en]` and `[tools.i18n.ko]`. Set any subset of the tool label,
+description, and input or output labels and descriptions. A missing locale
+or a missing or empty string uses the corresponding base manifest text.
+Invocation, argument names, result IDs, and CLI, HTTP, and MCP metadata
+continue to use the base manifest.
+
+Put locale tables after the tool's base fields and input and output
+declarations, before the next `[[tools]]`. Translation keys must exactly match
+the declared field names. Quote a name that contains a dot so TOML reads it
+as one key.
+
+```toml
+id = "demo"
+
+[[tools]]
+id = "text.echo"
+display_label = "Echo text"
+description = "Return the provided text."
+pegboard_units = "U1"
+invoker = "Http"
+url = "mock://echo"
+body = "{{input.text}}"
+primary_output_id = "result.text"
+
+[[tools.inputs]]
+name = "text"
+type = "string"
+required = true
+label = "Text"
+description = "Text to echo."
+
+[[tools.outputs]]
+name = "result.text"
+type = "string"
+label = "Result"
+
+[tools.i18n.en]
+display_label = "Echo"
+
+[tools.i18n.ko]
+display_label = "텍스트 돌려주기"
+description = "입력한 텍스트를 그대로 반환합니다."
+
+[tools.i18n.ko.inputs.text]
+label = "텍스트"
+
+[tools.i18n.ko.outputs."result.text"]
+label = "결과"
+```
+
 ## Where tools come from
 
 | Method | Location | Notes |

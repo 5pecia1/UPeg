@@ -8,6 +8,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/pages/board_page/directional_focus.dart';
+import 'package:upeg/src/rust/api/keyboard.dart' show DirectionDto;
 import 'package:upeg/src/rust/api/pegboard.dart' show BoardDto, PlacementDto;
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
@@ -95,4 +97,53 @@ List<PlacementDto> visiblePlacementsForKeyboard(WidgetRef ref) {
       return a.x.compareTo(b.x);
     });
   return placements;
+}
+
+void moveKeyboardFocusLinear(WidgetRef ref, {required bool forward}) {
+  final placements = visiblePlacementsForKeyboard(ref);
+  if (placements.isEmpty) return;
+  final current = ref.read(focusedPinProvider);
+  final ids = [
+    for (final placement in placements) PinId.parse(placement.pinId),
+  ];
+  var idx = current == null ? -1 : ids.indexOf(current);
+  if (idx < 0) {
+    idx = forward ? ids.length - 1 : 0;
+  }
+  final nextIdx = forward
+      ? (idx + 1) % ids.length
+      : idx == 0
+      ? ids.length - 1
+      : idx - 1;
+  ref.read(focusedPinProvider.notifier).focus(ids[nextIdx]);
+}
+
+void moveKeyboardFocus(WidgetRef ref, DirectionDto direction) {
+  final placements = visiblePlacementsForKeyboard(ref);
+  if (placements.isEmpty) return;
+  final current = ref.read(focusedPinProvider);
+  if (current == null) {
+    moveKeyboardFocusLinear(
+      ref,
+      forward:
+          direction == DirectionDto.right || direction == DirectionDto.down,
+    );
+    return;
+  }
+  final currentPlacement = placementForTool(placements, current);
+  if (currentPlacement == null) {
+    moveKeyboardFocusLinear(
+      ref,
+      forward:
+          direction == DirectionDto.right || direction == DirectionDto.down,
+    );
+    return;
+  }
+  final next = spatialPlacementCandidate(
+    placements,
+    currentPlacement,
+    direction,
+  );
+  if (next == null) return;
+  ref.read(focusedPinProvider.notifier).focus(PinId.parse(next.pinId));
 }

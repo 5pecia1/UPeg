@@ -21,6 +21,7 @@ import 'package:upeg/src/widgets/copyable_outcome_text.dart';
 import 'package:upeg/src/widgets/expanded_modal/error_details_block.dart';
 import 'package:upeg/src/widgets/expanded_modal/file_metadata_output.dart';
 import 'package:upeg/src/widgets/expanded_modal/structured_output.dart';
+import 'package:upeg/src/widgets/expanded_modal/localized_fields.dart';
 import 'package:upeg/src/widgets/expanded_modal/presentation_collection.dart';
 import 'package:upeg/src/widgets/expanded_modal/presentation_table.dart';
 import 'package:upeg/src/widgets/expanded_modal/rich_presentation.dart';
@@ -76,7 +77,7 @@ class OutcomeBlock extends ConsumerWidget {
     final isMetadata = metadataValue is Map<String, dynamic>;
     final outputRows = isMetadata
         ? <CanonicalOutputDisplayRow>[]
-        : outcome.displayRows(outputFields);
+        : outcome.displayRows(localizedOutputFields(ref, tool, outputFields));
     final resolvedView = isMetadata || tool.presentation == null || !outcome.ok
         ? null
         : ref.watch(presentationViewResolverProvider)(
@@ -122,24 +123,28 @@ class OutcomeBlock extends ConsumerWidget {
                   color: headerColor,
                   borderRadius: BorderRadius.circular(UpegSizing.radius1),
                 ),
-                child: Text(
-                  headerText,
-                  style: TextStyle(
-                    fontFamily: upegMonoFontFamily,
-                    fontFamilyFallback: upegMonoFontFamilyFallback,
-                    fontSize: 10,
-                    color: outcome.ok ? tokens.onAccent : tokens.onWarn,
-                    fontWeight: FontWeight.w600,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    headerText,
+                    style: TextStyle(
+                      fontFamily: upegMonoFontFamily,
+                      fontFamilyFallback: upegMonoFontFamilyFallback,
+                      fontSize: 10,
+                      color: outcome.ok ? tokens.onAccent : tokens.onWarn,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-          if (tool.id == 'num.hex_to_decimal')
+          if (copyableOutcomeText(outcome) != null ||
+              outcome.errorMessage?.isNotEmpty == true)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                t(ref, 'modal.hex.output_copy_hint'),
+                t(ref, 'modal.outcome.copy_hint'),
                 style: TextStyle(color: tokens.fg3, fontSize: 10),
               ),
             ),
@@ -341,13 +346,17 @@ class _OutputBlock extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          SelectableText(
-            value,
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 11,
-              color: tokens.fg,
+          // Preserve text selection without mounting a second EditableText
+          // that can replace the active input in Flutter web accessibility.
+          SelectionArea(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontFamily: upegMonoFontFamily,
+                fontFamilyFallback: upegMonoFontFamilyFallback,
+                fontSize: 11,
+                color: tokens.fg,
+              ),
             ),
           ),
         ],

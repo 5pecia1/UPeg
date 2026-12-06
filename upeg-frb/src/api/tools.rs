@@ -91,6 +91,7 @@ impl From<&'static ToolkitMeta> for ToolkitDto {
 #[derive(Debug, Clone)]
 #[flutter_rust_bridge::frb(non_opaque)]
 pub struct ToolDto {
+    pub translations: Option<ToolTranslationsDto>,
     pub id: String,
     pub toolkit: String,
     pub label: String,
@@ -486,56 +487,30 @@ impl From<&OutputKind> for OutputFieldType {
     }
 }
 
-impl From<&'static ToolMeta> for ToolDto {
-    fn from(meta: &'static ToolMeta) -> Self {
-        let policy = upeg_runtime::tool_approval_policy(meta.id);
-        let input_fields = meta
-            .input_spec
-            .fields
-            .iter()
-            .map(InputFieldDto::from)
-            .collect();
-        let output_fields: Vec<OutputFieldDto> = meta
-            .output_spec
-            .fields
-            .iter()
-            .map(|field| {
-                let key = field.name.clone();
-                let label = field.label.clone().unwrap_or_else(|| field.name.clone());
-                OutputFieldDto {
-                    key,
-                    label,
-                    description: field.description.clone(),
-                    field_type: OutputFieldType::from(&field.kind),
-                }
-            })
-            .collect();
-        Self {
-            id: meta.id.to_string(),
-            toolkit: meta.toolkit.to_string(),
-            label: meta.display_label.to_string(),
-            description: meta.description.to_string(),
-            tags: meta.tag_labels(),
-            input_fields,
-            output_fields,
-            pin_kind: PinKindDto::from(meta.pin),
-            invoker: InvokerDto::from(meta.invoker),
-            pegboard_units: PegboardUnitsDto::from(meta.pegboard_units),
-            source: SourceDto::from(&meta.source),
-            credential_name: upeg_runtime::tool_credential_names(meta.id)
-                .into_iter()
-                .next(),
-            requires_approval: policy.requires_approval(),
-            approval_surfaces: policy
-                .surfaces()
-                .iter()
-                .map(|surface| surface.label().to_string())
-                .collect(),
-            effect: ToolEffectDto::from(meta.effect),
-            presentation: meta.presentation.as_ref().map(ToolPresentationDto::from),
-        }
-    }
+#[derive(Debug, Clone)]
+#[flutter_rust_bridge::frb(non_opaque)]
+pub struct ToolFieldTranslationDto {
+    pub label: Option<String>,
+    pub description: Option<String>,
 }
+
+#[derive(Debug, Clone)]
+#[flutter_rust_bridge::frb(non_opaque)]
+pub struct ToolTranslationDto {
+    pub display_label: Option<String>,
+    pub description: Option<String>,
+    pub inputs: std::collections::HashMap<String, ToolFieldTranslationDto>,
+    pub outputs: std::collections::HashMap<String, ToolFieldTranslationDto>,
+}
+
+#[derive(Debug, Clone)]
+#[flutter_rust_bridge::frb(non_opaque)]
+pub struct ToolTranslationsDto {
+    pub en: Option<ToolTranslationDto>,
+    pub ko: Option<ToolTranslationDto>,
+}
+
+mod translation_conversion;
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn resolve_tool_presentation_rows(

@@ -1,7 +1,7 @@
 # UPeg Wasmtime cache license provenance
 
-Source: https://crates.io/crates/wasmtime-internal-cache/36.0.21
-Archive SHA-256: `1ff2377df26271c42d9649ac4ee13656ef89a51f02f0daa7917e67c635d9bc1d`.
+Source: https://crates.io/crates/wasmtime-internal-cache/36.0.24
+Archive SHA-256: `42b07ff99a0f031b093f3c5932f23054d3b530d84afbcca8fa51d227a9035580`.
 License: Apache-2.0 WITH LLVM-exception; see `LICENSE`.
 
 The crate is resolved from crates.io and pinned by the root `Cargo.lock`.

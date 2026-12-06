@@ -14,6 +14,7 @@ import 'package:upeg/src/rust/api/dispatch_stream.dart';
 import 'package:upeg/src/state/presentation_resolver_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
+import 'package:upeg/src/widgets/copy_tool_link_button.dart';
 
 import '../test_helpers/dispatch_stream_fixture.dart';
 import '../test_helpers/i18n_test_catalog.dart';
@@ -256,6 +257,9 @@ void main() {
         ProviderScope(
           overrides: [
             ...i18nTestOverrides,
+            publicToolUrlProvider.overrideWithValue(
+              (id) => 'https://upeg.5pecia1.dev/tools/$id/',
+            ),
             ...pinPersistenceTestOverrides,
             currentBoardKeyProvider.overrideWith(_BoardNotifier.new),
             toolsLoaderProvider.overrideWith(
@@ -327,6 +331,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // All three fixtures have public URLs, but only the independently
+      // opened parent should advertise a share action.
+      Finder topShareLink() => find.descendant(
+        of: find.byType(ExpandedModalPage).last,
+        matching: find.byType(CopyToolLinkButton),
+      );
+      expect(topShareLink(), findsOneWidget);
       await tester.tap(find.byKey(const Key('expanded-modal-run-btn')));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -343,6 +354,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(topShareLink(), findsNothing);
       expect(calls, hasLength(1));
       String? fieldText(String key) => tester
           .widget<TextFormField>(find.byKey(Key('field-$key')).last)
@@ -364,6 +376,7 @@ void main() {
       await tester.tap(applyAction);
       await tester.pumpAndSettle();
 
+      expect(topShareLink(), findsNothing);
       expect(boundInputSnapshots, [
         '{"project":"/workspace/original"}',
         '{"id":"row-1","mode":"plan"}',

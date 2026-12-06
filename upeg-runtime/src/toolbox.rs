@@ -73,6 +73,7 @@
     reason = "toolbox lock poisoning is fatal (another thread already panicked); collision panics are honest assertions about programmer-facing invariants the tool macro should have already enforced"
 )]
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use upeg_core::{
     BoardExecutionContext, StaticToolMeta, Surface, ToolKey, ToolMeta, ToolResult, ToolkitMeta,
@@ -80,10 +81,13 @@ use upeg_core::{
 
 use crate::manifest::{CollisionError, validate_tool_identity};
 
-#[derive(Clone, Copy)]
-struct RuntimeToolEntry {
-    meta: &'static ToolMeta,
+use crate::ToolTranslations;
+
+#[derive(Clone)]
+pub(crate) struct RuntimeToolEntry {
+    pub(crate) meta: &'static ToolMeta,
     generation: u64,
+    pub(crate) translations: Option<Arc<ToolTranslations>>,
 }
 
 static TOOLBOX_TOOLS: std::sync::OnceLock<std::sync::Mutex<Vec<RuntimeToolEntry>>> =
@@ -368,13 +372,21 @@ pub fn board_context(board: &str) -> BoardExecutionContext {
 }
 
 pub fn toolbox_add_tool(meta: ToolMeta) {
-    let _ = insert_runtime_tool(meta);
+    toolbox_add_tool_with_translations(meta, None);
 }
 
-pub(crate) fn take_runtime_tool(id: &str) -> Option<&'static ToolMeta> {
+/// Register runtime metadata and its optional localized display text together.
+pub fn toolbox_add_tool_with_translations(
+    meta: ToolMeta,
+    translations: Option<Arc<ToolTranslations>>,
+) {
+    let _ = insert_runtime_tool(meta, translations);
+}
+
+pub(crate) fn take_runtime_tool(id: &str) -> Option<RuntimeToolEntry> {
     let mut guard = runtime_tools_lock().lock().ok()?;
     let position = guard.iter().position(|entry| entry.meta.id == id)?;
-    Some(guard.remove(position).meta)
+    Some(guard.remove(position))
 }
 
 #[derive(Debug)]
@@ -403,11 +415,14 @@ impl Drop for ToolboxRegistration {
 }
 
 pub fn toolbox_add_tool_managed(meta: ToolMeta) -> ToolboxRegistration {
-    let (id, generation) = insert_runtime_tool(meta);
+    let (id, generation) = insert_runtime_tool(meta, None);
     ToolboxRegistration { id, generation }
 }
 
-fn insert_runtime_tool(meta: ToolMeta) -> (&'static str, u64) {
+fn insert_runtime_tool(
+    meta: ToolMeta,
+    translations: Option<Arc<ToolTranslations>>,
+) -> (&'static str, u64) {
     meta.assert_valid();
     let key = meta.key();
     if let Err(error) = validate_tool_identity(&key, &[]) {
@@ -430,6 +445,7 @@ fn insert_runtime_tool(meta: ToolMeta) -> (&'static str, u64) {
     let entry = RuntimeToolEntry {
         meta: leaked,
         generation,
+        translations,
     };
     if let Some(pos) = guard
         .iter()
@@ -559,6 +575,21 @@ pub fn toolbox_tools() -> impl Iterator<Item = &'static ToolMeta> {
 
 pub fn toolbox_tool(id: &str) -> Option<&'static ToolMeta> {
     toolbox_tools().find(|t| t.id == id)
+}
+
+/// Look up authored display text for a currently visible registered metadata reference.
+pub fn toolbox_tool_translations(meta: &ToolMeta) -> Option<Arc<ToolTranslations>> {
+    let _catalog = crate::project_scope::catalog_read_guard();
+    if crate::project_scope::is_project_tool_blocked(meta.id) {
+        return None;
+    }
+    runtime_tools_lock()
+        .lock()
+        .ok()?
+        .iter()
+        .find(|entry| std::ptr::eq(entry.meta, meta))?
+        .translations
+        .clone()
 }
 
 pub fn toolbox_registered_tool(id: &str) -> Option<&'static ToolMeta> {

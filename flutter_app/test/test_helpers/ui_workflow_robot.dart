@@ -15,6 +15,11 @@ class UiWorkflowRobot {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openDirectory() async {
+    await tester.tap(find.byKey(const Key('open-tool-directory-btn')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openSearch() async {
     await tester.tap(find.byKey(const Key('open-palette-btn')));
     await tester.pumpAndSettle();
@@ -84,7 +89,11 @@ class UiWorkflowRobot {
       expect(find.text('Could not $action board. Try again.'), findsNothing);
 
   void expectPrimaryActionsReachable(double viewportWidth) {
-    for (final key in ['open-palette-btn', 'board-more-actions-btn']) {
+    for (final key in [
+      'open-tool-directory-btn',
+      'open-palette-btn',
+      'board-more-actions-btn',
+    ]) {
       final finder = find.byKey(Key(key));
       final rect = tester.getRect(finder);
       expect(rect.left, greaterThanOrEqualTo(0));

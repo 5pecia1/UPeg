@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -19,7 +21,9 @@ import 'package:upeg/src/state/pin_provider.dart';
 import 'package:upeg/src/state/pin_activation_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/copy_to_clipboard_button.dart';
+import 'package:upeg/src/widgets/copy_tool_link_button.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
+import 'package:upeg/src/widgets/expanded_modal/primary_button.dart';
 import 'package:upeg/src/widgets/expanded_modal/webview_panel.dart';
 import 'package:upeg/src/widgets/palette_overlay.dart';
 import 'package:upeg/src/state/dispatch_stream_provider.dart';
@@ -29,6 +33,8 @@ import '../test_helpers/tool_fixture.dart';
 import '../test_helpers/i18n_test_catalog.dart';
 import '../test_helpers/pin_persistence_overrides.dart';
 import '../test_helpers/dispatch_stream_fixture.dart';
+
+part 'expanded_modal_keyboard_cases.dart';
 
 /// Synchronous fake dispatch used by the harnesses below; the harness
 /// wraps it into the streaming [DispatchStreamFn] seam (via
@@ -197,6 +203,7 @@ Widget _harness({
   required _SyncDispatch dispatch,
   SettingsOverlayLauncher? settingsLauncher,
   ClipboardWriter? clipboardWriter,
+  String? Function(String)? publicToolUrl,
   KeyboardCommandResolver? keyboardResolver,
   ToolDto? tool,
   List<ToolDto>? tools,
@@ -257,6 +264,8 @@ Widget _harness({
         settingsOverlayLauncherProvider.overrideWithValue(settingsLauncher),
       if (clipboardWriter != null)
         clipboardWriterProvider.overrideWithValue(clipboardWriter),
+      if (publicToolUrl != null)
+        publicToolUrlProvider.overrideWithValue(publicToolUrl),
     ],
     child: MaterialApp(
       theme: UpegTheme.darkTheme(),
@@ -307,6 +316,8 @@ Widget _routeHarness({required _SyncDispatch dispatch}) {
 
 void main() {
   group('ExpandedModalPage', () {
+    _keyboardCases();
+
     testWidgets('Hex F2 and OUTPUT Copy keep the last run after input edits', (
       tester,
     ) async {
@@ -603,6 +614,11 @@ void main() {
         await tester.pump();
         expect(find.byType(ExpandedModalPage), findsOneWidget);
 
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(primaryFocusIsEditableText(), isFalse);
         await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
         await tester.pump();
 
@@ -830,7 +846,10 @@ void main() {
           ),
         );
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+        // The input now receives focus on open; use the global search shortcut.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('palette-hit-embed.urlless_palette')),
@@ -861,7 +880,10 @@ void main() {
           ),
         );
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+        // The input now receives focus on open; use the global search shortcut.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('palette-hit-embed.url_palette')),
@@ -963,10 +985,10 @@ class _HexInvalidDraftCopyRobot {
   }
 
   void expectRunDisabled() {
-    final run = tester.widget<TextButton>(
+    final run = tester.widget<ExpandedModalPrimaryButton>(
       find.byKey(const Key('hex-to-dec-run-btn')),
     );
-    expect(run.onPressed, isNull);
+    expect(run.enabled, isFalse);
   }
 
   void expectPreviousResultCopiedWithoutRun() {

@@ -29,8 +29,7 @@ import 'package:upeg/src/state/app_state.dart';
 final popupCatalogueHitsProvider = FutureProvider<List<PaletteHit>>((
   ref,
 ) async {
-  final search = ref.watch(paletteSearcherProvider);
-  return search('');
+  return ref.watch(paletteResultsProvider.future);
 });
 
 /// What the empty-query popup grid is scoped to.

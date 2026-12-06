@@ -303,6 +303,7 @@ fn resolve_tool(
         tags: Some(effective_tags),
         display_label: entry.display_label.clone(),
         description: entry.description.clone(),
+        i18n: entry.i18n.clone(),
         inputs: entry.inputs.clone(),
         outputs: entry.outputs.clone(),
         primary_output_id: entry.primary_output_id.clone(),
@@ -359,6 +360,7 @@ fn resolve_tool(
 /// missing invoker is a loader contract error and is caught here.
 fn validate_toml(parsed: &ToolToml) -> Result<(), LoadError> {
     validate_identity(parsed)?;
+    validate_translated_field_names(parsed)?;
     validate_steps(parsed)?;
     validate_steps_invoker_conflict(parsed)?;
     chain::validate_chain_contract(parsed)?;
@@ -373,6 +375,43 @@ fn validate_toml(parsed: &ToolToml) -> Result<(), LoadError> {
     validate_required_invoker_fields(parsed)?;
     validate_external_process_fields(parsed)?;
     templates::validate_arg_templates(parsed)?;
+    Ok(())
+}
+
+fn validate_translated_field_names(parsed: &ToolToml) -> Result<(), LoadError> {
+    let Some(translations) = &parsed.i18n else {
+        return Ok(());
+    };
+    for (locale, translation) in [("en", &translations.en), ("ko", &translations.ko)] {
+        let Some(translation) = translation else {
+            continue;
+        };
+        for (section, unknown) in [
+            (
+                "inputs",
+                translation
+                    .inputs
+                    .keys()
+                    .find(|name| !parsed.inputs.iter().any(|field| &field.name == *name)),
+            ),
+            (
+                "outputs",
+                translation
+                    .outputs
+                    .keys()
+                    .find(|name| !parsed.outputs.iter().any(|field| &field.name == *name)),
+            ),
+        ] {
+            if let Some(name) = unknown {
+                return Err(LoadError::UnknownTranslatedField {
+                    tool: parsed.id.clone(),
+                    locale,
+                    section,
+                    name: name.clone(),
+                });
+            }
+        }
+    }
     Ok(())
 }
 

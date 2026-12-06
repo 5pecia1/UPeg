@@ -267,6 +267,8 @@ void main() {
       await tester.pumpWidget(_harness(onSave: (next) => saved = next));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(kLocalHttpHostToggleKey),
         200,
@@ -290,6 +292,8 @@ void main() {
       await tester.pumpWidget(_harness());
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(kLocalHttpHostHelpKey),
         200,
@@ -305,6 +309,8 @@ void main() {
       await tester.pumpWidget(_harness(isWeb: true));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
       const _WebSettingsRobot().expectNativeControlsHiddenAndAttachAvailable();
     });
   });

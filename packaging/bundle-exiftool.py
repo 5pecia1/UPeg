@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from hashlib import sha256
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from urllib.parse import urljoin, urlparse
+from urllib.request import url2pathname
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '13.64'
@@ -315,6 +317,24 @@ def check_dmg(archive):
             subprocess.run(['hdiutil', 'detach', str(mount)], check=True, capture_output=True)
 
 
+def unpack_msix(archive, work):
+    # MSIX is an OPC package: ZIP entry names can be URI-escaped. MakeAppx
+    # restores the installed names, including DLLs containing plus signs.
+    config = ROOT / 'flutter_app' / '.dart_tool' / 'package_config.json'
+    packages = json.loads(config.read_text(encoding='utf-8'))['packages']
+    roots = [package['rootUri'] for package in packages if package['name'] == 'msix']
+    if len(roots) != 1:
+        raise RuntimeError('The resolved Flutter packages must contain exactly one msix package')
+    uri = urlparse(urljoin(config.as_uri(), roots[0].rstrip('/') + '/'))
+    if uri.scheme != 'file' or uri.netloc not in ('', 'localhost'):
+        raise RuntimeError('The msix package root must be a local file URI')
+    tool = Path(url2pathname(uri.path)) / 'lib' / 'assets' / 'MSIX-Toolkit' / 'Redist.x64' / 'MakeAppx.exe'
+    if not tool.is_file():
+        raise RuntimeError(f'MakeAppx.exe missing from resolved msix package: {tool}')
+    subprocess.run([str(tool), 'unpack', '/p', str(archive.resolve()), '/d', str(work), '/o'],
+                   check=True)
+
+
 def check_archive(archive, packs=None):
     if archive.suffix == '.dmg':
         if packs is not None:
@@ -323,7 +343,9 @@ def check_archive(archive, packs=None):
         return
     with tempfile.TemporaryDirectory(prefix='upeg packaged exiftool ') as temporary:
         work = Path(temporary)
-        if archive.suffix in ('.zip', '.msix'):
+        if archive.suffix == '.msix':
+            unpack_msix(archive, work)
+        elif archive.suffix == '.zip':
             with zipfile.ZipFile(archive) as source:
                 source.extractall(work)
         else:

@@ -268,6 +268,8 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(find.text('SETTINGS'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
       final path = find.byKey(const Key('project-context-root-input'));
       await tester.tap(path);
       await tester.enterText(path, '/tmp/a,b');
@@ -370,6 +372,8 @@ void main() {
       await tester.tap(find.byKey(const Key('open-settings-btn')));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('project-context-root-input')));
       await tester.sendKeyEvent(LogicalKeyboardKey.slash);
       await tester.pumpAndSettle();
@@ -390,6 +394,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(FocusManager.instance.primaryFocus, isNot(priorFocus));
       expect(input.controller?.text, '/tmp/project');
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('project-context-root-input')),
+            )
+            .controller
+            ?.text,
+        '/tmp/project',
+      );
     });
 
     testWidgets('SettingsOverlay_refreshes_recent_reports_when_reopened', (
@@ -418,6 +435,8 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('open-settings-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-work-environment')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('diagnostic-d-2')), findsOneWidget);
     });

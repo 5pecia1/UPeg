@@ -15,9 +15,9 @@ hand-written source line budget.
 Why vendored: every published extism release pins one wasmtime major line
 (1.13/1.20 → 37, 1.21 → 41, 1.30 → 43). None of those lines has a release that
 clears the 2026 wasmtime RUSTSEC advisories (RUSTSEC-2026-0085…0096, 0114,
-0222, 0269); the patched lines are 36.0.14+ (LTS, rustc 1.86) and 46.0.3+ /
-47.0.4+ (rustc 1.94, above UPeg's pinned 1.92). Only the 36 LTS line is both
-patched and buildable here, and no extism release targets it.
+0222, 0269 and later advisories). The patched 36 LTS line (rustc 1.86)
+now requires 36.0.24 or newer. Newer patched major lines require a Rust
+toolchain above UPeg's pinned 1.92, and no extism release targets 36 LTS.
 
 Local patches:
 

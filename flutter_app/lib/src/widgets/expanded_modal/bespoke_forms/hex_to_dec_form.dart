@@ -19,10 +19,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/expanded_modal/bespoke_forms/hex_decode_result.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
+import 'package:upeg/src/widgets/expanded_modal/primary_button.dart';
 
 /// Argument key submitted to `dispatchTool`. Must match the tool's input
 /// field declared on the Rust side (`#[tool(inputs = [required input: …])]`,
@@ -61,6 +63,7 @@ class _RunIntent extends Intent {
 
 class _HexToDecFormState extends ConsumerState<HexToDecForm> {
   final TextEditingController _input = TextEditingController();
+  final FocusNode _inputFocus = FocusNode(debugLabel: 'hex-input');
   HexDecodeResult _result = const HexDecodeResult.empty();
 
   @override
@@ -75,6 +78,9 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
       _result = decodeHex(seed);
     }
     _input.addListener(_onInputChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputFocus.requestFocus();
+    });
   }
 
   /// The single pre-fill value, independent of its arg-key. `initialInput`
@@ -91,6 +97,7 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
   void dispose() {
     _input.removeListener(_onInputChanged);
     _input.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -106,7 +113,9 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
   }
 
   void _handleRun() {
-    if (_result is! HexDecodeOk) return;
+    if (_result is! HexDecodeOk || primaryFocusHasActiveTextComposition()) {
+      return;
+    }
     widget.onSubmit(
       ToolArgs.fromJsonObject(<String, Object?>{
         hexToDecInputArgKey: _input.text,
@@ -131,49 +140,63 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
           ),
         },
         child: Focus(
-          autofocus: true,
+          canRequestFocus: false,
+          onKeyEvent: (_, event) {
+            if (primaryFocusHasActiveTextComposition() &&
+                (event.logicalKey == LogicalKeyboardKey.f1 ||
+                    event.logicalKey == LogicalKeyboardKey.escape ||
+                    keyboardLabelForEvent(event) == 'Enter')) {
+              return KeyEventResult.skipRemainingHandlers;
+            }
+            return KeyEventResult.ignored;
+          },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                key: const Key('hex-to-dec-input'),
-                controller: _input,
-                autofocus: true,
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 12,
-                  color: tokens.fg,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'hex',
-                  hintText: t(ref, 'modal.hex.hint'),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(UpegSizing.radius1),
+              // Boundary keeps the web semantics text editor stable when
+              // the sibling preview or Run state changes during typing.
+              Semantics(
+                container: true,
+                child: TextField(
+                  key: const Key('hex-to-dec-input'),
+                  controller: _input,
+                  focusNode: _inputFocus,
+                  style: TextStyle(
+                    fontFamily: upegMonoFontFamily,
+                    fontFamilyFallback: upegMonoFontFamilyFallback,
+                    fontSize: 12,
+                    color: tokens.fg,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'hex',
+                    hintText: '0xff',
+                    helperText: _result is HexDecodeError
+                        ? null
+                        : t(ref, 'modal.hex.hint'),
+                    errorText: switch (_result) {
+                      HexDecodeError(:final messageKey) => t(ref, messageKey),
+                      _ => null,
+                    },
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(UpegSizing.radius1),
+                    ),
                   ),
                 ),
               ),
+              if (_result is HexDecodeOk) ...[
+                const SizedBox(height: 10),
+                _PreviewBlock(result: _result, tokens: tokens),
+              ],
               const SizedBox(height: 10),
-              _PreviewBlock(result: _result, tokens: tokens),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text(
-                    t(ref, 'modal.hex.shortcut_hints'),
-                    style: TextStyle(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      fontSize: 10,
-                      color: tokens.fg3,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    key: const Key('hex-to-dec-run-btn'),
-                    onPressed: _result is HexDecodeOk ? _handleRun : null,
-                    child: Text(t(ref, 'modal.action.run_short')),
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: ExpandedModalPrimaryButton(
+                  key: const Key('hex-to-dec-run-btn'),
+                  enabled: _result is HexDecodeOk,
+                  label: t(ref, 'modal.action.run_short'),
+                  trailingHint: '[F1]',
+                  onPressed: _handleRun,
+                ),
               ),
             ],
           ),
@@ -193,15 +216,8 @@ class _PreviewBlock extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final r = result;
     switch (r) {
-      case HexDecodeEmpty():
-        return Text(
-          t(ref, 'modal.hex.empty'),
-          style: TextStyle(
-            color: tokens.fg3,
-            fontStyle: FontStyle.italic,
-            fontSize: 11,
-          ),
-        );
+      case HexDecodeEmpty() || HexDecodeError():
+        return const SizedBox.shrink();
       case HexDecodeOk():
         return Container(
           padding: const EdgeInsets.all(10),
@@ -223,7 +239,9 @@ class _PreviewBlock extends ConsumerWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: SelectableText(
+                // Preview is readable but not a second tab stop or text
+                // editor. The canonical output below Run remains selectable.
+                child: Text(
                   r.decimal.toString(),
                   style: TextStyle(
                     fontFamily: upegMonoFontFamily,
@@ -235,11 +253,6 @@ class _PreviewBlock extends ConsumerWidget {
               ),
             ],
           ),
-        );
-      case HexDecodeError():
-        return Text(
-          t(ref, r.messageKey),
-          style: TextStyle(color: tokens.warn, fontSize: 11),
         );
     }
   }

@@ -74,6 +74,7 @@ class CopyToClipboardButton extends ConsumerStatefulWidget {
     required this.writer,
     this.textToCopyBuilder,
     this.tooltip,
+    this.icon = Icons.copy_outlined,
     this.successKey = 'clipboard.copied',
     super.key,
   });
@@ -84,6 +85,7 @@ class CopyToClipboardButton extends ConsumerStatefulWidget {
   final String Function()? textToCopyBuilder;
   final ClipboardWriter writer;
   final String? tooltip;
+  final IconData icon;
   final String successKey;
 
   @override
@@ -143,7 +145,7 @@ class _CopyToClipboardButtonState extends ConsumerState<CopyToClipboardButton> {
         ? widget.tooltip ?? t(ref, 'clipboard.copy')
         : t(ref, _feedbackKey!);
     final icon = _feedbackKey == null
-        ? Icons.copy_outlined
+        ? widget.icon
         : _feedbackKey == 'clipboard.copy_failed'
         ? Icons.error_outline
         : Icons.check;

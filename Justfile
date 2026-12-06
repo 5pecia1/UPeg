@@ -719,8 +719,9 @@ flutter-build-web: build-frb-wasm
 	set -euo pipefail
 	printf '\n\033[1;36m[flutter]\033[0m flutter build web --release --no-wasm-dry-run\n'
 	abi_digest="$(cat target/toolkits/abi_digest.txt)"
-	cd flutter_app && flutter build web --release --no-wasm-dry-run --dart-define="UPEG_TOOLKIT_ABI_DIGEST=$abi_digest"
+	(cd flutter_app && flutter build web --release --no-wasm-dry-run --dart-define="UPEG_TOOLKIT_ABI_DIGEST=$abi_digest")
 	just toolkit-web-packs
+	python3 packaging/tool-pages.py flutter_app/build/web
 
 # Boots the web bundle AND asserts the PWA service-worker cache contract
 # (`pwa.service-worker.cache` in the interface inventory): the worker

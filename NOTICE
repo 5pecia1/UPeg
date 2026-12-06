@@ -794,10 +794,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Wasmtime internal cache 36.0.21
+Wasmtime internal cache 36.0.24
     Copyright The Wasmtime Project Developers
     License: Apache-2.0 WITH LLVM-exception
-    Source: https://crates.io/crates/wasmtime-internal-cache/36.0.21
+    Source: https://crates.io/crates/wasmtime-internal-cache/36.0.24
     Full text: wasmtime-internal-cache-LICENSE
 
 croner 4.0.2

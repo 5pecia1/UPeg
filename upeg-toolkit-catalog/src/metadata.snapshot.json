@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "app_version": "0.7.13",
+  "app_version": "0.7.14",
   "toolkits": [
     {
       "id": "color",

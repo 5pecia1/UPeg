@@ -96,3 +96,39 @@ extension _ModalPinAction on _ExpandedModalPageState {
     }
   }
 }
+
+extension _ModalKeyCommands on _ExpandedModalPageState {
+  bool _runCommand() {
+    if (primaryFocusHasActiveTextComposition()) return true;
+    final rawHex = _currentInput.toJsonObject()['input'];
+    final valid = widget.tool.id == hexToDecToolId
+        ? rawHex is String && decodeHex(rawHex) is HexDecodeOk
+        : widget.tool.inputFields.isEmpty || _formAllOk;
+    if (valid && _readinessAllowsRun()) {
+      _handleRun();
+    }
+    return true;
+  }
+
+  bool _readinessAllowsRun() {
+    final tool = widget.tool;
+    if (tool.invoker != InvokerDto.external_) return true;
+    final target = readinessTargetFor(
+      tool,
+      boardKey: ref.read(currentBoardKeyProvider),
+    );
+    return externalReadinessAllowsRun(
+      ref.read(externalReadinessProvider(target)),
+    );
+  }
+
+  bool _closeCommand() {
+    if (_toolInfoOpen) {
+      _updatePinState(() => _toolInfoOpen = false);
+      _toolInfoFocus.requestFocus();
+      return true;
+    }
+    _close();
+    return true;
+  }
+}
