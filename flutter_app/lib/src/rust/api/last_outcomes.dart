@@ -39,6 +39,39 @@ List<LastOutcomeDto> loadLastOutcomes({required String boardKey}) => RustLib
     .api
     .crateApiLastOutcomesLoadLastOutcomes(boardKey: boardKey);
 
+/// Load one pin's last result on demand.
+LastOutcomeDto? loadLastOutcome({
+  required String boardKey,
+  required String pinId,
+}) => RustLib.instance.api.crateApiLastOutcomesLoadLastOutcome(
+  boardKey: boardKey,
+  pinId: pinId,
+);
+
+/// Native background bridge for result persistence.
+Future<void> recordLastOutcomeAsync({
+  required String boardKey,
+  required String pinId,
+  required String toolId,
+  String? argsJson,
+  required CanonicalToolResult result,
+}) => RustLib.instance.api.crateApiLastOutcomesRecordLastOutcomeAsync(
+  boardKey: boardKey,
+  pinId: pinId,
+  toolId: toolId,
+  argsJson: argsJson,
+  result: result,
+);
+
+/// Native background bridge for loading a single result.
+Future<LastOutcomeDto?> loadLastOutcomeAsync({
+  required String boardKey,
+  required String pinId,
+}) => RustLib.instance.api.crateApiLastOutcomesLoadLastOutcomeAsync(
+  boardKey: boardKey,
+  pinId: pinId,
+);
+
 /// One persisted outcome for a pinned tool, as returned by
 /// [`load_last_outcomes`].
 class LastOutcomeDto {

@@ -104,7 +104,10 @@ Widget _harness(
       ),
       ...dispatchOverrides(dispatch),
       inlineDraftProvider.overrideWithValue(draftStore ?? InlineDraftStore()),
-      lastOutcomeLoadProvider.overrideWithValue((_) => restoredOutcomes),
+      lastOutcomeLoadProvider.overrideWithValue(
+        (board, pin) =>
+            restoredOutcomes.where((row) => row.pinId == pin).firstOrNull,
+      ),
       lastOutcomePersistProvider.overrideWithValue(
         ({
           required boardKey,

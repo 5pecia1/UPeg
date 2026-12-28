@@ -112,8 +112,7 @@ fn current_backup() -> EnvironmentBackup {
 fn current_boards() -> Vec<BoardData> {
     load_boards()
         .unwrap_or_else(default_boards)
-        .iter()
-        .map(BoardData::from)
+        .into_iter()
         .filter(|board| !is_project_declared_board(&board.key))
         .collect()
 }

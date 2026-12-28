@@ -92,10 +92,12 @@ class FakeClient:
 
 
 class PublicToolkitVersionTest(unittest.TestCase):
-    def test_v0713_is_the_only_release_without_windows(self):
-        for tag in ('v0.7.12', 'v0.7.13', 'v0.7.13+build.1', 'v0.7.14'):
+    def test_reduced_profiles_are_exact_tag_only_and_omit_windows(self):
+        reduced = {'v0.7.13', 'v0.7.15'}
+        for tag in ('v0.7.12', 'v0.7.13', 'v0.7.13+build.1', 'v0.7.14',
+                    'v0.7.15', 'v0.7.15+build.1', 'v0.7.16'):
             with self.subTest(tag=tag):
-                windows = tag != 'v0.7.13'
+                windows = tag not in reduced
                 self.assertEqual(full_profile_for_tag(tag), 'full' if windows else 'linux-macos')
                 files = profile_files(tag[1:], tag, 'public', True)
                 self.assertEqual(f'upeg-{tag}-x86_64.msix' in files, windows)
@@ -117,6 +119,17 @@ class PublicToolkitVersionTest(unittest.TestCase):
         self.assertIn(f'upeg-{tag}.dmg)', body)
         self.assertIn('upeg-0.7.13-1.x86_64.rpm)', body)
         self.assertNotIn('Windows', body)
+
+    def test_v0715_download_guide_links_windows_users_to_the_previous_full_release(self):
+        tag = 'v0.7.15'
+        files = profile_files(tag[1:], tag, 'public', True)
+        body = download_guide({'tag': tag, 'version': tag[1:],
+                               'files': [{'name': name} for name in files]})
+        self.assertIn('This release has packages for macOS and Linux.', body)
+        self.assertIn('[v0.7.14 downloads](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14)', body)
+        self.assertNotIn('upeg-v0.7.15-x86_64.msix', body)
+        self.assertNotIn('upeg-v0.7.15-x86_64-pc-windows-msvc.zip', body)
+        self.assertNotIn('toolkits-x86_64-pc-windows-msvc-catalog.json', body)
 
     def test_v055_public_profile_keeps_the_historical_toolkit_set(self):
         files = expected_files('0.5.5', 'v0.5.5', ['toolkits'])

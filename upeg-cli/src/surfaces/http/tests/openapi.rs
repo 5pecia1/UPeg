@@ -220,14 +220,15 @@ async fn openapi_documents_store_read_errors_on_state_routes() {
 async fn openapi_excludes_tools_without_the_http_surface() {
     let id = "test.iter44.openapi_excluded";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "should not appear",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "should not appear".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -237,8 +238,8 @@ async fn openapi_excludes_tools_without_the_http_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Cli], // cli-only
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli], // cli-only
+        boards: Vec::new(),
     });
 
     let spec = fetch_openapi().await;
@@ -364,12 +365,12 @@ async fn openapi_x_embed_fields_round_trip_registered_embed_info() {
     // Register an embed-tool + URL + bindings; OpenAPI must reflect
     // both in the corresponding path item's x-* fields.
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "test.iter129.openapi_embed",
-        toolkit: "test",
-        local_id: "iter129.openapi_embed",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "test.iter129.openapi_embed".into(),
+        toolkit: "test".into(),
+        local_id: "iter129.openapi_embed".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -379,8 +380,8 @@ async fn openapi_x_embed_fields_round_trip_registered_embed_info() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(
         "test.iter129.openapi_embed",
@@ -416,14 +417,15 @@ async fn openapi_falls_back_to_id_when_description_is_empty() {
     // emitting an empty string (Swagger UI rendered "" gets ugly).
     let id = "test.iter44.empty_desc";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -433,8 +435,8 @@ async fn openapi_falls_back_to_id_when_description_is_empty() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
 
     let spec = fetch_openapi().await;

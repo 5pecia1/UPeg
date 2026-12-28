@@ -52,7 +52,7 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use axum::{
@@ -62,23 +62,28 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use serde_json::{Value, json};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use upeg_core::{BoardKey, PinId, Surface};
-use upeg_runtime::{
-    CancellationToken, ExecutionContext, ProgressEvent, ProgressSink, SharedProgressSink,
-    toolbox_tool, with_cancellation, with_progress_sink,
+use serde::Serialize;
+use serde_json::json;
+use tokio::sync::{
+    mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    oneshot,
 };
-use upeg_sources::pegboard;
+use upeg_core::Surface;
+use upeg_runtime::{
+    ExecutionContext, ProgressEvent, ProgressSink, SharedProgressSink, toolbox_tool,
+    with_progress_sink,
+};
 
+use super::boards::board_call_context;
 use super::cancel_on_drop::CancelOnDrop;
+use super::dispatch::notify_outcome;
+use super::work::WorkError;
 use super::{
     HttpState, not_found_response, origin_surface_from_headers, parse_tool_call_body,
     principal_from_headers,
 };
 use crate::app;
 use crate::domain::execution::dispatch::Outcome;
-use crate::infrastructure::notify;
 
 /// Media type of the streaming response body: newline-delimited JSON.
 const NDJSON_CONTENT_TYPE: &str = "application/x-ndjson";
@@ -96,8 +101,6 @@ const EVENT_DROPPED: &str = "dropped";
 const CHUNK_STREAM_FIELD: &str = "stream";
 const CHUNK_SEQ_FIELD: &str = "seq";
 const CHUNK_DATA_FIELD: &str = "data";
-/// Result line field holding the canonical envelope.
-const RESULT_FIELD: &str = "result";
 /// `dropped` line field: how many bytes of tool output were lost.
 const DROPPED_BYTES_FIELD: &str = "bytes";
 
@@ -127,16 +130,14 @@ pub(super) async fn tools_call_stream(
     body: Bytes,
 ) -> Response {
     let surface = origin_surface_from_headers(&state, &headers);
-    if !is_callable_on_surface(&id, surface) {
-        return unknown_tool_response(&id, surface);
-    }
     let principal = principal_from_headers(&state, &headers);
-    stream_dispatch(
-        state.notifications_enabled,
-        id,
-        body,
-        ExecutionContext::global(surface).with_principal(principal),
-    )
+    stream_dispatch(&state, id, body, move |id| {
+        if !is_callable_on_surface(id, surface) {
+            return Err(unknown_tool_response(id, surface));
+        }
+        Ok(ExecutionContext::global(surface).with_principal(principal))
+    })
+    .await
 }
 
 /// `POST /v1/boards/{board}/tools/{id}/stream`
@@ -152,11 +153,15 @@ pub(super) async fn board_tools_call_stream(
     body: Bytes,
 ) -> Response {
     let surface = origin_surface_from_headers(&state, &headers);
-    let Some(context) = board_call_context(&board, &id, surface, None) else {
-        return not_found_response("board tool", &format!("{board}/{id}")).into_response();
-    };
-    let context = context.with_principal(principal_from_headers(&state, &headers));
-    stream_dispatch(state.notifications_enabled, id, body, context)
+    let principal = principal_from_headers(&state, &headers);
+    stream_dispatch(&state, id, body, move |id| {
+        board_call_context(&board, id, surface, None)
+            .map(|context| context.with_principal(principal))
+            .ok_or_else(|| {
+                not_found_response("board tool", &format!("{board}/{id}")).into_response()
+            })
+    })
+    .await
 }
 
 /// Internal TUI attach route. A distinct path makes older hosts fail
@@ -171,42 +176,13 @@ pub(super) async fn board_pin_call_stream(
     if surface != Surface::Tui {
         return not_found_response("board pin", &pin_id).into_response();
     }
-    let Some(context) = board_call_context(&board, &id, surface, Some(&pin_id)) else {
-        return not_found_response("board pin", &pin_id).into_response();
-    };
-    let context = context.with_principal(principal_from_headers(&state, &headers));
-    stream_dispatch(state.notifications_enabled, id, body, context)
-}
-
-/// Board-scoped execution context, or `None` when the pin gate refuses.
-fn board_call_context(
-    board: &str,
-    id: &str,
-    surface: Surface,
-    pin_id: Option<&str>,
-) -> Option<ExecutionContext> {
-    let state = pegboard::load_state();
-    let board_key = BoardKey::parse(board).ok()?;
-    let representative =
-        pegboard::board_placement_on_surface_in(&state, board_key.as_str(), id, surface)?;
-    let placement = if let Some(pin_id) = pin_id {
-        let pin_id = PinId::parse(pin_id).ok()?;
-        state
-            .layouts
-            .get(board_key.as_str())?
-            .iter()
-            .find(|pin| pin.pin_id == pin_id && pin.tool_id == id)?
-    } else {
-        representative
-    };
-    Some(ExecutionContext::board(
-        surface,
-        board_key,
-        placement
-            .args_preset
-            .clone()
-            .unwrap_or_else(upeg_runtime::empty_args_preset),
-    ))
+    let principal = principal_from_headers(&state, &headers);
+    stream_dispatch(&state, id, body, move |id| {
+        board_call_context(&board, id, surface, Some(&pin_id))
+            .map(|context| context.with_principal(principal))
+            .ok_or_else(|| not_found_response("board pin", &pin_id).into_response())
+    })
+    .await
 }
 
 /// Whether this id is a tool the calling surface may call at all.
@@ -242,33 +218,53 @@ fn unknown_tool_response(id: &str, surface: Surface) -> Response {
 /// because the ambient sink is per-thread. Every line — chunks, drop
 /// markers and the final result — travels through one queue, which is
 /// what guarantees the result line lands last.
-fn stream_dispatch(
-    notifications_enabled: bool,
+async fn stream_dispatch(
+    state: &HttpState,
     id: String,
     body: Bytes,
-    context: ExecutionContext,
+    context_for: impl FnOnce(&str) -> Result<ExecutionContext, Response> + Send + 'static,
 ) -> Response {
-    let args = match parse_tool_call_body(&body) {
-        Ok(args) => args,
+    let slot = match state.dispatch.reserve() {
+        Ok(slot) => slot,
         Err(response) => return response.into_response(),
     };
-
+    let notifications_enabled = state.notifications_enabled;
     let (lines, receiver, budget) = line_queue();
-    let forwarder = Arc::new(ChunkForwarder::new(lines.clone()));
-    let cancellation = CancellationToken::new();
-    let dispatch_cancellation = cancellation.clone();
-    tokio::task::spawn_blocking(move || {
-        let sink: SharedProgressSink = forwarder;
-        let outcome = with_cancellation(dispatch_cancellation, || {
-            with_progress_sink(sink, || app::dispatch_tool_call(&id, args, &context, None))
-        });
-        lines.finish(result_line(&id, notifications_enabled, outcome));
+    let (ready, response) = oneshot::channel();
+    let (cancellation, _job) = slot.spawn(move |cancel| {
+        let prepare = || {
+            let context = context_for(&id)?;
+            let args = parse_tool_call_body(&body).map_err(IntoResponse::into_response)?;
+            Ok((context, args))
+        };
+        let (context, args) = match prepare() {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                let _ = ready.send(Err(error));
+                return;
+            }
+        };
+        if ready.send(Ok(())).is_err() || cancel.is_cancelled() {
+            return;
+        }
+        let sink: SharedProgressSink = Arc::new(ChunkForwarder::new(lines.clone()));
+        let outcome =
+            with_progress_sink(sink, || app::dispatch_tool_call(&id, args, &context, None));
+        notify_outcome(notifications_enabled, &id, &outcome);
+        if !cancel.is_cancelled() && !lines.sender.is_closed() {
+            lines.finish(result_line(&id, outcome));
+        }
     });
+    match response.await {
+        Ok(Ok(())) => {}
+        Ok(Err(response)) => return response,
+        Err(_) => return WorkError::WorkerStopped.into_response(),
+    }
 
     let mut response = Response::new(Body::from_stream(NdjsonLines {
         receiver,
         budget,
-        cancellation: CancelOnDrop::new(cancellation),
+        cancellation,
     }));
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -455,20 +451,16 @@ impl LineSender {
 /// output has no reader.
 struct ChunkForwarder {
     lines: LineSender,
-    stopped: AtomicBool,
 }
 
 impl ChunkForwarder {
     const fn new(lines: LineSender) -> Self {
-        Self {
-            lines,
-            stopped: AtomicBool::new(false),
-        }
+        Self { lines }
     }
 
     /// Whether forwarding has been abandoned for this call.
     fn is_stopped(&self) -> bool {
-        self.stopped.load(Ordering::Relaxed)
+        self.lines.sender.is_closed()
     }
 }
 
@@ -484,9 +476,7 @@ impl ProgressSink for ChunkForwarder {
             CHUNK_SEQ_FIELD: event.seq,
             CHUNK_DATA_FIELD: event.chunk,
         }));
-        if self.lines.offer_chunk(line, payload_bytes) == Forwarding::Stopped {
-            self.stopped.store(true, Ordering::Relaxed);
-        }
+        let _ = self.lines.offer_chunk(line, payload_bytes);
     }
 }
 
@@ -496,19 +486,17 @@ fn dropped_line(bytes: usize) -> String {
 }
 
 /// The terminal line, carrying whichever canonical envelope the dispatch
-/// produced. Also the point where desktop notifications fire, so a
-/// streamed call is as visible to the host's owner as a plain one.
-fn result_line(id: &str, notifications_enabled: bool, outcome: Outcome) -> String {
+/// produced.
+fn result_line(id: &str, outcome: Outcome) -> String {
+    #[derive(Serialize)]
+    struct ResultLine {
+        event: &'static str,
+        result: serde_json::Value,
+    }
+
     let envelope = match outcome {
-        Outcome::Success(success) => {
-            let text = crate::domain::execution::dispatch::success_primary_text(&success);
-            notify::fire_if(notifications_enabled, id, true, &text);
-            success.to_canonical_json()
-        }
-        Outcome::Failure(failure) => {
-            notify::fire_if(notifications_enabled, id, false, &failure.error.message);
-            failure.to_canonical_json()
-        }
+        Outcome::Success(success) => success.to_canonical_json(),
+        Outcome::Failure(failure) => failure.to_canonical_json(),
         // Reachable only if the tool was unregistered between the
         // pre-flight check and the dispatch — the stream is already
         // open, so it reports as a result line rather than a 404.
@@ -518,11 +506,14 @@ fn result_line(id: &str, notifications_enabled: bool, outcome: Outcome) -> Strin
         )
         .to_canonical_json(),
     };
-    line(json!({ EVENT_FIELD: EVENT_RESULT, RESULT_FIELD: envelope }))
+    line(ResultLine {
+        event: EVENT_RESULT,
+        result: envelope,
+    })
 }
 
 /// One NDJSON line: compact JSON plus its terminator.
-fn line(value: Value) -> String {
+fn line(value: impl Serialize) -> String {
     let mut text = serde_json::to_string(&value).unwrap_or_else(|_| "{}".to_string());
     text.push('\n');
     text

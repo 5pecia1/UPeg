@@ -4,14 +4,15 @@ use super::*;
 fn interface_inventory_exposes_file_wire_contract() {
     let id = "file_wire_test.upload";
     crate::toolbox_add_tool(ToolMeta {
-        id,
-        toolkit: "file_wire_test",
+        id: id.into(),
+        toolkit: "file_wire_test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "file_wire_test")
             .expect("test tool id must be in canonical form")
-            .local(),
-        tags: &[],
-        display_label: "File wire test",
-        description: "File wire inventory fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "File wire test".into(),
+        description: "File wire inventory fixture".into(),
         input_spec: upeg_core::InputSpec::try_from(&serde_json::json!({
             "type": "object",
             "properties": {
@@ -30,8 +31,8 @@ fn interface_inventory_exposes_file_wire_contract() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::External,
-        surfaces: &[Surface::Http],
-        boards: &[],
+        surfaces: vec![Surface::Http],
+        boards: Vec::new(),
     });
     let entry = collect_tool_entries()
         .into_iter()
@@ -63,14 +64,15 @@ fn interface_inventory_exposes_file_wire_contract() {
 fn interface_inventory_exposes_file_wire_contract_for_file_output() {
     let id = "file_wire_test.output";
     crate::toolbox_add_tool(ToolMeta {
-        id,
-        toolkit: "file_wire_test",
+        id: id.into(),
+        toolkit: "file_wire_test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "file_wire_test")
             .expect("test tool id must be in canonical form")
-            .local(),
-        tags: &[],
-        display_label: "File output wire test",
-        description: "File output wire inventory fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "File output wire test".into(),
+        description: "File output wire inventory fixture".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::new(vec![upeg_core::OutputFieldSpec {
             name: "artifact".to_string(),
@@ -80,15 +82,15 @@ fn interface_inventory_exposes_file_wire_contract_for_file_output() {
             constraints: upeg_core::FieldConstraints::default(),
         }])
         .expect("File output spec must be valid"),
-        primary_output_id: Some("artifact"),
+        primary_output_id: Some("artifact".into()),
         effect: upeg_core::ToolEffect::Unknown,
         presentation: None,
         source: upeg_core::Source::UserInput,
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::External,
-        surfaces: &[Surface::Http],
-        boards: &[],
+        surfaces: vec![Surface::Http],
+        boards: Vec::new(),
     });
     let entry = collect_tool_entries()
         .into_iter()
@@ -139,14 +141,15 @@ fn interface_inventory_preserves_number_input_constraints() {
     ])
     .expect("input spec must be valid");
     crate::toolbox_add_tool(ToolMeta {
-        id,
-        toolkit: "file_wire_test",
+        id: id.into(),
+        toolkit: "file_wire_test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "file_wire_test")
             .expect("test tool id must be in canonical form")
-            .local(),
-        tags: &[],
-        display_label: "Number constraint test",
-        description: "Number constraint inventory fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Number constraint test".into(),
+        description: "Number constraint inventory fixture".into(),
         input_spec,
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -156,8 +159,8 @@ fn interface_inventory_preserves_number_input_constraints() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::External,
-        surfaces: &[Surface::Http],
-        boards: &[],
+        surfaces: vec![Surface::Http],
+        boards: Vec::new(),
     });
     let schema = collect_tool_entries()
         .into_iter()

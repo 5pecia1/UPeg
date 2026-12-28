@@ -4,7 +4,7 @@ use upeg_core::interface_inventory::{
     Compatibility, ContractIo, ContractIoKind, ContractLocator, ContractShape, DocRef,
     InterfaceEntry, InterfaceKind, OwnerRef, SourceRef, SurfaceSet, TestMapping,
 };
-use upeg_core::{ALL_SURFACES, Invoker, Surface, ToolMeta, ToolkitMeta};
+use upeg_core::{ALL_SURFACES, Invoker, RuntimeToolkitMeta, Surface, ToolMeta};
 
 use crate::{toolbox_toolkits, toolbox_tools};
 
@@ -34,11 +34,11 @@ pub fn collect_tool_entries() -> Vec<InterfaceEntry> {
         .filter(|tool| !tool.surfaces.is_empty())
         .map(|tool| {
             entry(
-                tool_entry_id(tool),
+                tool_entry_id(&tool),
                 SurfaceSet::new(tool.surfaces.iter().copied()),
                 InterfaceKind::Tool,
-                tool_contract(tool),
-                source_for_tool(tool),
+                tool_contract(&tool),
+                source_for_tool(&tool),
                 BUILTIN_TEST_NAME,
             )
         })
@@ -55,8 +55,8 @@ pub fn collect_toolkit_entries() -> Vec<InterfaceEntry> {
     let mut entries = toolbox_toolkits()
         .map(|toolkit| {
             entry(
-                toolkit_entry_id(toolkit),
-                toolkit_surfaces(toolkit, &tools),
+                toolkit_entry_id(&toolkit),
+                toolkit_surfaces(&toolkit, &tools),
                 InterfaceKind::Toolkit,
                 schema_ref_contract(
                     format!("toolkit.{}.manifest", toolkit.id),
@@ -148,7 +148,7 @@ fn tool_entry_id(tool: &ToolMeta) -> String {
     format!("tool.{}.{}", tool.toolkit, tool.local_id)
 }
 
-fn toolkit_entry_id(toolkit: &ToolkitMeta) -> String {
+fn toolkit_entry_id(toolkit: &RuntimeToolkitMeta) -> String {
     format!("toolkit.{}", toolkit.id)
 }
 
@@ -205,7 +205,7 @@ fn tool_result_schema_value(tool: &ToolMeta) -> serde_json::Value {
         "required": ["ok", "primary_output_id", "outputs"],
         "properties": {
             "ok": { "type": "boolean", "enum": [true] },
-            "primary_output_id": primary_output_id_schema(tool.primary_output_id),
+            "primary_output_id": primary_output_id_schema(tool.primary_output_id.as_deref()),
             "outputs": {
                 "type": "array",
                 "items": {
@@ -233,7 +233,10 @@ fn primary_output_id_schema(primary_output_id: Option<&str>) -> serde_json::Valu
     }
 }
 
-fn toolkit_surfaces(toolkit: &ToolkitMeta, tools: &[&ToolMeta]) -> SurfaceSet {
+fn toolkit_surfaces(
+    toolkit: &RuntimeToolkitMeta,
+    tools: &[std::sync::Arc<ToolMeta>],
+) -> SurfaceSet {
     let surfaces = SurfaceSet::new(ALL_SURFACES.iter().copied().filter(|surface| {
         tools
             .iter()
@@ -279,12 +282,12 @@ mod tests {
 
     fn test_tool(id: &'static str, toolkit: &'static str) -> ToolMeta {
         ToolMeta {
-            id,
-            toolkit,
-            local_id: local_id_for(id, toolkit),
-            tags: &["inventory"],
-            display_label: "Inventory test tool",
-            description: "runtime inventory fixture",
+            id: id.into(),
+            toolkit: toolkit.into(),
+            local_id: local_id_for(id, toolkit).into(),
+            tags: vec!["inventory".into()],
+            display_label: "Inventory test tool".into(),
+            description: "runtime inventory fixture".into(),
             input_spec: InputSpec::try_from(&serde_json::json!({
                 "type": "object",
                 "properties": { "input": { "type": "string" } },
@@ -299,19 +302,19 @@ mod tests {
             pin: PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: Invoker::External,
-            surfaces: &[Surface::Cli, Surface::Mcp],
-            boards: &[],
+            surfaces: vec![Surface::Cli, Surface::Mcp],
+            boards: Vec::new(),
         }
     }
 
     fn test_gui_tool(id: &'static str, toolkit: &'static str) -> ToolMeta {
         ToolMeta {
-            id,
-            toolkit,
-            local_id: local_id_for(id, toolkit),
-            tags: &["inventory", "gui-only"],
-            display_label: "Inventory GUI test tool",
-            description: "runtime inventory fixture for GUI-only tool",
+            id: id.into(),
+            toolkit: toolkit.into(),
+            local_id: local_id_for(id, toolkit).into(),
+            tags: vec!["inventory".into(), "gui-only".into()],
+            display_label: "Inventory GUI test tool".into(),
+            description: "runtime inventory fixture for GUI-only tool".into(),
             input_spec: InputSpec::try_from(&serde_json::json!({
                 "type": "object",
                 "properties": { "input": { "type": "string" } },
@@ -326,13 +329,13 @@ mod tests {
             pin: PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: Invoker::External,
-            surfaces: GUI_SURFACES,
-            boards: &[],
+            surfaces: GUI_SURFACES.to_vec(),
+            boards: Vec::new(),
         }
     }
 
     fn register_inventory_fixture() {
-        toolbox_add_toolkit(ToolkitMeta {
+        toolbox_add_toolkit(upeg_core::ToolkitMeta {
             id: "inventory_test",
             tags: &["inventory"],
             description: "inventory test toolkit",

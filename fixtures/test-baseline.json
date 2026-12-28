@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-06T08:34:18Z",
+  "generatedAt": "2026-12-28T00:03:41Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -12,7 +12,7 @@
         "--all-targets",
         "--no-fail-fast"
       ],
-      "total": 3777,
+      "total": 3817,
       "tests": [
         {
           "className": "adapters::credentials::tests",
@@ -2991,10 +2991,10 @@
         },
         {
           "className": "surfaces::http::rpc::mcp_sse::tests",
-          "methodName": "initialize_returns_logging_capability_and_session_id",
+          "methodName": "initialize_returns_push_capabilities_and_session_id_in_both_lanes",
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
-          "fullName": "surfaces::http::rpc::mcp_sse::tests::initialize_returns_logging_capability_and_session_id"
+          "fullName": "surfaces::http::rpc::mcp_sse::tests::initialize_returns_push_capabilities_and_session_id_in_both_lanes"
         },
         {
           "className": "surfaces::http::rpc::mcp_sse::tests",
@@ -3641,6 +3641,13 @@
           "fullName": "surfaces::http::tests::unconfigured_board_context_detects_the_nearest_project_manifest"
         },
         {
+          "className": "surfaces::http::work_tests",
+          "methodName": "execution_admission_is_shared_and_cancellation_keeps_the_slot_until_exit",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "surfaces::http::work_tests::execution_admission_is_shared_and_cancellation_keeps_the_slot_until_exit"
+        },
+        {
           "className": "surfaces::mcp::board_guidance_tests",
           "methodName": "board_connection_advertises_how_to_query_guidance",
           "status": "passed",
@@ -3922,6 +3929,13 @@
         },
         {
           "className": "surfaces::mcp::proxy::tests",
+          "methodName": "host_busy_preserves_the_id_and_keeps_forwarding_without_replaying",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "surfaces::mcp::proxy::tests::host_busy_preserves_the_id_and_keeps_forwarding_without_replaying"
+        },
+        {
+          "className": "surfaces::mcp::proxy::tests",
           "methodName": "lost_host_response_never_replays_a_tool_call_locally",
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
@@ -3996,6 +4010,13 @@
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
           "fullName": "surfaces::mcp::proxy::tests::routing_sends_project_manifest_provenance_tools_to_local_dispatch"
+        },
+        {
+          "className": "surfaces::mcp::proxy::tests",
+          "methodName": "unrecognized_503_stays_an_ambiguous_tool_call_failure",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "surfaces::mcp::proxy::tests::unrecognized_503_stays_an_ambiguous_tool_call_failure"
         },
         {
           "className": "surfaces::mcp::readiness_tests",
@@ -4402,6 +4423,13 @@
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
           "fullName": "surfaces::tui::effects::dispatch_scope_tests::exact_duplicate_scope_uses_selected_preset_and_preserves_representative_attach"
+        },
+        {
+          "className": "surfaces::tui::effects::external_state::tests",
+          "methodName": "external_state_poll_waits_between_frames_and_does_not_catch_up",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "surfaces::tui::effects::external_state::tests::external_state_poll_waits_between_frames_and_does_not_catch_up"
         },
         {
           "className": "surfaces::tui::effects::pegboard_reload_tests",
@@ -9591,6 +9619,27 @@
           "fullName": "converting_canonical_file_value_png_and_jpeg_over_http_returns_a_canonical_zip_file_value"
         },
         {
+          "className": "http_import_startup::tests/http_import_startup.rs",
+          "methodName": "explicit_host_serves_before_imports_and_announces_the_completed_list",
+          "status": "passed",
+          "target": "http_import_startup::tests/http_import_startup.rs",
+          "fullName": "explicit_host_serves_before_imports_and_announces_the_completed_list"
+        },
+        {
+          "className": "http_import_startup::tests/http_import_startup.rs",
+          "methodName": "failed_bind_does_not_spawn_an_import_subprocess",
+          "status": "passed",
+          "target": "http_import_startup::tests/http_import_startup.rs",
+          "fullName": "failed_bind_does_not_spawn_an_import_subprocess"
+        },
+        {
+          "className": "http_import_startup::tests/http_import_startup.rs",
+          "methodName": "stopping_while_the_upstream_is_silent_reaps_it_without_waiting_for_timeout",
+          "status": "passed",
+          "target": "http_import_startup::tests/http_import_startup.rs",
+          "fullName": "stopping_while_the_upstream_is_silent_reaps_it_without_waiting_for_timeout"
+        },
+        {
           "className": "live_output_streaming::tests/live_output_streaming.rs",
           "methodName": "a_human_call_mirrors_running_output_to_stderr",
           "status": "passed",
@@ -9855,6 +9904,34 @@
           "status": "passed",
           "target": "project_commands::tests/project_commands.rs",
           "fullName": "cli_initializes_validates_and_resolves_a_duplicate_tool_choice"
+        },
+        {
+          "className": "self_update::tests/self_update.rs",
+          "methodName": "check_mode_reports_a_new_release_without_installing_and_rejects_invalid_metadata",
+          "status": "passed",
+          "target": "self_update::tests/self_update.rs",
+          "fullName": "check_mode_reports_a_new_release_without_installing_and_rejects_invalid_metadata"
+        },
+        {
+          "className": "self_update::tests/self_update.rs",
+          "methodName": "current_and_older_releases_do_not_attempt_installation",
+          "status": "passed",
+          "target": "self_update::tests/self_update.rs",
+          "fullName": "current_and_older_releases_do_not_attempt_installation"
+        },
+        {
+          "className": "self_update::tests/self_update.rs",
+          "methodName": "replacing_the_installation_during_download_prevents_overwrite",
+          "status": "passed",
+          "target": "self_update::tests/self_update.rs",
+          "fullName": "replacing_the_installation_during_download_prevents_overwrite"
+        },
+        {
+          "className": "self_update::tests/self_update.rs",
+          "methodName": "self_update_checks_the_active_cli_and_verifies_the_download_before_publishing",
+          "status": "passed",
+          "target": "self_update::tests/self_update.rs",
+          "fullName": "self_update_checks_the_active_cli_and_verifies_the_download_before_publishing"
         },
         {
           "className": "storage::tests/storage.rs",
@@ -12634,6 +12711,13 @@
           "status": "passed",
           "target": "legacy_schema_quarantine::tests/legacy_schema_quarantine.rs",
           "fullName": "production_sources_do_not_use_retired_schema_form_apis"
+        },
+        {
+          "className": "legacy_schema_quarantine::tests/legacy_schema_quarantine.rs",
+          "methodName": "source_scan_skips_flutter_outputs_but_keeps_rust_build_modules",
+          "status": "passed",
+          "target": "legacy_schema_quarantine::tests/legacy_schema_quarantine.rs",
+          "fullName": "source_scan_skips_flutter_outputs_but_keeps_rust_build_modules"
         },
         {
           "className": "tests",
@@ -16424,6 +16508,13 @@
         },
         {
           "className": "features::boards::tests",
+          "methodName": "owned_board_keys_survive_rename_serialization_and_deletion",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "features::boards::tests::owned_board_keys_survive_rename_serialization_and_deletion"
+        },
+        {
+          "className": "features::boards::tests",
           "methodName": "remove_board_operates_by_key",
           "status": "passed",
           "target": "upeg_pegboard_ui::src/lib.rs",
@@ -16480,6 +16571,13 @@
         },
         {
           "className": "features::layouts::tests",
+          "methodName": "custom_layout_keys_outlive_the_board_list",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "features::layouts::tests::custom_layout_keys_outlive_the_board_list"
+        },
+        {
+          "className": "features::layouts::tests",
           "methodName": "deserialize_after_serialize_restores_original",
           "status": "passed",
           "target": "upeg_pegboard_ui::src/lib.rs",
@@ -16526,6 +16624,13 @@
           "status": "passed",
           "target": "upeg_pegboard_ui::src/lib.rs",
           "fullName": "features::layouts::tests::selected_tag_normalization_returns_valid_tag"
+        },
+        {
+          "className": "features::layouts::tests",
+          "methodName": "serialize_layouts_keeps_sorted_keys",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "features::layouts::tests::serialize_layouts_keeps_sorted_keys"
         },
         {
           "className": "features::layouts::tests",
@@ -17149,6 +17254,13 @@
           "status": "passed",
           "target": "upeg_runtime::src/lib.rs",
           "fullName": "cancel::tests::cancellation_is_shared_across_clones"
+        },
+        {
+          "className": "cancel::tests",
+          "methodName": "cancelled_wakes_all_live_waiters_and_resolves_late_waits",
+          "status": "passed",
+          "target": "upeg_runtime::src/lib.rs",
+          "fullName": "cancel::tests::cancelled_wakes_all_live_waiters_and_resolves_late_waits"
         },
         {
           "className": "cancel::tests",
@@ -18481,6 +18593,27 @@
           "fullName": "tests::unregistration_clears_execution_requirements_and_preserves_replaced_registration"
         },
         {
+          "className": "toolbox::mcp::tests",
+          "methodName": "a_collision_after_preflight_leaves_the_entire_batch_unpublished",
+          "status": "passed",
+          "target": "upeg_runtime::src/lib.rs",
+          "fullName": "toolbox::mcp::tests::a_collision_after_preflight_leaves_the_entire_batch_unpublished"
+        },
+        {
+          "className": "toolbox::mcp::tests",
+          "methodName": "in_flight_dispatch_retains_the_published_schema_after_unload_and_replacement",
+          "status": "passed",
+          "target": "upeg_runtime::src/lib.rs",
+          "fullName": "toolbox::mcp::tests::in_flight_dispatch_retains_the_published_schema_after_unload_and_replacement"
+        },
+        {
+          "className": "toolbox::mcp::tests",
+          "methodName": "surface_dispatch_checks_a_new_import_before_running_it",
+          "status": "passed",
+          "target": "upeg_runtime::src/lib.rs",
+          "fullName": "toolbox::mcp::tests::surface_dispatch_checks_a_new_import_before_running_it"
+        },
+        {
           "className": "triggers::schedule::tests",
           "methodName": "absent_condition_parses_as_now",
           "status": "passed",
@@ -19272,6 +19405,20 @@
           "fullName": "project::discovery_tests::tests::without_home_does_not_walk_ancestors"
         },
         {
+          "className": "project::open::tests",
+          "methodName": "failed_activation_restores_the_project_configuration_and_previous_project",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "project::open::tests::failed_activation_restores_the_project_configuration_and_previous_project"
+        },
+        {
+          "className": "project::project_context_tests",
+          "methodName": "activation_rechecks_late_imports_and_does_not_restore_an_unloaded_import",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "project::project_context_tests::activation_rechecks_late_imports_and_does_not_restore_an_unloaded_import"
+        },
+        {
           "className": "project::project_context_tests",
           "methodName": "closing_explicit_project_keeps_global_context_even_when_cwd_has_a_marker",
           "status": "passed",
@@ -19301,6 +19448,13 @@
         },
         {
           "className": "project::project_context_tests",
+          "methodName": "open_project_waits_for_every_choice_and_persists_them_together",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "project::project_context_tests::open_project_waits_for_every_choice_and_persists_them_together"
+        },
+        {
+          "className": "project::project_context_tests",
           "methodName": "project_loads_multiple_toolkits_with_root_relative_cwd_and_replaces_scope",
           "status": "passed",
           "target": "upeg_sources::src/lib.rs",
@@ -19312,6 +19466,13 @@
           "status": "passed",
           "target": "upeg_sources::src/lib.rs",
           "fullName": "project::project_context_tests::shared_toolkit_id_keeps_each_tools_own_source_tags"
+        },
+        {
+          "className": "project::project_context_tests",
+          "methodName": "switching_and_closing_release_project_metadata_after_readers_drop_it",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "project::project_context_tests::switching_and_closing_release_project_metadata_after_readers_drop_it"
         },
         {
           "className": "source_freshness::tests",
@@ -19741,6 +19902,13 @@
           "fullName": "store::tests::execution_log_same_timestamp_puts_later_insert_first"
         },
         {
+          "className": "store::tests::execution_signals",
+          "methodName": "recent_signals_keep_sparse_tools_and_rank_by_timestamp_before_insert_id",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "store::tests::execution_signals::recent_signals_keep_sparse_tools_and_rank_by_timestamp_before_insert_id"
+        },
+        {
           "className": "store::tests",
           "methodName": "in_wal_mode_concurrent_writes_from_two_connections_all_survive",
           "status": "passed",
@@ -19767,6 +19935,13 @@
           "status": "passed",
           "target": "upeg_sources::src/lib.rs",
           "fullName": "store::tests::last_outcome_round_trips_via_record_load_and_overwrites_same_key"
+        },
+        {
+          "className": "store::tests",
+          "methodName": "load_single_last_outcome_respects_board_and_pin",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "store::tests::load_single_last_outcome_respects_board_and_pin"
         },
         {
           "className": "store::tests",
@@ -19886,6 +20061,13 @@
           "status": "passed",
           "target": "upeg_sources::src/lib.rs",
           "fullName": "store::tests::rev_contract::current_schema_open_takes_no_write_lock"
+        },
+        {
+          "className": "store::tests::rev_contract",
+          "methodName": "read_only_revision_detects_a_shared_commit_before_the_writer_closes",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "store::tests::rev_contract::read_only_revision_detects_a_shared_commit_before_the_writer_closes"
         },
         {
           "className": "store::tests",
@@ -20232,6 +20414,34 @@
         },
         {
           "className": "tests",
+          "methodName": "borrowed_request_preserves_native_wire_bytes",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::borrowed_request_preserves_native_wire_bytes"
+        },
+        {
+          "className": "tests",
+          "methodName": "cancellation_interrupts_write_to_a_sidecar_that_does_not_read",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::cancellation_interrupts_write_to_a_sidecar_that_does_not_read"
+        },
+        {
+          "className": "tests",
+          "methodName": "cancellation_kills_descendant_holding_stdout_after_leader_exits",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::cancellation_kills_descendant_holding_stdout_after_leader_exits"
+        },
+        {
+          "className": "tests",
+          "methodName": "concurrent_installs_of_one_artifact_share_the_download",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::concurrent_installs_of_one_artifact_share_the_download"
+        },
+        {
+          "className": "tests",
           "methodName": "descendant_holding_stdout_cannot_outlive_deadline",
           "status": "passed",
           "target": "upeg_toolkit_native::src/lib.rs",
@@ -20267,10 +20477,24 @@
         },
         {
           "className": "tests",
+          "methodName": "pre_cancelled_dispatch_requires_no_storage_or_sidecar",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::pre_cancelled_dispatch_requires_no_storage_or_sidecar"
+        },
+        {
+          "className": "tests",
           "methodName": "rejects_compressed_and_expanded_hash_mismatches",
           "status": "passed",
           "target": "upeg_toolkit_native::src/lib.rs",
           "fullName": "tests::rejects_compressed_and_expanded_hash_mismatches"
+        },
+        {
+          "className": "tests",
+          "methodName": "rejects_download_with_valid_prefix_and_extra_bytes",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::rejects_download_with_valid_prefix_and_extra_bytes"
         },
         {
           "className": "tests",
@@ -20281,10 +20505,45 @@
         },
         {
           "className": "tests",
+          "methodName": "remote_catalog_hits_share_verified_snapshot",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::remote_catalog_hits_share_verified_snapshot"
+        },
+        {
+          "className": "tests",
           "methodName": "simultaneous_first_local_catalog_loads_preserve_the_verified_cache",
           "status": "passed",
           "target": "upeg_toolkit_native::src/lib.rs",
           "fullName": "tests::simultaneous_first_local_catalog_loads_preserve_the_verified_cache"
+        },
+        {
+          "className": "tests",
+          "methodName": "synchronous_execution_on_a_current_thread_runtime",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::synchronous_execution_on_a_current_thread_runtime"
+        },
+        {
+          "className": "tests",
+          "methodName": "synchronous_execution_on_a_multi_thread_runtime_and_blocking_pool",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::synchronous_execution_on_a_multi_thread_runtime_and_blocking_pool"
+        },
+        {
+          "className": "tests",
+          "methodName": "unchanged_local_catalog_keeps_the_cached_file_and_repairs_missing_cache",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::unchanged_local_catalog_keeps_the_cached_file_and_repairs_missing_cache"
+        },
+        {
+          "className": "tests",
+          "methodName": "verifies_exact_compressed_and_expanded_lengths_before_install",
+          "status": "passed",
+          "target": "upeg_toolkit_native::src/lib.rs",
+          "fullName": "tests::verifies_exact_compressed_and_expanded_lengths_before_install"
         },
         {
           "className": "tests",
@@ -22010,6 +22269,13 @@
         },
         {
           "className": "toolkits::media::image_conversion::tests",
+          "methodName": "jpeg_rgb8_matches_composited_opaque_rgba",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::image_conversion::tests::jpeg_rgb8_matches_composited_opaque_rgba"
+        },
+        {
+          "className": "toolkits::media::image_conversion::tests",
           "methodName": "large_raster_to_svg_preserves_original_display_size",
           "status": "passed",
           "target": "upeg_tools::src/lib.rs",
@@ -22388,10 +22654,24 @@
         },
         {
           "className": "toolkits::media::pdf_output_limits_tests",
+          "methodName": "pdf_input_keeps_the_original_allocation_until_render",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::pdf_output_limits_tests::pdf_input_keeps_the_original_allocation_until_render"
+        },
+        {
+          "className": "toolkits::media::pdf_output_limits_tests",
           "methodName": "pdf_to_images_allows_output_cap_equal_to_zip_size",
           "status": "passed",
           "target": "upeg_tools::src/lib.rs",
           "fullName": "toolkits::media::pdf_output_limits_tests::pdf_to_images_allows_output_cap_equal_to_zip_size"
+        },
+        {
+          "className": "toolkits::media::pdf_output_limits_tests",
+          "methodName": "pdf_to_images_counts_all_png_bytes_including_the_final_trailer",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::pdf_output_limits_tests::pdf_to_images_counts_all_png_bytes_including_the_final_trailer"
         },
         {
           "className": "toolkits::media::pdf_output_limits_tests",
@@ -22427,6 +22707,13 @@
           "status": "passed",
           "target": "upeg_tools::src/lib.rs",
           "fullName": "toolkits::media::pdf_output_limits_tests::pdf_tool_meta_exposes_max_output_bytes_contract"
+        },
+        {
+          "className": "toolkits::media::pdf_output_limits_tests",
+          "methodName": "typed_file_dispatch_matches_public_wire_and_declared_metadata",
+          "status": "passed",
+          "target": "upeg_tools::src/lib.rs",
+          "fullName": "toolkits::media::pdf_output_limits_tests::typed_file_dispatch_matches_public_wire_and_declared_metadata"
         },
         {
           "className": "toolkits::media::pdf_text::tests",
@@ -24488,10 +24775,10 @@
         },
         {
           "className": "tests::decl_basics",
-          "methodName": "decl_to_meta_leaks_description_into_static_field",
+          "methodName": "decl_to_meta_preserves_description",
           "status": "passed",
           "target": "upeg_wasm::src/lib.rs",
-          "fullName": "tests::decl_basics::decl_to_meta_leaks_description_into_static_field"
+          "fullName": "tests::decl_basics::decl_to_meta_preserves_description"
         },
         {
           "className": "tests::decl_basics",
@@ -26238,13 +26525,6 @@
         },
         {
           "className": "api::tweaks::tests",
-          "methodName": "stale_gui_and_tui_edits_preserve_cli_theme_and_unknown_fields",
-          "status": "passed",
-          "target": "upeg_frb::src/lib.rs",
-          "fullName": "api::tweaks::tests::stale_gui_and_tui_edits_preserve_cli_theme_and_unknown_fields"
-        },
-        {
-          "className": "api::tweaks::tests",
           "methodName": "supported_locales_returns_exactly_english_and_korean",
           "status": "passed",
           "target": "upeg_frb::src/lib.rs",
@@ -26489,7 +26769,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1613,
+      "total": 1669,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -26500,10 +26780,31 @@
         },
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "should not install while a manual check is in flight",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "should not install while a manual check is in flight"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
           "methodName": "should persist dismissal by release and retain manual access",
           "status": "passed",
           "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
           "fullName": "should persist dismissal by release and retain manual access"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "should recheck manually and distinguish offline from up to date",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "should recheck manually and distinguish offline from up to date"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "should share a startup check with a manual check and surface a dismissed release",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "should share a startup check with a manual check and surface a dismissed release"
         },
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_test.dart",
@@ -27270,6 +27571,13 @@
         },
         {
           "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "a write arriving between drain completion and cleanup is persisted",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "a write arriving between drain completion and cleanup is persisted"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
           "methodName": "an empty complete snapshot removes only that board restored rows",
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
@@ -27281,6 +27589,13 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
           "fullName": "board hydration skips malformed rows and preserves other-board state"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "board switch drops restored results and reloads updated values on return",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "board switch drops restored results and reloads updated values on return"
         },
         {
           "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
@@ -27326,6 +27641,13 @@
         },
         {
           "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "one failed load is isolated and only retries explicitly",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "one failed load is isolated and only retries explicitly"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
           "methodName": "outcome captures the run args separately from the edited draft",
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
@@ -27365,6 +27687,27 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
           "fullName": "should retain metadata outcome only in memory"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "stale load cannot overwrite the new request for a recreated pin",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "stale load cannot overwrite the new request for a recreated pin"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "synchronous reentrant record keeps same-pin writes serialized",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "synchronous reentrant record keeps same-pin writes serialized"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "methodName": "writes for the same pin stay ordered while newer result stays visible",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/last_outcome_provider_test.dart",
+          "fullName": "writes for the same pin stay ordered while newer result stays visible"
         },
         {
           "className": "layoutProvider",
@@ -27676,10 +28019,24 @@
         },
         {
           "className": "flutter::flutter_app/test/state_tests/pegboard_mutations_provider_test.dart",
+          "methodName": "pin removal cannot cross a project transition while waiting for a write",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/pegboard_mutations_provider_test.dart",
+          "fullName": "pin removal cannot cross a project transition while waiting for a write"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/pegboard_mutations_provider_test.dart",
           "methodName": "remove clears only its successful pin outcome",
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/pegboard_mutations_provider_test.dart",
           "fullName": "remove clears only its successful pin outcome"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/pegboard_mutations_provider_test.dart",
+          "methodName": "remove succeeds after an outcome write fails",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/pegboard_mutations_provider_test.dart",
+          "fullName": "remove succeeds after an outcome write fails"
         },
         {
           "className": "pegboardSelectionProvider",
@@ -27949,10 +28306,73 @@
         },
         {
           "className": "ProjectContextNotifier draft flush",
+          "methodName": "open saves pending drafts before the native call",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "ProjectContextNotifier draft flush::open saves pending drafts before the native call"
+        },
+        {
+          "className": "ProjectContextNotifier draft flush",
           "methodName": "setToolChoice_saves_pending_drafts_before_the_native_call",
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
           "fullName": "ProjectContextNotifier draft flush::setToolChoice_saves_pending_drafts_before_the_native_call"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "failed draft save prevents a context change and retains the draft",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "failed draft save prevents a context change and retains the draft"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "newest run finishing after an uncommitted transition wins over deferred older result",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "newest run finishing after an uncommitted transition wins over deferred older result"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "project change drains old writes and rejects late old runs",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "project change drains old writes and rejects late old runs"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "runs started during project open respect the resulting context: mode=commit",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "runs started during project open respect the resulting context: mode=commit"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "runs started during project open respect the resulting context: mode=failure",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "runs started during project open respect the resulting context: mode=failure"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "runs started during project open respect the resulting context: mode=needs",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "runs started during project open respect the resulting context: mode=needs"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "uncommitted open preserves a result finishing during the transition: failure=false",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "uncommitted open preserves a result finishing during the transition: failure=false"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "methodName": "uncommitted open preserves a result finishing during the transition: failure=true",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/project_context_flush_test.dart",
+          "fullName": "uncommitted open preserves a result finishing during the transition: failure=true"
         },
         {
           "className": "resultSavedAgoLabel",
@@ -28212,6 +28632,13 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/state_tests/shared_state_versions_test.dart",
           "fullName": "sharedStateSyncProvider::external_shared_settings_version_change_reloads_tweaks"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/status_provider_async_test.dart",
+          "methodName": "status refresh skips hidden windows and never overlaps",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/status_provider_async_test.dart",
+          "fullName": "status refresh skips hidden windows and never overlaps"
         },
         {
           "className": "emptyBoardSuggestionsProvider",
@@ -31099,10 +31526,31 @@
         },
         {
           "className": "runQuitWithDraftFlush",
+          "methodName": "failed outcome storage does not prevent a later quit",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/quit_request_test.dart",
+          "fullName": "runQuitWithDraftFlush::failed outcome storage does not prevent a later quit"
+        },
+        {
+          "className": "runQuitWithDraftFlush",
           "methodName": "flushes_pending_drafts_before_the_quit_effects_run",
           "status": "passed",
           "target": "flutter::flutter_app/test/widget_tests/quit_request_test.dart",
           "fullName": "runQuitWithDraftFlush::flushes_pending_drafts_before_the_quit_effects_run"
+        },
+        {
+          "className": "runQuitWithDraftFlush",
+          "methodName": "outcome flush leaves an unused outcome provider uninitialized",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/quit_request_test.dart",
+          "fullName": "runQuitWithDraftFlush::outcome flush leaves an unused outcome provider uninitialized"
+        },
+        {
+          "className": "runQuitWithDraftFlush",
+          "methodName": "waits for the pending outcome before shutdown and window close",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/quit_request_test.dart",
+          "fullName": "runQuitWithDraftFlush::waits for the pending outcome before shutdown and window close"
         },
         {
           "className": "flutter::flutter_app/test/widget_tests/startup_logo_test.dart",
@@ -31721,6 +32169,62 @@
           "fullName": "BoardCanvas focus scroll-into-view::focusing_an_already_visible_pin_does_not_scroll"
         },
         {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "keeps a tall pin stationary when opening its context menu",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::keeps a tall pin stationary when opening its context menu"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "keeps a visible row stationary when tapped",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::keeps a visible row stationary when tapped"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "keyboard palette reveals a reselected pin after scrolling away",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::keyboard palette reveals a reselected pin after scrolling away"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "offers the canonical grid for mobile layout editing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::offers the canonical grid for mobile layout editing"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "renders pins as full-width rows without desktop drag chrome",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::renders pins as full-width rows without desktop drag chrome"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "reveals an uncached mixed-height row on ArrowRight",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::reveals an uncached mixed-height row on ArrowRight"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "reveals the focused row in the vertical list",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::reveals the focused row in the vertical list"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "toolbar palette hands keyboard focus to the selected pin board",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::toolbar palette hands keyboard focus to the selected pin board"
+        },
+        {
           "className": "BoardCanvas push preview (F16)",
           "methodName": "BoardCanvas_does_not_request_a_move_mode_preview_for_another_board",
           "status": "passed",
@@ -32104,6 +32608,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "BoardCanvas::should retain centered six-column placement on a wide board"
+        },
+        {
+          "className": "BoardCanvas",
+          "methodName": "should show the full pin list on a narrow board",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas::should show the full pin list on a narrow board"
         },
         {
           "className": "BoardCanvas",
@@ -32562,6 +33073,20 @@
         },
         {
           "className": "BoardTabs",
+          "methodName": "board confirmation cannot delete across a project transition",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardTabs::board confirmation cannot delete across a project transition"
+        },
+        {
+          "className": "BoardTabs",
+          "methodName": "board removal cannot cross a transition while waiting for storage",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardTabs::board removal cannot cross a transition while waiting for storage"
+        },
+        {
+          "className": "BoardTabs",
           "methodName": "should defer create and close keys while the board name is composing",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -32720,6 +33245,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "EmbedBodyFocusScope marker::the_scope_wrapper_is_a_traversal_skip_node_that_never_requests_focus"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "EmbedPage opts the built-in Transform.tools pin into web compatibility",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "EmbedPage opts the built-in Transform.tools pin into web compatibility"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -35788,6 +36320,27 @@
           "fullName": "WebViewPanel::on_Linux_the_open_external_browser_button_is_rendered"
         },
         {
+          "className": "WebViewPanel",
+          "methodName": "should leave other embeds on the ordinary iframe path",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::should leave other embeds on the ordinary iframe path"
+        },
+        {
+          "className": "WebViewPanel",
+          "methodName": "should offer an immediate link when credentialless is unsupported",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::should offer an immediate link when credentialless is unsupported"
+        },
+        {
+          "className": "WebViewPanel",
+          "methodName": "should retain a keyboard-accessible link after the supported frame loads",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::should retain a keyboard-accessible link after the supported frame loads"
+        },
+        {
           "className": "WindowManagerVisibilitySource",
           "methodName": "a_disposed_container_is_unregistered_from_the_plugin",
           "status": "passed",
@@ -35842,6 +36395,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "a completed failed run keeps its exact diagnostic link"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "a live pin keeps polling after scrolling off screen",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "a live pin keeps polling after scrolling off screen"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36265,6 +36825,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "cancelling conflicts leaves the previous project active",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cancelling conflicts leaves the previous project active"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "clearing_the_console_keeps_the_result_and_page_and_only_clears_the_run_history",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36615,10 +37182,38 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "large desktop board lazily mounts pins while scrolling",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "large desktop board lazily mounts pins while scrolling"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "large table lazily builds and selects its last row",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "large table lazily builds and selects its last row"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "large table supports forward and reverse keyboard traversal",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "large table supports forward and reverse keyboard traversal"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "legacy restored result keeps unknown input history through clone and copy",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "legacy restored result keeps unknown input history through clone and copy"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "multiple conflicts are submitted together in one open call",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "multiple conflicts are submitted together in one open call"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36633,6 +37228,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "native detail localizes built-in metadata in Korean"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "newly discovered conflicts are selected before activation",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "newly discovered conflicts are selected before activation"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36892,6 +37494,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should announce and activate a single board tab through semantics"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should await outcome writes on repeated native exit requests",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should await outcome writes on repeated native exit requests"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37196,6 +37805,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should prevent stale dialog entry and remain closable if a refresh clears the version",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should prevent stale dialog entry and remain closable if a refresh clears the version"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should query native preferences only in desktop runtimes",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37469,10 +38085,31 @@
         },
         {
           "className": "showSettingsOverlay",
+          "methodName": "pending directory picker does not lock settings and late failure is handled",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::pending directory picker does not lock settings and late failure is handled"
+        },
+        {
+          "className": "showSettingsOverlay",
           "methodName": "popup search and focus survive settings over an editable",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "showSettingsOverlay::popup search and focus survive settings over an editable"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "settings cannot close during a pending project change and unlocks on error",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::settings cannot close during a pending project change and unlocks on error"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "settings unlocks after a project open completes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::settings unlocks after a project open completes"
         },
         {
           "className": "showSettingsOverlay",
@@ -37494,6 +38131,34 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "showSettingsOverlay::settingsOverlay_renders_the_title_and_close_button"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "should hide manual update setting on unsupported platforms",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should hide manual update setting on unsupported platforms"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "should not open update dialog after settings is closed during check",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should not open update dialog after settings is closed during check"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "should open approval for a newer version without installing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should open approval for a newer version without installing"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "should show manual check progress and retry after failure",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should show manual check progress and retry after failure"
         },
         {
           "className": "showUpegPopover",
@@ -37543,6 +38208,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "shows host guidance if the host tool is unavailable"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "sparse desktop board builds viewport cells and reveals its last pin",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "sparse desktop board builds viewport cells and reveals its last pin"
         },
         {
           "className": "flutter::widget_tester.dart",

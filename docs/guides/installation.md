@@ -22,9 +22,12 @@ curl -fsSL https://raw.githubusercontent.com/5pecia1/UPeg/main/install.sh | sh
 This installs the latest published CLI at `~/.local/bin/upeg` without `sudo` or
 Rust and checks the archive's SHA256 before installation. When the archive
 includes ExifTool, the installer keeps it beside the CLI and updates the
-`upeg` symlink in one step. Run the same command to update the CLI. It does not
-install or update the desktop app. Windows and Intel Mac CLI installation are not supported
-by this script; use the choices below.
+`upeg` symlink in one step. CLI self-update first ships in v0.7.15 for Linux
+x86_64/ARM64 and Apple Silicon macOS. Run the installer once to replace a
+v0.7.14 or earlier CLI at `~/.local/bin/upeg`. Then `upeg self-update --check`
+checks for a release without installing it, and `upeg self-update` updates the
+running CLI at that path. Update other CLI installations manually. This
+installer does not update the desktop app or install a Windows or Intel Mac CLI.
 
 If your shell cannot find `upeg`, add the following line to your shell's startup
 file, such as `~/.zshrc` or `~/.bashrc`, then open a new terminal:
@@ -59,9 +62,9 @@ MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
 | Windows x86_64 | `upeg-v<version>-x86_64.msix` (see its signing limitation below) | `upeg-v<version>-x86_64-pc-windows-msvc.zip` |
 | Web deployment | `upeg-v<version>-web.tar.gz`, for site operators | Not a desktop or CLI installer |
 
-**Windows release note:** v0.7.13 does not include Windows builds. Select the
-CLI ZIP or desktop MSIX from the latest full-platform release on the
-[Releases page](https://github.com/5pecia1/UPeg/releases).
+v0.7.15, like v0.7.13, does not include Windows packages. Download the Windows
+CLI ZIP or desktop MSIX from [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+The MSIX is unsigned and may not install on standard Windows.
 
 Download the selected package and its same-named `.sha256` file. You do not
 need to download `toolkits-*` files manually: the app or CLI selects the current
@@ -197,18 +200,20 @@ for the package-signing requirements.
 
 ### Desktop updates
 
-When UPeg finds a newer stable release, open the update icon and review the
-version. Selecting **Later** dismisses that version. Updates start only after
-you approve them.
+The desktop app checks for a newer stable release at startup. In v0.7.15,
+choose **Settings → Check for updates** to check on demand on Linux and both
+Intel and Apple Silicon Macs. Open the update icon to review the version.
+Selecting **Later** dismisses it. Updates start only after you approve them.
 
 - **macOS** verifies the signed, notarized DMG before replacing and reopening
   a writable, signed installation. Other installs open the tagged release page.
 - **Linux** verifies the matching release asset against its SHA-256 checksum.
   UPeg replaces a writable, user-owned AppImage in place. For a system
   installation it asks for administrator approval and installs the matching
-  DEB with APT or RPM with DNF. UPeg then restarts. Systems without the required
-  update tools open the tagged release page.
+  DEB with APT or RPM with DNF. The app relaunches after the install completes.
+  Systems without the required update tools open the tagged release page.
 - **Windows** opens the tagged release page to download the installer manually.
+  The v0.7.15 page has no Windows package. Use v0.7.14 as described above.
 
 ## Web deployment
 

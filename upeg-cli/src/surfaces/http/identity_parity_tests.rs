@@ -39,14 +39,15 @@ static REGISTER_FIXTURE: std::sync::Once = std::sync::Once::new();
 fn register_fixture() {
     REGISTER_FIXTURE.call_once(|| {
         upeg_runtime::toolbox_add_tool(ToolMeta {
-            id: TOOL_ID,
-            toolkit: TOOLKIT,
+            id: TOOL_ID.into(),
+            toolkit: TOOLKIT.into(),
             local_id: ToolId::parse_canonical_in_toolkit(TOOL_ID, TOOLKIT)
                 .expect("fixture id is canonical")
-                .local(),
-            tags: &[],
-            display_label: "identity parity fixture",
-            description: "",
+                .local()
+                .to_owned(),
+            tags: Vec::new(),
+            display_label: "identity parity fixture".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -58,8 +59,8 @@ fn register_fixture() {
             invoker: Invoker::Function,
             // Every surface the routes below can be answered as, so the
             // visibility gate never hides the drift being measured.
-            surfaces: upeg_core::ALL_SURFACES,
-            boards: &[],
+            surfaces: upeg_core::ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         });
         upeg_runtime::register_single_text_runtime_dispatcher(TOOL_ID, |args| {
             let context = args
@@ -78,7 +79,7 @@ fn register_fixture() {
         upeg_runtime::set_trigger_bindings(
             TOOL_ID,
             vec![upeg_runtime::TriggerBinding {
-                tool_id: TOOL_ID,
+                tool_id: TOOL_ID.to_owned(),
                 source: "webhook".into(),
                 condition: None,
             }],

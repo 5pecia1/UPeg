@@ -271,7 +271,7 @@ fn handle_in_lane(
         METHOD_TOOLS_LIST => board_guidance::validate_board(surface, board, board_state)
             .map(|()| tools_list_result_in(surface, board, board_state)),
         METHOD_TOOLS_CALL => match request.get(FIELD_PARAMS) {
-            Some(params) => tools_call_result(params, caller, board, board_state),
+            Some(params) => tools_call_result(params, caller, board, board_state, !is_notification),
             None => Err(invalid_params("missing `params`")),
         },
         // Exists exactly where the capability was advertised. A lane
@@ -290,10 +290,12 @@ fn handle_in_lane(
         return None;
     }
 
-    Some(match result {
-        Ok(value) => json!({ "jsonrpc": JSON_RPC_VERSION, "id": id, "result": value }),
-        Err(err) => json!({ "jsonrpc": JSON_RPC_VERSION, "id": id, "error": err }),
-    })
+    let mut response = json!({ "jsonrpc": JSON_RPC_VERSION, "id": id });
+    match result {
+        Ok(value) => response["result"] = value,
+        Err(error) => response["error"] = error,
+    }
+    Some(response)
 }
 
 /// Whether this lane may declare `capabilities.logging`.
@@ -387,17 +389,13 @@ fn attach_readiness_metadata(mut tools: Value, board: Option<&BoardKey>) -> Valu
 
 /// One `tools/call`, dispatched as `caller`.
 ///
-/// The whole [`Principal`] rather than its surface alone: the surface
-/// decides visibility and the pin gate, and the role decides whether a
-/// Chain's approval barrier can be lifted. A lane that authenticates its
-/// callers (`surfaces/http/rpc.rs`) knows the second answer and nothing
-/// downstream can re-derive it, so it travels in the execution context
-/// the dispatch is given.
+/// The caller's surface controls visibility and its role controls Chain approval.
 fn tools_call_result(
     params: &Value,
     caller: Principal,
     board: Option<&BoardKey>,
     board_state: Option<&upeg_sources::pegboard::PegboardState>,
+    expects_response: bool,
 ) -> Result<Value, Value> {
     let surface = caller.surface;
     // Align with the `"missing or non-string"` disambiguation used
@@ -448,30 +446,29 @@ fn tools_call_result(
     .with_principal(caller);
     board_guidance::validate_call_args(name, &args, &context)?;
 
-    let (text, is_error, structured_content) =
-        match app::dispatch_tool_call(name, args, &context, None) {
-            Outcome::Success(success) => {
-                let text = crate::domain::execution::dispatch::success_primary_text(&success);
-                (text, false, Some(success.to_canonical_json()))
-            }
-            Outcome::Failure(failure) => {
-                // Agents read `content[0].text`, so the diagnostics the
-                // command actually wrote have to be in it — the
-                // `structuredContent` envelope carries the same streams
-                // under `error.details` for clients that parse it.
-                let text = crate::domain::execution::dispatch::failure_text(&failure);
-                let structured_content = failure.to_canonical_json();
-                (text, true, Some(structured_content))
-            }
-            Outcome::NotFound => return Err(method_not_found_with_hint(name, surface)),
-        };
-
-    let mut result = json!({
-        "content": [{ "type": "text", "text": text }],
-    });
-    if let Some(structured_content) = structured_content {
-        result["structuredContent"] = structured_content;
+    let outcome = app::dispatch_tool_call(name, args, &context, None);
+    if !expects_response
+        || upeg_runtime::active_cancellation().is_some_and(|token| token.is_cancelled())
+    {
+        return Ok(Value::Null);
     }
+    let (text, is_error, structured_content) = match outcome {
+        Outcome::Success(success) => {
+            let text = crate::domain::execution::dispatch::success_primary_text(&success);
+            (text, false, success.to_canonical_json())
+        }
+        Outcome::Failure(failure) => {
+            // Both text-only and structured clients receive the command's diagnostics.
+            let text = crate::domain::execution::dispatch::failure_text(&failure);
+            let structured_content = failure.to_canonical_json();
+            (text, true, structured_content)
+        }
+        Outcome::NotFound => return Err(method_not_found_with_hint(name, surface)),
+    };
+
+    let mut result = json!({ "content": [{ "type": "text" }] });
+    result["content"][0]["text"] = Value::String(text);
+    result["structuredContent"] = structured_content;
     if is_error {
         result["isError"] = Value::Bool(true);
     }
@@ -630,36 +627,40 @@ pub(crate) fn read_line_capped<R: std::io::BufRead>(
 /// Returns when stdin reaches EOF.
 pub fn serve(board: Option<BoardKey>) {
     let stdin = std::io::stdin();
-    // Deliberately the `Stdout` handle, NOT `stdout().lock()`: the
-    // deferred import loader writes its `tools/list_changed`
-    // notification from another thread, and a lock held for the whole
-    // session would deadlock it. `Stdout`'s `Write` impl takes the lock
-    // per call (`write_fmt` for a whole `writeln!`), so frames from the
-    // two threads still never interleave mid-line.
+    // Stdout locks one whole writeln! at a time so the import worker
+    // can send list_changed while the main loop waits for input.
     let mut out = std::io::stdout();
     let mut reader = stdin.lock();
     let _status_guard = upeg_runtime::mark_mcp_active();
 
-    if let Some(host) = crate::infrastructure::attach::current_host().filter(|_| board.is_none()) {
+    let is_import_child = upeg_sources::mcp_import::is_mcp_import_child();
+    let host = (!is_import_child && board.is_none())
+        .then(crate::infrastructure::attach::current_host)
+        .flatten();
+    if let Some(host) = host {
         spawn_heartbeat_thread(host.clone(), "mcp");
-        proxy::proxy_loop(&mut reader, &mut out, &host, board.as_ref());
+        proxy::proxy_loop(
+            &mut reader,
+            &mut out,
+            &host,
+            board.as_ref(),
+            Some(std::io::stdout()),
+        );
     } else {
         // In-process lane only: this stdio server is the long-lived
         // process that owns its Toolbox, so it registers MCP imports
         // itself. The proxy lane above skips it — the host already
         // imported them (`upeg_sources::mcp_import` module docs).
         let gate = std::sync::Arc::new(InitializeGate::default());
-        // Dropped on the spot, which detaches the thread. This lane must
-        // never join it: a stdio session ends at stdin EOF, which can
-        // arrive while the loader is still inside its bounded
-        // spawn+handshake attempts against an unreachable upstream, and
-        // joining there would hold `upeg mcp` open for that whole window.
-        // The loader owns nothing that outlives the process.
-        drop(spawn_deferred_import_load(
-            crate::infrastructure::mcp_imports::reexport_policy_from_env(),
-            std::sync::Arc::clone(&gate),
-            std::io::stdout(),
-        ));
+        // An import subprocess serves its own tools without following the discovery
+        // record back to its parent or emitting a nested import notification.
+        if !is_import_child {
+            drop(spawn_deferred_import_load(
+                crate::infrastructure::mcp_imports::reexport_policy_from_env(),
+                std::sync::Arc::clone(&gate),
+                std::io::stdout(),
+            ));
+        }
         // Same destination as `out`, held separately because the
         // progress frames are written from the invoker's reader threads.
         let log = McpLogWriter::new(std::sync::Arc::new(
@@ -791,15 +792,11 @@ fn spawn_heartbeat_thread(
 /// The tool a request is asking to call, when it is a well-formed
 /// `tools/call`. `None` for every other method — nothing else has a
 /// running tool to report progress for.
-fn tools_call_target(request: &Value) -> Option<String> {
+fn tools_call_target(request: &Value) -> Option<&str> {
     if request.get(FIELD_METHOD).and_then(Value::as_str)? != METHOD_TOOLS_CALL {
         return None;
     }
-    request
-        .get(FIELD_PARAMS)?
-        .get(PARAMS_NAME)?
-        .as_str()
-        .map(str::to_string)
+    request.get(FIELD_PARAMS)?.get(PARAMS_NAME)?.as_str()
 }
 
 /// Answer one request, streaming live tool output as log notifications
@@ -860,13 +857,13 @@ fn handle_with_log_in(
     log: Option<&McpLogWriter>,
     board_state: Option<&upeg_sources::pegboard::PegboardState>,
 ) -> Option<Value> {
-    match (log, tools_call_target(&request)) {
-        (Some(log), Some(tool_id)) => {
-            upeg_runtime::with_progress_sink(log.progress_sink(&tool_id), || {
-                handle_in_lane(request, caller, board, Some(log), board_state)
-            })
-        }
-        _ => handle_in_lane(request, caller, board, log, board_state),
+    let progress = log.and_then(|log| log.progress_sink(tools_call_target(&request)?));
+    if let Some(sink) = progress {
+        upeg_runtime::with_progress_sink(sink, || {
+            handle_in_lane(request, caller, board, log, board_state)
+        })
+    } else {
+        handle_in_lane(request, caller, board, log, board_state)
     }
 }
 

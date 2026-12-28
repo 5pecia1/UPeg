@@ -8,47 +8,47 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
-use upeg_core::ToolkitMeta;
+use upeg_core::RuntimeToolkitMeta;
 
-use crate::dispatch::ToolDispatcher;
+use crate::dispatch::RuntimeDispatcherEntry;
 
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static ACTIVE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static ACTIVE_READS: AtomicUsize = AtomicUsize::new(0);
 static BLOCKED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static ACTIVE_ROOT: OnceLock<Mutex<Option<std::path::PathBuf>>> = OnceLock::new();
-static PROJECT_TOOLKITS: OnceLock<Mutex<HashMap<String, &'static ToolkitMeta>>> = OnceLock::new();
+static PROJECT_TOOLKITS: OnceLock<Mutex<HashMap<String, Arc<RuntimeToolkitMeta>>>> =
+    OnceLock::new();
 thread_local! { static TRANSITION_OWNER: Cell<bool> = const { Cell::new(false) }; }
 thread_local! { static READ_DEPTH: Cell<usize> = const { Cell::new(0) }; }
 thread_local! { static CALL_DEPTH: Cell<usize> = const { Cell::new(0) }; }
 
-fn project_toolkits() -> &'static Mutex<HashMap<String, &'static ToolkitMeta>> {
+fn project_toolkits() -> &'static Mutex<HashMap<String, Arc<RuntimeToolkitMeta>>> {
     PROJECT_TOOLKITS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn set_project_toolkit_meta(meta: ToolkitMeta) {
+pub fn set_project_toolkit_meta(meta: RuntimeToolkitMeta) {
     meta.assert_valid();
-    let leaked = Box::leak(Box::new(meta));
     project_toolkits()
         .lock()
         .expect("project toolkits poisoned")
-        .insert(leaked.id.to_string(), leaked);
+        .insert(meta.id.clone(), Arc::new(meta));
 }
 
-pub fn project_toolkit_meta(id: &str) -> Option<&'static ToolkitMeta> {
-    project_toolkits().lock().ok()?.get(id).copied()
+pub fn project_toolkit_meta(id: &str) -> Option<Arc<RuntimeToolkitMeta>> {
+    project_toolkits().lock().ok()?.get(id).cloned()
 }
 
-pub fn project_toolkit_metas() -> Vec<&'static ToolkitMeta> {
+pub fn project_toolkit_metas() -> Vec<Arc<RuntimeToolkitMeta>> {
     project_toolkits()
         .lock()
-        .map(|metas| metas.values().copied().collect())
+        .map(|metas| metas.values().cloned().collect())
         .unwrap_or_default()
 }
 
-pub fn take_project_toolkits() -> HashMap<String, &'static ToolkitMeta> {
+pub fn take_project_toolkits() -> HashMap<String, Arc<RuntimeToolkitMeta>> {
     std::mem::take(
         &mut *project_toolkits()
             .lock()
@@ -56,7 +56,9 @@ pub fn take_project_toolkits() -> HashMap<String, &'static ToolkitMeta> {
     )
 }
 
-pub fn restore_project_toolkits(metas: impl IntoIterator<Item = (String, &'static ToolkitMeta)>) {
+pub fn restore_project_toolkits(
+    metas: impl IntoIterator<Item = (String, Arc<RuntimeToolkitMeta>)>,
+) {
     *project_toolkits()
         .lock()
         .expect("project toolkits poisoned") = metas.into_iter().collect();
@@ -188,33 +190,38 @@ impl Drop for ActiveCallGuard {
 
 #[derive(Clone)]
 pub struct ProjectToolSnapshot {
-    id: &'static str,
+    id: String,
     previous_tool: Option<crate::toolbox::RuntimeToolEntry>,
-    previous_dispatcher: Option<ToolDispatcher>,
+    previous_dispatcher: Option<RuntimeDispatcherEntry>,
     previous_provenance: crate::ToolProvenance,
     previous_approval: crate::ToolApprovalPolicy,
     previous_credentials: Vec<String>,
     previous_requirements: Option<crate::execution_requirements::ToolExecutionRequirements>,
-    previous_embed_url: Option<&'static str>,
+    previous_embed_url: Option<String>,
     previous_selectors: Vec<crate::SelectorBinding>,
     previous_settings: crate::ControlledEmbedSettings,
     previous_triggers: Vec<crate::TriggerBinding>,
 }
 
 impl ProjectToolSnapshot {
-    pub fn id(&self) -> &'static str {
-        self.id
+    pub fn id(&self) -> &str {
+        &self.id
     }
-    pub fn take(id: &'static str) -> Self {
+    pub fn take(id: &str) -> Self {
+        let previous_tool = crate::toolbox::take_runtime_tool(id);
+        let previous_provenance = previous_tool
+            .as_ref()
+            .and_then(crate::toolbox::RuntimeToolEntry::mcp_provenance)
+            .unwrap_or_else(|| crate::tool_provenance(id));
         let snapshot = Self {
-            id,
-            previous_tool: crate::toolbox::take_runtime_tool(id),
+            id: id.to_owned(),
+            previous_tool,
             previous_dispatcher: crate::dispatch::take_runtime_dispatcher(id),
-            previous_provenance: crate::tool_provenance(id),
+            previous_provenance,
             previous_approval: crate::tool_approval_policy(id),
             previous_credentials: crate::tool_credential_names(id),
             previous_requirements: crate::execution_requirements::tool_execution_requirements(id),
-            previous_embed_url: crate::embed_url_for(id),
+            previous_embed_url: crate::embed::registered_embed_url_for(id),
             previous_selectors: crate::selector_bindings_for(id),
             previous_settings: crate::controlled_embed_settings_for(id),
             previous_triggers: crate::trigger_bindings_for(id),
@@ -226,36 +233,47 @@ impl ProjectToolSnapshot {
     pub fn previous_source_label(&self) -> Option<String> {
         self.previous_tool
             .as_ref()
+            .filter(|tool| tool.is_registered())
             .map(|_| self.previous_provenance.label())
     }
 
     pub fn restore(self) {
-        crate::toolbox::take_runtime_tool(self.id);
-        crate::dispatch::take_runtime_dispatcher(self.id);
-        clear_sidecars(self.id);
+        let id = &self.id;
+        crate::toolbox::take_runtime_tool(id);
+        crate::dispatch::take_runtime_dispatcher(id);
+        clear_sidecars(id);
+        let previous_mcp = self
+            .previous_tool
+            .as_ref()
+            .is_some_and(crate::toolbox::RuntimeToolEntry::is_mcp);
         if let Some(entry) = self.previous_tool {
-            crate::toolbox_add_tool_with_translations(entry.meta.clone(), entry.translations);
+            if !entry.is_registered() {
+                return;
+            }
+            crate::toolbox::restore_runtime_tool(id.clone(), entry);
         }
         if let Some(dispatcher) = self.previous_dispatcher {
-            crate::dispatch::restore_runtime_dispatcher(self.id, dispatcher);
+            crate::dispatch::restore_runtime_dispatcher(id.clone(), dispatcher);
         }
-        crate::register_tool_provenance(self.id, self.previous_provenance);
-        crate::set_tool_approval_policy(self.id, self.previous_approval);
-        crate::set_tool_credential_names(self.id, self.previous_credentials);
+        if !previous_mcp && self.previous_provenance != crate::ToolProvenance::Local {
+            crate::register_tool_provenance(id, self.previous_provenance);
+        }
+        crate::set_tool_approval_policy(id, self.previous_approval);
+        crate::set_tool_credential_names(id, self.previous_credentials);
         crate::execution_requirements::set_tool_execution_requirements(
-            self.id,
+            id,
             self.previous_requirements,
         );
         if let Some(url) = self.previous_embed_url {
-            crate::register_embed_url(self.id, url);
+            crate::register_embed_url(id, &url);
         }
-        crate::set_selector_bindings(self.id, self.previous_selectors);
-        crate::set_controlled_embed_settings(self.id, self.previous_settings);
-        crate::set_trigger_bindings(self.id, self.previous_triggers);
+        crate::set_selector_bindings(id, self.previous_selectors);
+        crate::set_controlled_embed_settings(id, self.previous_settings);
+        crate::set_trigger_bindings(id, self.previous_triggers);
     }
 }
 
-fn clear_sidecars(id: &'static str) {
+fn clear_sidecars(id: &str) {
     crate::clear_tool_provenance(id);
     crate::set_tool_approval_policy(id, crate::ToolApprovalPolicy::none());
     crate::set_tool_credential_names(id, Vec::new());

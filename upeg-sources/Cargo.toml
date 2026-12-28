@@ -23,6 +23,9 @@ upeg-runtime = { workspace = true }
 upeg-toolkit-native.workspace = true
 upeg-wasm = { workspace = true, optional = true }
 
+[target.'cfg(any(unix, windows))'.dependencies]
+command-group = { workspace = true, features = ["with-tokio"] }
+
 [features]
 default = []
 wasm-plugin = ["dep:upeg-wasm", "upeg-loader/wasm"]

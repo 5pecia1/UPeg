@@ -15,6 +15,8 @@
 #[cfg(any(feature = "media", feature = "qr"))]
 use serde::Deserialize as _;
 use serde_json::Value;
+#[cfg(feature = "media")]
+use std::borrow::Cow;
 use std::sync::OnceLock;
 #[cfg(any(feature = "media", feature = "qr"))]
 use upeg_core::FileValue;
@@ -500,11 +502,7 @@ fn register_time_dispatchers() {
             Ok(secs) => secs,
             Err(message) => return tool_failure("tool_error", message),
         };
-        let iso = match crate::iso_now().map_err(std::string::ToString::to_string) {
-            Ok(iso) => iso,
-            Err(message) => return tool_failure("tool_error", message),
-        };
-        time_epoch_success(secs, iso)
+        time_epoch_success(secs, crate::toolkits::time::format_iso_utc(secs))
     });
 }
 
@@ -583,6 +581,55 @@ fn structured_success(primary_output_id: &str, outputs: Vec<OutputEntry>) -> Too
 }
 
 #[cfg(feature = "media")]
+fn register_file_dispatcher(
+    id: &'static str,
+    run: impl Fn(DispatchArgs<'_>) -> Result<FileValue, String> + Send + Sync + 'static,
+) {
+    register_runtime_dispatcher(id, move |args| {
+        let file = match run(args) {
+            Ok(file) => file,
+            Err(message) => return tool_failure("tool_error", message),
+        };
+        // A single File field is necessarily the primary. Preserve its metadata
+        // and move the bytes straight into the result, without a base64 round trip.
+        if let Some(meta) = toolbox_tool(id)
+            && let [field] = meta.output_spec.fields.as_slice()
+            && field.kind == OutputKind::File
+        {
+            return structured_success(
+                &field.name,
+                vec![OutputEntry {
+                    id: field.name.clone(),
+                    label: field.label.clone(),
+                    kind: OutputKind::File,
+                    value: OutputValue::File(file),
+                }],
+            );
+        }
+        tool_failure(
+            "output_conversion_error",
+            format!("expected one File output for `{id}`"),
+        )
+    });
+}
+
+#[cfg(feature = "media")]
+fn image_options(args: DispatchArgs<'_>) -> Result<crate::ImageConversionOptions, String> {
+    crate::ImageConversionOptions::new_extended(
+        read_str(args, "output_format"),
+        read_usize(args, "jpeg_quality", crate::IMAGE_CONVERT_DEFAULT_QUALITY)?,
+        args.get("background")
+            .and_then(Value::as_str)
+            .unwrap_or(crate::IMAGE_CONVERT_DEFAULT_BACKGROUND),
+        read_usize(args, "svg_width", crate::IMAGE_CONVERT_DEFAULT_SVG_WIDTH)?,
+        read_f64(args, "ai_dpi", crate::PDF_TO_IMAGES_DEFAULT_DPI)?,
+        args.get("vector_preset")
+            .and_then(Value::as_str)
+            .unwrap_or("poster"),
+    )
+}
+
+#[cfg(feature = "media")]
 fn register_media_dispatchers() {
     #[cfg(not(target_arch = "wasm32"))]
     register_runtime_dispatcher(crate::FILE_METADATA_TOOL_ID, |args| {
@@ -599,20 +646,11 @@ fn register_media_dispatchers() {
             Err(message) => tool_failure("tool_error", message),
         }
     });
-    register_single_output_dispatcher(crate::IMAGE_CONVERT_TOOL_ID, |args| {
-        crate::image_convert(
-            &read_file(args, "input")?,
-            read_str(args, "output_format"),
-            read_usize(args, "jpeg_quality", crate::IMAGE_CONVERT_DEFAULT_QUALITY)?,
-            args.get("background")
-                .and_then(Value::as_str)
-                .unwrap_or(crate::IMAGE_CONVERT_DEFAULT_BACKGROUND),
-            read_usize(args, "svg_width", crate::IMAGE_CONVERT_DEFAULT_SVG_WIDTH)?,
+    register_file_dispatcher(crate::IMAGE_CONVERT_TOOL_ID, |args| {
+        crate::image_convert_file(
+            Cow::Owned(read_file(args, "input")?),
+            image_options(args)?,
             read_usize(args, "max_output_bytes", crate::MAX_MEDIA_OUTPUT_BYTES)?,
-            read_f64(args, "ai_dpi", crate::PDF_TO_IMAGES_DEFAULT_DPI)?,
-            args.get("vector_preset")
-                .and_then(Value::as_str)
-                .unwrap_or("poster"),
         )
     });
     register_single_output_dispatcher(crate::PDF_INSPECT_TOOL_ID, |args| {
@@ -686,44 +724,35 @@ fn register_media_dispatchers() {
             ],
         )
     });
-    register_single_output_dispatcher(crate::IMAGES_CONVERT_TOOL_ID, |args| {
-        crate::images_convert(
+    register_file_dispatcher(crate::IMAGES_CONVERT_TOOL_ID, |args| {
+        crate::images_convert_file(
             &read_file(args, "images")?,
-            read_str(args, "output_format"),
-            read_usize(args, "jpeg_quality", crate::IMAGE_CONVERT_DEFAULT_QUALITY)?,
-            args.get("background")
-                .and_then(Value::as_str)
-                .unwrap_or(crate::IMAGE_CONVERT_DEFAULT_BACKGROUND),
-            read_usize(args, "svg_width", crate::IMAGE_CONVERT_DEFAULT_SVG_WIDTH)?,
+            image_options(args)?,
             read_usize(
                 args,
                 "max_output_bytes",
                 crate::IMAGES_CONVERT_DEFAULT_MAX_OUTPUT_BYTES,
             )?,
-            read_f64(args, "ai_dpi", crate::PDF_TO_IMAGES_DEFAULT_DPI)?,
-            args.get("vector_preset")
-                .and_then(Value::as_str)
-                .unwrap_or("poster"),
         )
     });
-    register_single_output_dispatcher(crate::IMAGE_TO_PDF_TOOL_ID, |args| {
-        crate::image_to_pdf(
+    register_file_dispatcher(crate::IMAGE_TO_PDF_TOOL_ID, |args| {
+        crate::image_to_pdf_file(
             &read_file(args, "input")?,
             read_usize(args, "max_output_bytes", crate::MAX_MEDIA_OUTPUT_BYTES)?,
         )
     });
-    register_single_output_dispatcher(crate::PDF_TO_IMAGES_TOOL_ID, |args| {
-        crate::pdf_to_images(
-            &read_file(args, "input")?,
+    register_file_dispatcher(crate::PDF_TO_IMAGES_TOOL_ID, |args| {
+        crate::pdf_to_images_file(
+            Cow::Owned(read_file(args, "input")?),
             read_f64(args, "dpi", crate::PDF_TO_IMAGES_DEFAULT_DPI)?,
             read_usize(args, "max_output_bytes", crate::MAX_MEDIA_OUTPUT_BYTES)?,
         )
     });
-    register_single_output_dispatcher(crate::PDF_EXTRACT_IMAGES_TOOL_ID, |args| {
-        crate::pdf_extract_images(&read_file(args, "input")?)
+    register_file_dispatcher(crate::PDF_EXTRACT_IMAGES_TOOL_ID, |args| {
+        crate::pdf_extract_images_to_file(&read_file(args, "input")?)
     });
-    register_single_output_dispatcher(crate::PPTX_EXTRACT_IMAGES_TOOL_ID, |args| {
-        crate::pptx_extract_images(&read_file(args, "input")?)
+    register_file_dispatcher(crate::PPTX_EXTRACT_IMAGES_TOOL_ID, |args| {
+        crate::pptx_extract_images_to_file(&read_file(args, "input")?)
     });
 }
 

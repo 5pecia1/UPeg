@@ -8,6 +8,7 @@ This is a check at command boundaries, not a filesystem quota.
 import decimal
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -58,7 +59,13 @@ def main():
             fail(f"cannot measure {target!r}: {error}")
             return False
         if size > limit_bytes:
-            fail(f"{target!r} uses {size} allocated bytes, exceeding the {limit_bytes}-byte budget; free space manually before retrying")
+            message = f"{target!r} uses {size} allocated bytes, exceeding {limit_bytes}-byte budget"
+            sweep_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci", "target-sweep.sh")
+            if os.path.isfile(sweep_script):
+                preview = f"just target-sweep-plan {shlex.quote(target)}"
+                message += f"; preview reclaimable files with {preview}"
+            message += "; free space manually before retrying"
+            fail(message)
             return False
         return True
 

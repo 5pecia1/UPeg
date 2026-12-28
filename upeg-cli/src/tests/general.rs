@@ -150,14 +150,15 @@ fn cli_media_image_to_pdf_call_creates_a_pdf() {
 fn dynamic_toolkit_tool_route_dispatches_runtime_tools() {
     let id = "dyn.echo";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "dyn",
+        id: id.into(),
+        toolkit: "dyn".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "dyn")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Dynamic route echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Dynamic route echo".into(),
         input_spec: upeg_core::InputSpec::try_from(&serde_json::json!({
             "type": "object",
             "properties": { "input": { "type": "string" } },
@@ -172,8 +173,8 @@ fn dynamic_toolkit_tool_route_dispatches_runtime_tools() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
         Ok(args
@@ -191,14 +192,15 @@ fn dynamic_toolkit_tool_route_dispatches_runtime_tools() {
 fn dynamic_toolkit_tool_route_uses_structured_keys_for_dotted_segments() {
     let id = "github.com.admin.tools.echo_cli";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "github.com",
+        id: id.into(),
+        toolkit: "github.com".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "github.com")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Dotted dynamic route echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Dotted dynamic route echo".into(),
         input_spec: upeg_core::InputSpec::try_from(&serde_json::json!({
             "type": "object",
             "properties": { "input": { "type": "string" } },
@@ -213,8 +215,8 @@ fn dynamic_toolkit_tool_route_uses_structured_keys_for_dotted_segments() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
         Ok(args
@@ -245,14 +247,15 @@ fn dynamic_toolkit_tool_route_injects_board_context() {
         project_manifest: Some("/tmp/upeg-cli-board/upeg.toml".into()),
     });
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "dyn",
+        id: id.into(),
+        toolkit: "dyn".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "dyn")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Dynamic route context echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Dynamic route context echo".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -262,8 +265,8 @@ fn dynamic_toolkit_tool_route_injects_board_context() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &["cli-board"],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: vec!["cli-board".into()],
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
         let context = args
@@ -335,14 +338,15 @@ fn credential_add_stores_only_references() {
 /// stamped into `_upeg`.
 fn register_context_echo_tool(id: &'static str, toolkit: &'static str) {
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit,
+        id: id.into(),
+        toolkit: toolkit.into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, toolkit)
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Trigger context echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Trigger context echo".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -352,8 +356,8 @@ fn register_context_echo_tool(id: &'static str, toolkit: &'static str) {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
         let context = args
@@ -378,12 +382,12 @@ fn trigger_fire_stamps_the_first_declared_binding_label() {
         ID,
         vec![
             upeg_runtime::TriggerBinding {
-                tool_id: ID,
+                tool_id: ID.to_owned(),
                 source: upeg_runtime::TriggerSource::File.as_str().into(),
                 condition: Some("/tmp/first.txt".into()),
             },
             upeg_runtime::TriggerBinding {
-                tool_id: ID,
+                tool_id: ID.to_owned(),
                 source: upeg_runtime::TriggerSource::Clipboard.as_str().into(),
                 condition: None,
             },
@@ -411,14 +415,15 @@ fn trigger_fire_without_bindings_does_not_stamp_a_label() {
 fn trigger_runtime_runs_supported_schedules_and_reports_host_diagnostics() {
     let id = "trig.runtime";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "trig",
+        id: id.into(),
+        toolkit: "trig".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "trig")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Trigger runtime echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Trigger runtime echo".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -428,20 +433,20 @@ fn trigger_runtime_runs_supported_schedules_and_reports_host_diagnostics() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |_args| Ok("ran".to_string()));
     upeg_runtime::set_trigger_bindings(
         id,
         vec![
             upeg_runtime::TriggerBinding {
-                tool_id: id,
+                tool_id: id.to_owned(),
                 source: "schedule".into(),
                 condition: Some("now".into()),
             },
             upeg_runtime::TriggerBinding {
-                tool_id: id,
+                tool_id: id.to_owned(),
                 source: "hotkey".into(),
                 condition: Some("ctrl+shift+u".into()),
             },
@@ -465,14 +470,15 @@ fn trigger_runtime_rejects_tools_not_on_the_cli_surface() {
 
     let id = "trig.runtime_http_only";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "trig",
+        id: id.into(),
+        toolkit: "trig".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "trig")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "HTTP-only trigger runtime guard",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "HTTP-only trigger runtime guard".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -482,8 +488,8 @@ fn trigger_runtime_rejects_tools_not_on_the_cli_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |_args| {
         CALLS.fetch_add(1, Ordering::SeqCst);
@@ -492,7 +498,7 @@ fn trigger_runtime_rejects_tools_not_on_the_cli_surface() {
     upeg_runtime::set_trigger_bindings(
         id,
         vec![upeg_runtime::TriggerBinding {
-            tool_id: id,
+            tool_id: id.to_owned(),
             source: "schedule".into(),
             condition: Some("now".into()),
         }],
@@ -517,14 +523,15 @@ fn trigger_runtime_runs_file_and_directory_path_adapters() {
 
     let id = "trig.path";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "trig",
+        id: id.into(),
+        toolkit: "trig".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "trig")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Trigger path echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Trigger path echo".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -534,8 +541,8 @@ fn trigger_runtime_runs_file_and_directory_path_adapters() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
         Ok(args
@@ -548,12 +555,12 @@ fn trigger_runtime_runs_file_and_directory_path_adapters() {
         id,
         vec![
             upeg_runtime::TriggerBinding {
-                tool_id: id,
+                tool_id: id.to_owned(),
                 source: "file".into(),
                 condition: Some(file.display().to_string()),
             },
             upeg_runtime::TriggerBinding {
-                tool_id: id,
+                tool_id: id.to_owned(),
                 source: "directory".into(),
                 condition: Some(root.display().to_string()),
             },
@@ -740,14 +747,15 @@ fn tool_list_surface_filter_excludes_non_matching_tools() {
     // but not under --surface cli.
     let id = "test.iter49.http_only_view";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -757,8 +765,8 @@ fn tool_list_surface_filter_excludes_non_matching_tools() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
     let cli_out = run(parse(&["upeg", "tool", "list"])).unwrap();
     let http_out = run(parse(&["upeg", "tool", "list", "--surface", "http"])).unwrap();

@@ -1,5 +1,28 @@
 use super::*;
 
+use std::io::Write as _;
+use std::process::Command;
+use upeg_toolkit_catalog::NativeArtifact;
+
+use crate::artifact::{artifact_dir, verified_file};
+use crate::process::{EXIFTOOL_DIR_ENV, request_bytes, set_sidecar_resources};
+#[cfg(unix)]
+use crate::process::{execute, execute_with_timeout};
+
+#[test]
+fn borrowed_request_preserves_native_wire_bytes() {
+    let args = serde_json::json!({
+        "z": "line 1\nline 2\t\"한글\"\\",
+        "a": [null, true, false, -0.0, 1.932e-7_f64, u64::MAX],
+        "nested": {"b": 1, "a": 2}
+    });
+    let previous = serde_json::json!({"abi_digest": "abi", "tool_id": "num.test", "args": args});
+    let mut expected = serde_json::to_vec(&previous).expect("serialize original wrapper");
+    expected.push(b'\n');
+    let actual = request_bytes("abi", "num.test", &args).expect("serialize borrowed wrapper");
+    assert_eq!(actual, expected);
+}
+
 #[test]
 fn exiftool_resources_are_configured_only_for_file_metadata() {
     let mut command = Command::new("sidecar");
@@ -219,7 +242,8 @@ fn simultaneous_first_local_catalog_loads_preserve_the_verified_cache() {
             let start = Arc::clone(&start);
             std::thread::spawn(move || {
                 start.wait();
-                load_catalog_from_local(&root, &abi, &source).map(|catalog| catalog.catalog_digest)
+                load_catalog_from_local(&root, &abi, &source)
+                    .map(|catalog| catalog.catalog_digest.clone())
             })
         })
         .collect();
@@ -537,4 +561,256 @@ fn remote_catalog_backoff_skips_the_second_request() {
         "no request inside the back-off window"
     );
     assert_eq!(second.to_string(), first.to_string());
+}
+
+#[test]
+fn verifies_exact_compressed_and_expanded_lengths_before_install() {
+    let cache = tempfile::tempdir().expect("cache");
+    let source = tempfile::tempdir().expect("local release");
+    let (expected, bytes) = artifact("https://example.invalid/pack.gz".into(), b"abc");
+    fs::write(source.path().join("pack.gz"), &bytes).expect("write artifact");
+    for wrong in [
+        NativeArtifact {
+            size: expected.size - 1,
+            ..expected.clone()
+        },
+        NativeArtifact {
+            size: expected.size + 1,
+            ..expected.clone()
+        },
+        NativeArtifact {
+            expanded_size: 2,
+            ..expected.clone()
+        },
+        NativeArtifact {
+            expanded_size: 4,
+            ..expected
+        },
+    ] {
+        assert!(matches!(
+            install_from_source(cache.path(), "abi", "num", &wrong, Some(source.path())),
+            Err(NativeError::Integrity)
+        ));
+        assert!(
+            last_compatible_from_source(cache.path(), "abi", "num", Some(source.path())).is_none()
+        );
+    }
+}
+
+#[test]
+fn rejects_download_with_valid_prefix_and_extra_bytes() {
+    let root = tempfile::tempdir().expect("cache");
+    let (mut expected, mut bytes) = artifact(String::new(), b"verified payload");
+    bytes.push(b'x');
+    let (url, server) = serve_once(bytes);
+    expected.url = url;
+    assert!(matches!(
+        install_from_source(root.path(), "abi", "num", &expected, None),
+        Err(NativeError::Integrity)
+    ));
+    server.join().expect("server finishes");
+    assert!(last_compatible_from_source(root.path(), "abi", "num", None).is_none());
+}
+
+#[test]
+fn concurrent_installs_of_one_artifact_share_the_download() {
+    let root = tempfile::tempdir().expect("cache");
+    let (mut expected, bytes) = artifact(String::new(), b"verified payload");
+    let (url, server) = serve_once(bytes);
+    expected.url = url;
+    let start = Barrier::new(2);
+    let install = || {
+        start.wait();
+        install_from_source(root.path(), "abi", "num", &expected, None)
+            .expect("both installs reuse the same verified artifact")
+    };
+    std::thread::scope(|scope| {
+        let first = scope.spawn(install);
+        let second = install();
+        assert_eq!(first.join().expect("install finishes"), second);
+        assert!(verified_file(&second, &expected));
+    });
+    server.join().expect("server finishes");
+}
+
+#[test]
+fn remote_catalog_hits_share_verified_snapshot() {
+    let cache = tempfile::tempdir().expect("cache");
+    let source = tempfile::tempdir().expect("catalog fixture");
+    let (abi, bytes) = write_valid_local_catalog(source.path());
+    let identity = format!("remote:test:{}", source.path().display());
+    let cached = catalog_cache_path(cache.path(), &identity);
+    atomic_write(&cached, &bytes).expect("stage verified disk cache");
+    let first = load_remote_catalog(cache.path(), &abi, "", &identity).expect("disk catalog");
+    fs::remove_file(cached).expect("remove disk catalog");
+    let second = load_remote_catalog(cache.path(), &abi, "", &identity).expect("memory catalog");
+    assert!(Arc::ptr_eq(&first, &second));
+}
+
+#[test]
+fn unchanged_local_catalog_keeps_the_cached_file_and_repairs_missing_cache() {
+    let cache = tempfile::tempdir().expect("cache");
+    let source = tempfile::tempdir().expect("catalog fixture");
+    let (abi, bytes) = write_valid_local_catalog(source.path());
+    let cached = catalog_cache_path(cache.path(), &source_identity_for(Some(source.path())));
+    load_catalog_from_local(cache.path(), &abi, source.path()).expect("load local catalog");
+    let stamp = std::time::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
+    fs::File::open(&cached)
+        .expect("open cached catalog")
+        .set_modified(stamp)
+        .expect("stamp cache");
+    load_catalog_from_local(cache.path(), &abi, source.path()).expect("reuse local catalog");
+    assert_eq!(fs::metadata(&cached).unwrap().modified().unwrap(), stamp);
+    fs::remove_file(&cached).expect("remove disk catalog");
+    load_catalog_from_local(cache.path(), &abi, source.path()).expect("refresh local disk catalog");
+    assert_eq!(fs::read(cached).expect("cached bytes"), bytes);
+}
+
+#[cfg(unix)]
+fn cancel_fixture(command: &str, args: serde_json::Value) -> upeg_core::ToolFailure {
+    use std::os::unix::fs::PermissionsExt as _;
+    use upeg_runtime::{CancellationToken, with_cancellation};
+
+    let _exec = exec_fixture_guard();
+    let root = tempfile::tempdir().expect("temp script");
+    let path = root.path().join("cancel.sh");
+    fs::write(
+        &path,
+        format!("#!/bin/sh\nprintf '%s' \"$$\" > \"$0.pid\"\n{command}\n"),
+    )
+    .expect("write script");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).expect("chmod script");
+    let token = CancellationToken::new();
+    let thread = {
+        let token = token.clone();
+        let path = path.clone();
+        std::thread::spawn(move || {
+            with_cancellation(token, || {
+                execute_with_timeout(&path, "abi", "num.test", &args, Duration::from_secs(4))
+            })
+        })
+    };
+    let pid_path = path.with_extension("sh.pid");
+    let descendant_path = path.with_extension("sh.descendant");
+    let expected_ready = if command.contains(".descendant") {
+        &descendant_path
+    } else {
+        &pid_path
+    };
+    let marker_deadline = Instant::now() + Duration::from_secs(2);
+    while fs::metadata(expected_ready).map_or(true, |metadata| metadata.len() == 0)
+        && Instant::now() < marker_deadline
+    {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let before = Instant::now();
+    token.cancel();
+    let error = thread
+        .join()
+        .expect("dispatch thread")
+        .expect_err("cancelled sidecar");
+    assert!(
+        before.elapsed() < Duration::from_secs(1),
+        "cancel must interrupt pending pipe I/O"
+    );
+    assert!(
+        expected_ready.exists(),
+        "sidecar must have started before cancellation"
+    );
+    #[cfg(target_os = "linux")]
+    {
+        let pid = fs::read_to_string(pid_path).expect("leader pid");
+        assert!(
+            !Path::new("/proc").join(pid).exists(),
+            "sidecar must be reaped"
+        );
+        if let Ok(pid) = fs::read_to_string(descendant_path) {
+            let status = Path::new("/proc").join(pid).join("stat");
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while let Ok(contents) = fs::read_to_string(&status) {
+                if contents
+                    .rsplit_once(") ")
+                    .is_some_and(|(_, state)| state.starts_with('Z'))
+                {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "descendant is still running");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+    let ToolResult::Failure(result) = failure(error) else {
+        panic!("expected a failure envelope");
+    };
+    result
+}
+
+#[cfg(unix)]
+#[test]
+fn cancellation_interrupts_write_to_a_sidecar_that_does_not_read() {
+    let args = serde_json::json!({"input": "x".repeat(2 * 1024 * 1024)});
+    let result = cancel_fixture("sleep 10", args);
+    assert_eq!(result.error.code, "cancelled");
+    assert_eq!(result.error.details.unwrap()["cancelled"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn cancellation_kills_descendant_holding_stdout_after_leader_exits() {
+    let result = cancel_fixture(
+        "IFS= read -r request\nsleep 10 &\nprintf '%s' \"$!\" > \"$0.descendant\"\nexit 0",
+        serde_json::json!({}),
+    );
+    assert_eq!(result.error.code, "cancelled");
+}
+
+#[test]
+fn pre_cancelled_dispatch_requires_no_storage_or_sidecar() {
+    let token = upeg_runtime::CancellationToken::new();
+    token.cancel();
+    let result = upeg_runtime::with_cancellation(token, || {
+        dispatch_native("nonexistent", "nonexistent.test", &serde_json::json!({}))
+    });
+    assert!(matches!(result, Err(NativeError::Cancelled)));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn synchronous_execution_on_a_current_thread_runtime() {
+    let result = execute_with_timeout(
+        Path::new("/bin/true"),
+        "abi",
+        "num.test",
+        &serde_json::json!({}),
+        Duration::from_secs(1),
+    );
+    assert!(matches!(
+        result,
+        Err(NativeError::Process(_) | NativeError::Result(_))
+    ));
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn synchronous_execution_on_a_multi_thread_runtime_and_blocking_pool() {
+    let run = || {
+        execute_with_timeout(
+            Path::new("/bin/true"),
+            "abi",
+            "num.test",
+            &serde_json::json!({}),
+            Duration::from_secs(1),
+        )
+    };
+    assert!(matches!(
+        run(),
+        Err(NativeError::Process(_) | NativeError::Result(_))
+    ));
+    let result = tokio::task::spawn_blocking(run)
+        .await
+        .expect("blocking worker");
+    assert!(matches!(
+        result,
+        Err(NativeError::Process(_) | NativeError::Result(_))
+    ));
 }

@@ -8,7 +8,7 @@ use super::State;
 /// push-placement primitive and becomes the committed layout only on Enter.
 pub struct MoveMode {
     pub board: String,
-    pub tool_id: &'static str,
+    pub tool_id: String,
     pub pin_id: PinId,
     pub target_x: u16,
     pub target_y: u16,
@@ -24,7 +24,7 @@ pub struct MoveMode {
 /// primitive. Only Enter turns the preview into the committed layout.
 pub struct ResizeMode {
     pub board: String,
-    pub tool_id: &'static str,
+    pub tool_id: String,
     pub pin_id: PinId,
     /// Currently previewed span width in board columns.
     pub cols: u16,

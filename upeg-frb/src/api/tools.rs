@@ -4,15 +4,14 @@
 //! `dispatch_tool` runs a tool by id with JSON args — together the
 //! tap→dispatch→render loop the Dart UI drives.
 //!
-//! All return types are `#[frb(non_opaque)]` DTOs with owned `String`
-//! fields. Source `ToolMeta`/`ToolkitMeta` have `&'static str` fields
-//! that can't cross the FFI boundary as borrows — converting to owned
-//! strings is cheap because the underlying static slices never move.
+//! `ToolMeta` and `RuntimeToolkitMeta` own their runtime data.
+//! The `#[frb(non_opaque)]` DTOs copy the fields Dart needs and own
+//! those copies across the FFI boundary.
 
 use upeg_core::{
     ActionBinding, ActionScope, ActionSuccess, FileContent, FileValue, Invoker, OutputEntry,
-    OutputKind, OutputValue, PegboardUnits, PinKind, Source, ToolEffect, ToolError, ToolId,
-    ToolMeta, ToolResult, ToolSuccess, ToolkitMeta,
+    OutputKind, OutputValue, PegboardUnits, PinKind, RuntimeToolkitMeta, Source, ToolEffect,
+    ToolError, ToolId, ToolMeta, ToolResult, ToolSuccess,
 };
 use upeg_runtime::ToolMetaRuntimeExt;
 
@@ -67,12 +66,12 @@ pub struct ToolkitDto {
     pub tags: Vec<String>,
 }
 
-impl From<&'static ToolkitMeta> for ToolkitDto {
-    fn from(meta: &'static ToolkitMeta) -> Self {
+impl From<std::sync::Arc<RuntimeToolkitMeta>> for ToolkitDto {
+    fn from(meta: std::sync::Arc<RuntimeToolkitMeta>) -> Self {
         Self {
-            id: meta.id.to_string(),
-            description: meta.description.to_string(),
-            tags: meta.tags.iter().map(|t| (*t).to_string()).collect(),
+            id: meta.id.clone(),
+            description: meta.description.clone(),
+            tags: meta.tags.clone(),
         }
     }
 }

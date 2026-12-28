@@ -59,9 +59,9 @@ void main() {
             presetJson: '{"input":"0x20"}',
           );
           _expectPins(boardKey, first, second);
-          _expectDispatch(boardKey, first, '16');
-          _expectDispatch(boardKey, second, '32');
-          _expectStoredOutcomes(boardKey, first, second);
+          await _expectDispatch(boardKey, first, '16');
+          await _expectDispatch(boardKey, second, '32');
+          await _expectStoredOutcomes(boardKey, first, second);
 
           fixture.writeAsStringSync(
             jsonEncode({
@@ -82,9 +82,9 @@ void main() {
             hasLength(1),
           );
           _expectPins(boardKey, first, second);
-          _expectStoredOutcomes(boardKey, first, second);
-          _expectDispatch(boardKey, first, '16');
-          _expectDispatch(boardKey, second, '32');
+          await _expectStoredOutcomes(boardKey, first, second);
+          await _expectDispatch(boardKey, first, '16');
+          await _expectDispatch(boardKey, second, '32');
         }
       } finally {
         boot.shutdown();
@@ -122,7 +122,11 @@ void _expectPins(String boardKey, String first, String second) {
   );
 }
 
-void _expectDispatch(String boardKey, String pinId, String expected) {
+Future<void> _expectDispatch(
+  String boardKey,
+  String pinId,
+  String expected,
+) async {
   final result = tools.dispatchTool(
     toolId: _toolId,
     argsJson: '{}',
@@ -132,7 +136,7 @@ void _expectDispatch(String boardKey, String pinId, String expected) {
   );
   expect(result.ok, isTrue);
   expect(result.primaryOutputText.trim(), expected);
-  outcomes.recordLastOutcome(
+  await outcomes.recordLastOutcomeAsync(
     boardKey: boardKey,
     pinId: pinId,
     toolId: _toolId,
@@ -140,7 +144,11 @@ void _expectDispatch(String boardKey, String pinId, String expected) {
   );
 }
 
-void _expectStoredOutcomes(String boardKey, String first, String second) {
+Future<void> _expectStoredOutcomes(
+  String boardKey,
+  String first,
+  String second,
+) async {
   final stored = outcomes.loadLastOutcomes(boardKey: boardKey);
   expect(
     {

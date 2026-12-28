@@ -551,7 +551,7 @@ selector = "#summary"
             outcome.failed
         );
         assert!(
-            outcome.loaded.contains(&TOOL_ID),
+            outcome.loaded.contains(&TOOL_ID.to_owned()),
             "Controlled Embed fixture tool must be loaded: {:?}",
             outcome.loaded
         );

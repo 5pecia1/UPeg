@@ -17,17 +17,12 @@ fn auth_router() -> Router {
 }
 
 fn auth_router_with_cors_origins(web_origins: Vec<String>) -> Router {
-    router_with_state(HttpState {
-        tokens: Arc::new(crate::infrastructure::auth::HostTokens::with_agents(
-            T,
-            Vec::new(),
-        )),
-        skip_origin_guard: false,
-        notifications_enabled: false,
-        origin_policy: Arc::new(
-            cors::OriginPolicy::new(web_origins).expect("test web origins must be valid"),
-        ),
-    })
+    router_with_state(HttpState::new(
+        crate::infrastructure::auth::HostTokens::with_agents(T, Vec::new()),
+        false,
+        false,
+        cors::OriginPolicy::new(web_origins).expect("test web origins must be valid"),
+    ))
 }
 
 async fn body_to_value(body: Body) -> Value {

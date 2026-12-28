@@ -103,3 +103,24 @@ fn current_schema_open_takes_no_write_lock() {
     writer.execute_batch("ROLLBACK").expect("release the lock");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn read_only_revision_detects_a_shared_commit_before_the_writer_closes() {
+    let dir = temp_store_dir("read-only-revision");
+    let path = store_db_path(&dir);
+    assert_eq!(
+        Store::read_change_rev_at(&path).expect("absent store"),
+        None
+    );
+    assert!(!path.exists());
+    let mut writer = Store::open_at(&path).expect("writer");
+    assert_eq!(
+        Store::read_change_rev_at(&path).expect("initial revision"),
+        None
+    );
+    writer.write_tx(|_| Ok(())).expect("commit revision");
+    assert_eq!(
+        Store::read_change_rev_at(&path).expect("shared revision"),
+        Some(1)
+    );
+}

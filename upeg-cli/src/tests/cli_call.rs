@@ -5,14 +5,15 @@ fn register_cli_multi_output_tool(id: &'static str) {
     use upeg_core::{Invoker, OutputEntry, OutputKind, OutputValue, PegboardUnits, PinKind};
 
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test multi output tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test multi output tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -22,8 +23,8 @@ fn register_cli_multi_output_tool(id: &'static str) {
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_runtime_dispatcher(id, |_| {
         upeg_core::ToolResult::Success(

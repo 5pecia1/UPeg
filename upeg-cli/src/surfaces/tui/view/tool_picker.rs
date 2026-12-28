@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use std::collections::BTreeSet;
 
 use ratatui::{
@@ -16,7 +18,7 @@ use super::super::tool_text::ToolText;
 
 pub(super) struct ToolPickerRender<'a> {
     pub(super) state: &'a State,
-    pub(super) tools: &'a [&'static ToolMeta],
+    pub(super) tools: &'a [Arc<ToolMeta>],
     pub(super) mode: ToolPickerMode,
     pub(super) query: &'a str,
     pub(super) cursor: usize,
@@ -68,7 +70,7 @@ pub(super) fn render_tool_picker(frame: &mut Frame, area: Rect, render: ToolPick
         )));
     } else {
         for (idx, tool) in results.iter().enumerate() {
-            let is_pinned = pinned_ids.contains(tool.id);
+            let is_pinned = pinned_ids.contains(tool.id.as_str());
             let is_focused = idx == render.cursor;
             let marker = if is_pinned { pinned_marker } else { "  " };
             let row_style = if is_focused {
@@ -82,7 +84,7 @@ pub(super) fn render_tool_picker(frame: &mut Frame, area: Rect, render: ToolPick
             body.push(Line::from(vec![
                 Span::styled(cursor_chevron.to_string(), row_style),
                 Span::styled(marker.to_string(), row_style),
-                Span::styled(tool.id.to_string(), row_style),
+                Span::styled(tool.id.clone(), row_style),
                 Span::raw("  "),
                 Span::styled(
                     ToolText::new(Some(tool), locale)

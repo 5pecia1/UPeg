@@ -1,20 +1,15 @@
 //! Eager MCP-import registration for long-lived server processes.
 //!
-//! Exactly three lanes call [`load_for_host`]: `upeg host start`
-//! (foreground and `--daemon`), the desktop-embedded host, and the
-//! in-process `upeg mcp` stdio server. Every other lane — one-shot CLI
+//! Three lanes load upstreams: `upeg host start` (foreground and `--daemon`),
+//! the desktop-embedded host, and the in-process `upeg mcp` stdio server.
+//! Other lanes — one-shot CLI
 //! commands, the TUI, and `upeg mcp` while it proxies to a running host
 //! — deliberately skips it so they never spawn upstream subprocesses;
 //! they reach imported tools through the host instead.
 //!
-//! The three lanes do not all load the same way. The two host lanes load
-//! eagerly and synchronously; the in-process `upeg mcp` stdio server
-//! loads through [`spawn_load_for_host`] on a background thread, and
-//! only when [`reexport_policy_from_env`] says some declaration opts
-//! into `reexport = true` — otherwise the imported tools would land on
-//! `ALL_SURFACES_EXCEPT_MCP` and that lane would have spawned every
-//! upstream to list none of them (`upeg_sources::mcp_import` module
-//! docs).
+//! All three load in the background. An explicit host keeps the registrations
+//! until shutdown. The in-process stdio server imports only when a declaration
+//! opts into `reexport = true`, since its tools must be visible on MCP.
 //!
 //! There is no unload and no reload: restarting the host process
 //! re-imports (`upeg_sources::mcp_import` module docs). Failures are
@@ -22,16 +17,8 @@
 //! fatal — a broken upstream declaration must not stop the host from
 //! serving its local Toolbox.
 //!
-//! [`load_and_report_for_host`] is also the single choke point for
-//! upeg's self-import recursion guard (E-6): all three lanes above
-//! funnel through it, so checking
-//! `upeg_sources::mcp_import::is_mcp_import_child()` exactly here
-//! covers every caller without touching each lane individually. A
-//! self-imported `upeg mcp` (`examples/mcp-imports/local.toml`,
-//! `command = "upeg", args = ["mcp"]`) is itself one of these three
-//! lanes when it runs in-process — without the guard it would load
-//! imports again, spawning a grandchild `upeg mcp` that does the same,
-//! forkbombing until the OS process/fd limit kills the tree.
+//! An import subprocess skips nested imports. The stdio entrypoint also
+//! skips host discovery in that subprocess so it serves its local tools.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -39,6 +26,7 @@ use std::task::{Context, Poll};
 
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 use upeg_sources::{DirectoryStatus, McpImportLoad, RuntimeSourceConfig, mcp_import::McpReexport};
 
 use super::discovery::ServerInfo;
@@ -47,13 +35,8 @@ use super::discovery::ServerInfo;
 
 /// Where this process stands in its one-shot MCP-import load.
 ///
-/// Three lanes load imports and every one of them funnels through
-/// [`load_and_report_for_host`], so this phase is written in exactly
-/// one place and read by everything that has to answer "is this host
-/// still bringing imported tools up?": the host's `/healthz`
-/// (`importsPending`), `upeg host status --json` (through that same
-/// `/healthz`), and the desktop status bar (through
-/// `upeg-frb`'s status snapshot).
+/// The host's `/healthz` publishes this phase for polling clients,
+/// including `upeg host status --json` and the desktop status bar.
 ///
 /// The distinction that matters is [`Self::Loading`] vs everything
 /// else. `Loading` is set SYNCHRONOUSLY when a load is scheduled —
@@ -81,9 +64,8 @@ pub enum McpImportPhase {
 }
 
 impl McpImportPhase {
-    /// Are imported tools still on their way? `true` only while a load
-    /// is scheduled or running — a client that sees `false` can trust
-    /// the tool list it just read to be complete.
+    /// Are imported tools still on their way? Once this reads `false`,
+    /// the next tool list includes the registrations from the completed load.
     pub const fn is_pending(self) -> bool {
         matches!(self, Self::Loading)
     }
@@ -297,6 +279,8 @@ pub(crate) fn clear_pending() {
 /// needs. Named constants because `/healthz`, `upeg host status
 /// --json`, and their tests must all spell it the same way.
 pub(crate) const IMPORTS_PENDING_FIELD: &str = "importsPending";
+/// Snapshot returned with an HTTP MCP initialize result.
+pub(crate) const IMPORTS_PENDING_MCP_META: &str = "upeg/importsPending";
 /// JSON key of the detail block that accompanies [`IMPORTS_PENDING_FIELD`].
 pub(crate) const MCP_IMPORTS_FIELD: &str = "mcpImports";
 const PHASE_FIELD: &str = "state";
@@ -384,13 +368,6 @@ fn host_imports_json_from_healthz(healthz: Option<&Value>) -> Value {
 /// `upeg-mcp-imports` worker so both show up the same in a debugger.
 const LOADER_THREAD_NAME: &str = "upeg-mcp-imports";
 
-/// Register every declared upstream MCP server from the environment's
-/// configured import directory. Blocking: each upstream spawn is bounded
-/// by the import layer's own timeouts.
-pub(crate) fn load_for_host() -> McpImportLoad {
-    upeg_sources::load_mcp_imports_for_host(&RuntimeSourceConfig::from_env())
-}
-
 /// Does any declared upstream opt into `reexport = true`?
 ///
 /// Reads the declaration files only — no upstream is spawned. The
@@ -423,6 +400,38 @@ pub(crate) fn spawn_load_for_host(
         load_and_report_for_host();
         on_loaded();
     })
+}
+
+/// Start imports after a successful explicit host bind. Keep connected
+/// upstreams registered until the listener receives its shutdown signal.
+pub(crate) fn spawn_scoped_load(
+    mut shutdown: watch::Receiver<bool>,
+) -> Option<tokio::task::JoinHandle<()>> {
+    if upeg_sources::mcp_import::is_mcp_import_child() {
+        set_import_phase(McpImportPhase::Skipped);
+        return None;
+    }
+    mark_pending();
+    let import_shutdown = shutdown.clone();
+    let loader = tokio::task::spawn_blocking(move || {
+        let load = upeg_sources::load_mcp_imports_until_shutdown(
+            &RuntimeSourceConfig::from_env(),
+            &import_shutdown,
+        );
+        if *import_shutdown.borrow() {
+            return None;
+        }
+        report_load(&load);
+        Some(load)
+    });
+    Some(tokio::spawn(async move {
+        let Ok(Some(load)) = loader.await else {
+            clear_pending();
+            return;
+        };
+        let _ = shutdown.wait_for(|stopping| *stopping).await;
+        let _ = tokio::task::spawn_blocking(move || drop(load)).await;
+    }))
 }
 
 /// Mark the load pending, then run `work` on the loader thread.
@@ -520,16 +529,17 @@ pub(crate) fn load_and_report_for_host() {
         return;
     }
     set_import_phase(McpImportPhase::Loading);
-    let load = load_for_host();
-    let summary = format_summary(&load);
+    let load = upeg_sources::load_mcp_imports_for_host(&RuntimeSourceConfig::from_env());
+    report_load(&load);
+    retain_for_process_lifetime(load);
+}
+
+fn report_load(load: &McpImportLoad) {
+    let summary = format_summary(load);
     if !summary.is_empty() {
         eprint_best_effort(&summary);
     }
-    // Publish the tally BEFORE the load is retained (retaining moves
-    // it) and only once every registration is live, so a client that
-    // reads `Done` can immediately read the full tool list too.
-    set_import_phase(McpImportPhase::Done(McpImportTally::of(&load)));
-    retain_for_process_lifetime(load);
+    set_import_phase(McpImportPhase::Done(McpImportTally::of(load)));
 }
 
 /// Keep the import registrations alive for as long as this process

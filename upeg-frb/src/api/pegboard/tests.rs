@@ -81,12 +81,12 @@ fn duplicate_pins_keep_independent_presets_and_dispatch_results() {
 /// across tests.
 fn fixture_meta(local: &'static str, units: PegboardUnits) -> upeg_core::ToolMeta {
     upeg_core::ToolMeta {
-        id: Box::leak(format!("frb_pegboard_test.{local}").into_boxed_str()),
-        toolkit: "frb_pegboard_test",
-        local_id: local,
-        tags: &[],
-        display_label: "frb pegboard test",
-        description: "",
+        id: format!("frb_pegboard_test.{local}"),
+        toolkit: "frb_pegboard_test".into(),
+        local_id: local.into(),
+        tags: Vec::new(),
+        display_label: "frb pegboard test".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec: OutputSpec::empty(),
         primary_output_id: None,
@@ -96,8 +96,8 @@ fn fixture_meta(local: &'static str, units: PegboardUnits) -> upeg_core::ToolMet
         pin: PinKind::Inline,
         pegboard_units: units,
         invoker: Invoker::Function,
-        surfaces: ALL_SURFACES,
-        boards: &[],
+        surfaces: ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     }
 }
 
@@ -261,18 +261,18 @@ fn invalid_pin_move_returns_validation_error_as_before() {
 fn boards_fixture() -> Vec<Board> {
     vec![
         Board {
-            key: "dev",
-            title: "Dev",
+            key: "dev".into(),
+            title: "Dev".into(),
             guidance: upeg_core::BoardGuidance::default(),
         },
         Board {
-            key: "media",
-            title: "Media",
+            key: "media".into(),
+            title: "Media".into(),
             guidance: upeg_core::BoardGuidance::default(),
         },
         Board {
-            key: "misc",
-            title: "Misc",
+            key: "misc".into(),
+            title: "Misc".into(),
             guidance: upeg_core::BoardGuidance::default(),
         },
     ]
@@ -286,7 +286,7 @@ fn layouts_with(map: &[(&'static str, &[&str])]) -> BoardLayouts {
             .enumerate()
             .map(|(i, t)| Placement::new(*t, u16::try_from(i).unwrap_or(0), 0))
             .collect();
-        out.insert(*key, placements);
+        out.insert((*key).to_owned(), placements);
     }
     out
 }
@@ -316,14 +316,14 @@ fn pinned_boards_for_tool_returns_board_keys_where_tool_is_pinned() {
         ("media", &["id.uuid_v7"]),
         ("misc", &["num.hex_to_decimal", "id.uuid_v7"]),
     ]);
-    let pinned: Vec<&'static str> = boards
+    let pinned: Vec<&str> = boards
         .iter()
         .filter(|board| {
             layouts
-                .get(board.key)
+                .get(&board.key)
                 .is_some_and(|v| v.iter().any(|p| p.tool_id == "num.hex_to_decimal"))
         })
-        .map(|b| b.key)
+        .map(|b| b.key.as_str())
         .collect();
     assert_eq!(pinned, vec!["dev", "misc"]);
 }
@@ -332,14 +332,14 @@ fn pinned_boards_for_tool_returns_board_keys_where_tool_is_pinned() {
 fn pinned_boards_for_tool_returns_empty_when_unpinned() {
     let boards = boards_fixture();
     let layouts = layouts_with(&[("dev", &["num.hex_to_decimal"]), ("media", &["id.uuid_v7"])]);
-    let pinned: Vec<&'static str> = boards
+    let pinned: Vec<&str> = boards
         .iter()
         .filter(|board| {
             layouts
-                .get(board.key)
+                .get(&board.key)
                 .is_some_and(|v| v.iter().any(|p| p.tool_id == "memo.scratch"))
         })
-        .map(|b| b.key)
+        .map(|b| b.key.as_str())
         .collect();
     assert!(pinned.is_empty(), "memo.scratch is not pinned anywhere");
 }
@@ -368,17 +368,15 @@ fn preview_push_returns_pushed_placements_when_pin_overlaps_anchor() {
         //
         // Register a fixture tool and pre-pin it AND a second fixture
         // at row 0 so they overlap when the dragged tool lands at (0,0).
-        let unique_pin_a: &'static str =
-            Box::leak("frb_t5_push_preview.tool_a".to_string().into_boxed_str());
-        let unique_pin_b: &'static str =
-            Box::leak("frb_t5_push_preview.tool_b".to_string().into_boxed_str());
+        let unique_pin_a = "frb_t5_push_preview.tool_a";
+        let unique_pin_b = "frb_t5_push_preview.tool_b";
         let meta_a = upeg_core::ToolMeta {
-            id: unique_pin_a,
-            toolkit: "frb_t5_push_preview",
-            local_id: "tool_a",
-            tags: &[],
-            display_label: "tool a",
-            description: "",
+            id: unique_pin_a.into(),
+            toolkit: "frb_t5_push_preview".into(),
+            local_id: "tool_a".into(),
+            tags: Vec::new(),
+            display_label: "tool a".into(),
+            description: String::new(),
             input_spec: InputSpec::empty(),
             output_spec: OutputSpec::empty(),
             primary_output_id: None,
@@ -388,16 +386,16 @@ fn preview_push_returns_pushed_placements_when_pin_overlaps_anchor() {
             pin: PinKind::Inline,
             pegboard_units: PegboardUnits::U1,
             invoker: Invoker::Function,
-            surfaces: ALL_SURFACES,
-            boards: &[],
+            surfaces: ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         };
         let meta_b = upeg_core::ToolMeta {
-            id: unique_pin_b,
-            toolkit: "frb_t5_push_preview",
-            local_id: "tool_b",
-            tags: &[],
-            display_label: "tool b",
-            description: "",
+            id: unique_pin_b.into(),
+            toolkit: "frb_t5_push_preview".into(),
+            local_id: "tool_b".into(),
+            tags: Vec::new(),
+            display_label: "tool b".into(),
+            description: String::new(),
             input_spec: InputSpec::empty(),
             output_spec: OutputSpec::empty(),
             primary_output_id: None,
@@ -407,8 +405,8 @@ fn preview_push_returns_pushed_placements_when_pin_overlaps_anchor() {
             pin: PinKind::Inline,
             pegboard_units: PegboardUnits::U1,
             invoker: Invoker::Function,
-            surfaces: ALL_SURFACES,
-            boards: &[],
+            surfaces: ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         };
         let _ga = toolbox_add_tool_managed(meta_a);
         let _gb = toolbox_add_tool_managed(meta_b);
@@ -510,14 +508,14 @@ fn preview_push_returns_same_six_column_reflow_as_commit() {
 fn count_for_tag_dto_counts_only_tools_with_tag() {
     // Register a fixture tool with a unique tag; assert the count
     // rises by exactly one.
-    let unique_tag: &'static str = Box::leak("frb_q3_test_tag".to_string().into_boxed_str());
+    let unique_tag = "frb_q3_test_tag";
     let meta = upeg_core::ToolMeta {
-        id: "frb_q3_test.tagged_one",
-        toolkit: "frb_q3_test",
-        local_id: "tagged_one",
-        tags: Box::leak(Box::new([unique_tag])),
-        display_label: "frb q3 test",
-        description: "",
+        id: "frb_q3_test.tagged_one".into(),
+        toolkit: "frb_q3_test".into(),
+        local_id: "tagged_one".into(),
+        tags: vec![unique_tag.to_owned()],
+        display_label: "frb q3 test".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec: OutputSpec::empty(),
         primary_output_id: None,
@@ -527,8 +525,8 @@ fn count_for_tag_dto_counts_only_tools_with_tag() {
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: ALL_SURFACES,
-        boards: &[],
+        surfaces: ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     };
     let _guard = toolbox_add_tool_managed(meta);
     let n = count_for_tag(unique_tag.to_string());
@@ -537,14 +535,14 @@ fn count_for_tag_dto_counts_only_tools_with_tag() {
 
 #[test]
 fn tools_for_tag_filters_by_runtime_tag_labels() {
-    let tool_id: &'static str = Box::leak("frb_effective_tag.fixture".to_string().into_boxed_str());
+    let tool_id = "frb_effective_tag.fixture";
     let meta = upeg_core::ToolMeta {
-        id: tool_id,
-        toolkit: "frb_effective_tag",
-        local_id: "fixture",
-        tags: &[],
-        display_label: "effective tag fixture",
-        description: "",
+        id: tool_id.into(),
+        toolkit: "frb_effective_tag".into(),
+        local_id: "fixture".into(),
+        tags: Vec::new(),
+        display_label: "effective tag fixture".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec: OutputSpec::empty(),
         primary_output_id: None,
@@ -554,8 +552,8 @@ fn tools_for_tag_filters_by_runtime_tag_labels() {
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: ALL_SURFACES,
-        boards: &[],
+        surfaces: ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     };
     let _guard = toolbox_add_tool_managed(meta);
 
@@ -574,15 +572,14 @@ fn tools_for_tag_filters_by_runtime_tag_labels() {
 #[test]
 fn filtered_layout_snapshot_narrows_placements_by_runtime_tag() {
     run_with_storage_backup(|| {
-        let tool_id: &'static str =
-            Box::leak("frb_filtered_layout.fixture".to_string().into_boxed_str());
+        let tool_id = "frb_filtered_layout.fixture";
         let meta = upeg_core::ToolMeta {
-            id: tool_id,
-            toolkit: "frb_filtered_layout",
-            local_id: "fixture",
-            tags: &[],
-            display_label: "filtered layout fixture",
-            description: "",
+            id: tool_id.into(),
+            toolkit: "frb_filtered_layout".into(),
+            local_id: "fixture".into(),
+            tags: Vec::new(),
+            display_label: "filtered layout fixture".into(),
+            description: String::new(),
             input_spec: InputSpec::empty(),
             output_spec: OutputSpec::empty(),
             primary_output_id: None,
@@ -592,8 +589,8 @@ fn filtered_layout_snapshot_narrows_placements_by_runtime_tag() {
             pin: PinKind::Inline,
             pegboard_units: PegboardUnits::U1,
             invoker: Invoker::Function,
-            surfaces: ALL_SURFACES,
-            boards: &[],
+            surfaces: ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         };
         let _guard = toolbox_add_tool_managed(meta);
         let board_key = create_board("FRB Filtered Layout".to_string()).expect("create board");

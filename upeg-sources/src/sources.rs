@@ -273,14 +273,17 @@ fn load_wasm_dir(dir: Option<&Path>) -> (DirectoryStatus, Vec<(PathBuf, String)>
     (status, Vec::new())
 }
 
-fn load_mcp_import_dir(dir: Option<&Path>) -> (DirectoryStatus, McpImportRegistrations) {
+fn load_mcp_import_dir(
+    dir: Option<&Path>,
+    shutdown: Option<&tokio::sync::watch::Receiver<bool>>,
+) -> (DirectoryStatus, McpImportRegistrations) {
     let Some(dir) = dir else {
         return (DirectoryStatus::Unconfigured, Vec::new());
     };
     if !dir.is_dir() {
         return (DirectoryStatus::Missing(dir.to_path_buf()), Vec::new());
     }
-    let servers = mcp_import::register_dir(dir);
+    let servers = mcp_import::register_dir_until_shutdown(dir, shutdown);
     let count = servers
         .iter()
         .filter_map(|(_, result)| result.as_ref().ok())
@@ -306,7 +309,19 @@ fn load_mcp_import_dir(dir: Option<&Path>) -> (DirectoryStatus, McpImportRegistr
 /// no reload — restarting the host process re-imports
 /// (`upeg_sources::mcp_import` module docs).
 pub fn load_mcp_imports_for_host(config: &RuntimeSourceConfig) -> McpImportLoad {
-    let (directory, servers) = load_mcp_import_dir(config.mcp_import_dir.as_deref());
+    let (directory, servers) = load_mcp_import_dir(config.mcp_import_dir.as_deref(), None);
+    McpImportLoad { directory, servers }
+}
+
+/// Import upstreams for a host that owns their lifetime. A true shutdown
+/// signal interrupts initialization and in-flight calls and stops further loads.
+/// The returned registrations keep connected servers alive until dropped.
+pub fn load_mcp_imports_until_shutdown(
+    config: &RuntimeSourceConfig,
+    shutdown: &tokio::sync::watch::Receiver<bool>,
+) -> McpImportLoad {
+    let (directory, servers) =
+        load_mcp_import_dir(config.mcp_import_dir.as_deref(), Some(shutdown));
     McpImportLoad { directory, servers }
 }
 

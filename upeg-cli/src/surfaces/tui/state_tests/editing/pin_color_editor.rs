@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::*;
 use crate::surfaces::tui::model::{
     PIN_COLOR_PALETTE, PinColorEditorDraft, pin_color_palette_for_digit,
@@ -24,11 +26,11 @@ fn pin_color_state(color: Option<PinColorHex>) -> State {
     state
 }
 
-fn visible_tools_for(state: &State) -> Vec<&'static ToolMeta> {
+fn visible_tools_for(state: &State) -> Vec<Arc<ToolMeta>> {
     state.visible_tools()
 }
 
-fn open_editor(state: &mut State) -> Vec<&'static ToolMeta> {
+fn open_editor(state: &mut State) -> Vec<Arc<ToolMeta>> {
     let tools = visible_tools_for(state);
     let effect = handle_key(state, Key::Char('c'), &tools);
     assert_eq!(effect, Effect::None);

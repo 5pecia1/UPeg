@@ -5,10 +5,13 @@ use axum::{
     routing::{get, post},
 };
 
+use super::catalog::{
+    credentials_list, logs_list, tag_show, tags_list, toolkit_show, toolkit_tool_show,
+    toolkits_list, tools_list, triggers_list,
+};
 use super::{
     HttpState, board_show, board_tools_call, boards_list, clients_heartbeat, clients_list,
-    credentials_list, ext_boards, logs_list, readiness, stream, tag_show, tags_list, toolkit_show,
-    toolkit_tool_show, toolkits_list, tools_call, tools_list, trigger_call, triggers_list,
+    ext_boards, openapi, readiness, stream, tools_call, trigger_call,
 };
 
 pub(super) fn rest_routes() -> Router<HttpState> {
@@ -45,8 +48,5 @@ pub(super) fn rest_routes() -> Router<HttpState> {
         .route("/v1/trigger/{id}", post(trigger_call))
         .route("/v1/clients", get(clients_list))
         .route("/v1/clients/heartbeat", post(clients_heartbeat))
-        .route(
-            "/v1/openapi.json",
-            get(crate::surfaces::http::openapi::openapi_spec),
-        )
+        .route("/v1/openapi.json", get(openapi::openapi_spec))
 }

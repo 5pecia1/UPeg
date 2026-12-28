@@ -184,7 +184,6 @@ pub struct StatusSnapshotDto {
 /// discovered host; Web has no host process, so the wasm implementation
 /// returns a local static snapshot below.
 #[cfg(not(target_arch = "wasm32"))]
-#[flutter_rust_bridge::frb(sync)]
 pub fn status_snapshot() -> Result<StatusSnapshotDto, super::boot::FrbError> {
     let trigger_count = upeg_runtime::registered_trigger_bindings().len();
     let runtime_status = upeg_runtime::NetworkStatus::current(trigger_count);
@@ -210,7 +209,6 @@ pub fn status_snapshot() -> Result<StatusSnapshotDto, super::boot::FrbError> {
 }
 
 #[cfg(target_arch = "wasm32")]
-#[flutter_rust_bridge::frb(sync)]
 pub fn status_snapshot() -> Result<StatusSnapshotDto, super::boot::FrbError> {
     Ok(StatusSnapshotDto {
         network: NetworkStatusDto {

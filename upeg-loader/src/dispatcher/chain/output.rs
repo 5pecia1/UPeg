@@ -30,9 +30,9 @@ pub(crate) struct OutputAdapter {
 impl OutputAdapter {
     pub(crate) fn from_meta(meta: &upeg_core::ToolMeta) -> Self {
         Self {
-            tool_id: meta.id.to_string(),
+            tool_id: meta.id.clone(),
             fields: Ok(meta.output_spec.fields.clone()),
-            primary_output_id: meta.primary_output_id.map(str::to_string),
+            primary_output_id: meta.primary_output_id.clone(),
         }
     }
 

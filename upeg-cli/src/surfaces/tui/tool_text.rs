@@ -24,12 +24,12 @@ impl ToolText {
     pub(super) fn display_label<'a>(&'a self, tool: &'a ToolMeta) -> &'a str {
         self.translation()
             .and_then(|text| text.display_label.as_deref())
-            .unwrap_or(tool.display_label)
+            .unwrap_or(&tool.display_label)
     }
 
     pub(super) fn description<'a>(&'a self, tool: &'a ToolMeta) -> &'a str {
         self.translation()
             .and_then(|text| text.description.as_deref())
-            .unwrap_or(tool.description)
+            .unwrap_or(&tool.description)
     }
 }

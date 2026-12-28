@@ -337,12 +337,12 @@ mod tests {
 
     fn desktop_only_tool() -> upeg_runtime::ToolboxRegistration {
         upeg_runtime::toolbox_add_tool_managed(upeg_core::ToolMeta {
-            id: DESKTOP_ONLY_TOOL,
-            toolkit: "zz_pin_render",
-            local_id: "desktop_only",
-            tags: &[],
-            display_label: "Desktop only render fixture",
-            description: "board pin render fixture",
+            id: DESKTOP_ONLY_TOOL.into(),
+            toolkit: "zz_pin_render".into(),
+            local_id: "desktop_only".into(),
+            tags: Vec::new(),
+            display_label: "Desktop only render fixture".into(),
+            description: "board pin render fixture".into(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -352,8 +352,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: &[Surface::Desktop],
-            boards: &[],
+            surfaces: vec![Surface::Desktop],
+            boards: Vec::new(),
         })
     }
 

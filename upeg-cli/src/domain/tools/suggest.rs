@@ -79,17 +79,13 @@ pub(crate) fn match_score(query: &str, candidate: &str) -> Option<(u8, usize)> {
 /// case — and "unknown tool `dev.git_status` — did you mean
 /// `dev.git_status`?" is pure noise.
 pub fn suggest_tool_ids(query: &str, max: usize, on_surface: Option<Surface>) -> Vec<String> {
-    let mut scored: Vec<(u8, usize, &'static str)> = toolbox_tools()
+    let mut scored: Vec<(u8, usize, String)> = toolbox_tools()
         .filter(|t| on_surface.is_none_or(|s| t.is_on_surface(s)))
         .filter(|t| t.id != query)
-        .filter_map(|t| match_score(query, t.id).map(|(tier, d)| (tier, d, t.id)))
+        .filter_map(|t| match_score(query, &t.id).map(|(tier, d)| (tier, d, t.id.clone())))
         .collect();
-    scored.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(b.2)));
-    scored
-        .into_iter()
-        .take(max)
-        .map(|(_, _, id)| id.to_string())
-        .collect()
+    scored.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    scored.into_iter().take(max).map(|(_, _, id)| id).collect()
 }
 
 /// render the "did you mean" hint suffix for an unknown-tool

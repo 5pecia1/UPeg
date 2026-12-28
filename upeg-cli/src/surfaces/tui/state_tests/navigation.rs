@@ -139,9 +139,9 @@ fn enter_in_list_runs_instead_of_opening_detail() {
         matches!(
             s.view,
             View::Running {
-                tool_id: "test.simple",
+                tool_id,
                 ..
-            }
+            } if tool_id == "test.simple"
         ),
         "Enter moves to the running view, not Detail"
     );
@@ -171,11 +171,11 @@ fn list_detail_form_run_follows_default_state_transitions() {
 
     assert_eq!(handle_key(&mut s, Key::Char('r'), tools), Action::None);
     assert!(matches!(
-        s.view,
+        &s.view,
         View::Form {
-            tool_id: "test.with_input",
+            tool_id,
             ..
-        }
+        } if tool_id == "test.with_input"
     ));
 
     for ch in "0xff".chars() {
@@ -225,11 +225,11 @@ fn update_drives_list_detail_form_result_transitions() {
         Effect::None
     );
     assert!(matches!(
-        state.view,
+        &state.view,
         View::Form {
-            tool_id: "test.with_input",
+            tool_id,
             ..
-        }
+        } if tool_id == "test.with_input"
     ));
 
     assert_eq!(
@@ -253,13 +253,14 @@ fn update_drives_list_detail_form_result_transitions() {
     );
     let run = state
         .active_run
+        .as_ref()
         .expect("once a run starts the model attaches a run")
         .run;
     assert_eq!(
         effect,
         Effect::Dispatch {
             run,
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             args: json!({"input": "x"}),
         }
     );
@@ -272,7 +273,7 @@ fn update_drives_list_detail_form_result_transitions() {
             Msg::ToolDone {
                 run,
                 host: PresentationHost::LocalTui,
-                tool_id: "test.with_input",
+                tool_id: "test.with_input".to_owned(),
                 outcome: Outcome::Success(success),
             },
         ),
@@ -281,7 +282,7 @@ fn update_drives_list_detail_form_result_transitions() {
     assert_eq!(
         state.view,
         View::Result {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             outputs,
             text: String::new(),
             is_error: false,
@@ -312,11 +313,11 @@ fn f1_in_list_opens_input_tool_form() {
     let action = handle_key(&mut s, Key::F(1), t);
     assert_eq!(action, Action::None);
     assert!(matches!(
-        s.view,
+        &s.view,
         View::Form {
-            tool_id: "test.with_input",
+            tool_id,
             ..
-        }
+        } if tool_id == "test.with_input"
     ));
 }
 
@@ -511,13 +512,13 @@ fn mouse_wheel_in_detail_view_scrolls_right_pane() {
 fn render_applies_right_pane_scroll_to_long_result() {
     use ratatui::backend::TestBackend;
 
-    static TOOL: ToolMeta = ToolMeta {
-        id: "test.scroll_result",
-        toolkit: "test",
-        local_id: "scroll_result",
-        tags: &[],
-        display_label: "Scroll result",
-        description: "Right pane scroll fixture",
+    let tool = ToolMeta {
+        id: "test.scroll_result".to_owned(),
+        toolkit: "test".to_owned(),
+        local_id: "scroll_result".to_owned(),
+        tags: Vec::new(),
+        display_label: "Scroll result".to_owned(),
+        description: "Right pane scroll fixture".to_owned(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -527,10 +528,10 @@ fn render_applies_right_pane_scroll_to_long_result() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
     };
-    let tools = [&TOOL];
+    let tools = [std::sync::Arc::new(tool)];
     let mut text = String::from("top-marker\n");
     for i in 0..20 {
         text.push_str(&format!("filler-{i:02}\n"));
@@ -540,7 +541,7 @@ fn render_applies_right_pane_scroll_to_long_result() {
         cursor: 0,
         right_scroll: ScrollOffset::new(u16::MAX),
         view: View::Result {
-            tool_id: "test.scroll_result",
+            tool_id: "test.scroll_result".to_owned(),
             outputs: Vec::new(),
             text,
             is_error: false,
@@ -655,7 +656,7 @@ fn typing_in_form_appends_to_focused_field() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: string_form("input", "", true),
         },
         ..State::default()
@@ -677,7 +678,7 @@ fn backspace_in_form_removes_last_char() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: string_form("input", "abc", false),
         },
         ..State::default()
@@ -697,7 +698,7 @@ fn enter_in_form_triggers_run() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: string_form("input", "0xff", true),
         },
         ..State::default()
@@ -718,7 +719,7 @@ fn esc_in_form_returns_to_list() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: TuiFormState::new(InputSpec::empty()),
         },
         ..State::default()

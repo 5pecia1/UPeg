@@ -1,6 +1,7 @@
 /// Platform app-exit requests save pending drafts before native termination.
 library;
 
+import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
@@ -8,8 +9,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/platform/app_exit_listener.dart';
+import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/inline_draft_provider.dart';
+import 'package:upeg/src/state/last_outcome_provider.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
+
+import '../test_helpers/pegboard_selection_overrides.dart';
 
 class _CancelAppExitObserver with WidgetsBindingObserver {
   @override
@@ -17,6 +22,77 @@ class _CancelAppExitObserver with WidgetsBindingObserver {
 }
 
 void main() {
+  testWidgets('should await outcome writes on repeated native exit requests', (
+    tester,
+  ) async {
+    final writes = <Completer<void>>[];
+    final store = InlineDraftStore();
+    final container = ProviderContainer(
+      overrides: [
+        ...pegboardSelectionOverrides(),
+        inlineDraftProvider.overrideWithValue(store),
+        lastOutcomePersistProvider.overrideWithValue(({
+          required boardKey,
+          required pinId,
+          required toolId,
+          required result,
+          argsJson,
+        }) {
+          final write = Completer<void>();
+          writes.add(write);
+          return write.future;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppExitListener(child: SizedBox.shrink()),
+      ),
+    );
+    expect(container.exists(lastOutcomeProvider), isFalse);
+    final pin = (BoardKey.parse('dev'), PinId.parse('pin-a'));
+    final outcomes = container.read(lastOutcomeProvider.notifier);
+    void record() => outcomes.record(
+      pin,
+      ToolId.parse('text.pair'),
+      const CanonicalToolResult(ok: true, outputs: []),
+    );
+    record();
+    final cancelObserver = _CancelAppExitObserver();
+    WidgetsBinding.instance.addObserver(cancelObserver);
+    addTearDown(() => WidgetsBinding.instance.removeObserver(cancelObserver));
+    var completed = false;
+    final first = WidgetsBinding.instance.handleRequestAppExit().then((
+      response,
+    ) {
+      completed = true;
+      return response;
+    });
+    await tester.pump();
+    expect(completed, isFalse);
+    writes[0].completeError(StateError('disk unavailable'));
+    await tester.pump();
+    expect(await first, AppExitResponse.cancel);
+    WidgetsBinding.instance.removeObserver(cancelObserver);
+
+    record();
+    completed = false;
+    final second = WidgetsBinding.instance.handleRequestAppExit().then((
+      response,
+    ) {
+      completed = true;
+      return response;
+    });
+    await tester.pump();
+    expect(completed, isFalse);
+    writes[1].complete();
+    await tester.pump();
+    expect(await second, AppExitResponse.exit);
+  });
+
   testWidgets('should save pending draft when native app exit is requested', (
     tester,
   ) async {

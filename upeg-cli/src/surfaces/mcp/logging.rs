@@ -166,6 +166,10 @@ impl LogLevel {
 /// cannot deliver drops the frame and says nothing.
 pub(crate) trait McpNotificationSink: Send + Sync {
     fn emit(&self, frame: &Value);
+
+    fn is_closed(&self) -> bool {
+        false
+    }
 }
 
 /// One frame per line on a shared writer — the stdio lane's stdout.
@@ -188,18 +192,6 @@ impl<W: std::io::Write + Send> McpNotificationSink for LineSink<W> {
         let _ = writeln!(writer, "{frame}");
         let _ = writer.flush();
     }
-}
-
-/// The sink for a request that opened no stream to carry frames.
-///
-/// Not a missing capability — the lane holding this one can push, this
-/// *request* just declined to take a body it could push on (a plain-JSON
-/// `POST /mcp`). Making that explicit keeps `Option<&McpLogWriter>`
-/// meaning exactly one thing: whether the lane can push at all.
-struct DiscardSink;
-
-impl McpNotificationSink for DiscardSink {
-    fn emit(&self, _frame: &Value) {}
 }
 
 /// This session's severity floor, shared with every frame producer.
@@ -237,7 +229,7 @@ impl LogLevelGate {
 /// them.
 #[derive(Clone)]
 pub(crate) struct McpLogWriter {
-    sink: Arc<dyn McpNotificationSink>,
+    sink: Option<Arc<dyn McpNotificationSink>>,
     level: LogLevelGate,
 }
 
@@ -253,29 +245,31 @@ impl McpLogWriter {
     /// Wrap a sink whose floor is owned elsewhere — the HTTP lane's
     /// per-session gate, which outlives this one request's sink.
     pub(crate) fn with_level(sink: Arc<dyn McpNotificationSink>, level: LogLevelGate) -> Self {
-        Self { sink, level }
+        Self {
+            sink: Some(sink),
+            level,
+        }
     }
 
     /// A writer for a request that can answer `logging/setLevel` for its
-    /// session but has nowhere to put a frame this time. See
-    /// [`DiscardSink`].
+    /// session but has nowhere to put a frame this time.
     pub(crate) fn discarding(level: LogLevelGate) -> Self {
-        Self::with_level(Arc::new(DiscardSink), level)
+        Self { sink: None, level }
     }
 
     /// A progress sink that turns each chunk into one
     /// `notifications/message` frame for `tool_id`, unless the session
     /// asked not to see [`LogLevel::PROGRESS`].
-    pub(super) fn progress_sink(&self, tool_id: &str) -> upeg_runtime::SharedProgressSink {
-        let sink = Arc::clone(&self.sink);
+    pub(super) fn progress_sink(&self, tool_id: &str) -> Option<upeg_runtime::SharedProgressSink> {
+        let sink = Arc::clone(self.sink.as_ref()?);
         let level = self.level.clone();
         let tool_id = tool_id.to_string();
-        Arc::new(move |event: upeg_runtime::ProgressEvent| {
-            if !level.admits(LogLevel::PROGRESS) {
+        Some(Arc::new(move |event: upeg_runtime::ProgressEvent| {
+            if sink.is_closed() || !level.admits(LogLevel::PROGRESS) {
                 return;
             }
             sink.emit(&progress_frame(&tool_id, &event));
-        })
+        }))
     }
 }
 

@@ -4,14 +4,14 @@ use upeg_runtime::execution_requirements::{
     ToolExecutionRequirements, set_tool_execution_requirements,
 };
 
-fn builtin_meta() -> &'static ToolMeta {
+fn builtin_meta() -> ToolMeta {
     upeg_toolkit_native::register_native_toolkits().expect("register generated builtins");
-    upeg_runtime::toolbox_tool("num.hex_to_decimal").expect("num builtin metadata")
+    (*upeg_runtime::toolbox_tool("num.hex_to_decimal").expect("num builtin metadata")).clone()
 }
 
 #[test]
 fn a_declared_default_alone_cannot_omit_a_required_input() {
-    let mut meta = builtin_meta().clone();
+    let mut meta = builtin_meta();
     meta.input_spec.fields[0].constraints.string = Some(upeg_core::StringConstraints {
         default: Some("0xff".into()),
         regex: None,
@@ -37,7 +37,7 @@ fn a_declared_default_alone_cannot_omit_a_required_input() {
 fn an_invalid_preset_keeps_the_required_input_and_guides_a_fix() {
     let meta = builtin_meta();
     let preset = ArgsPreset::parse(r#"{"input":42}"#).unwrap();
-    let schema = effective_tool_schema(meta, Some(&preset));
+    let schema = effective_tool_schema(&meta, Some(&preset));
     assert!(
         schema["required"]
             .as_array()
@@ -45,7 +45,7 @@ fn an_invalid_preset_keeps_the_required_input_and_guides_a_fix() {
             .contains(&json!("input"))
     );
     assert!(schema["properties"]["input"].get("default").is_none());
-    let preview = inspect(meta, Some(&preset), Path::new("/"), None);
+    let preview = inspect(&meta, Some(&preset), Path::new("/"), None);
     assert_eq!(
         preview.readiness.status,
         BoardToolReadinessStatus::Unavailable
@@ -59,8 +59,8 @@ fn verifies_external_command_existence_and_in_project_call_directory() {
     let root = tempfile::tempdir().unwrap();
     let member = root.path().join("member");
     std::fs::create_dir(&member).unwrap();
-    let mut meta = builtin_meta().clone();
-    meta.id = ID;
+    let mut meta = builtin_meta();
+    meta.id = ID.to_owned();
     meta.invoker = Invoker::External;
     set_tool_execution_requirements(
         ID,

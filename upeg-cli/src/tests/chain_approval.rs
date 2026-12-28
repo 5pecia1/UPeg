@@ -14,8 +14,7 @@
 //! entry points rather than the CLI's, since the CLI can only ever
 //! stamp `cli`.
 
-use super::common::parse;
-use crate::*;
+use super::common::{parse, run};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const CHAIN_APPROVAL_STEP_KEY: &str = "approved";
@@ -221,7 +220,6 @@ fn a_board_scoped_chain_call_also_accepts_a_approve_true() {
     // is worthless if the board surface still rejects it.
     let tool_id = load_chain_approval_fixture();
     let board = "chain-approval-board";
-    let placement_id: &'static str = Box::leak(tool_id.clone().into_boxed_str());
 
     let out = crate::test_support::with_seeded_pegboard_home(
         "chain-approval-board",
@@ -233,11 +231,11 @@ fn a_board_scoped_chain_call_also_accepts_a_approve_true() {
             });
             state.layouts.insert(
                 board.into(),
-                vec![upeg_core::Placement::new(placement_id, 0, 0)],
+                vec![upeg_core::Placement::new(tool_id.as_str(), 0, 0)],
             );
         },
         || {
-            run(parse(&[
+            crate::run(parse(&[
                 "upeg",
                 "board",
                 board,

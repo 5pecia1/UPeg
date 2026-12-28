@@ -43,9 +43,9 @@ pub fn generate_completion(shell: Shell) -> String {
 /// `Cli::parse`, so the dynamic route's `external_subcommand`
 /// semantics are untouched.
 fn with_dynamic_tool_candidates(mut cmd: clap::Command) -> clap::Command {
-    let tool_ids: Vec<&'static str> = upeg_runtime::toolbox_tools()
+    let tool_ids: Vec<String> = upeg_runtime::toolbox_tools()
         .filter(|t| t.is_on_surface(Surface::Cli))
-        .map(|t| t.id)
+        .map(|t| t.id.clone())
         .collect();
     if !tool_ids.is_empty() {
         cmd = cmd.mut_subcommand("call", |call| {
@@ -64,13 +64,13 @@ fn with_dynamic_tool_candidates(mut cmd: clap::Command) -> clap::Command {
         // Never shadow a built-in command (`tool`, `call`, ...): at
         // parse time clap resolves built-ins first, so a same-named
         // completion entry would only mislead.
-        if cmd.find_subcommand(toolkit).is_some() {
+        if cmd.find_subcommand(&toolkit).is_some() {
             continue;
         }
-        let mut toolkit_cmd = clap::Command::new(toolkit.to_string());
-        for tool in tools_for_toolkit_on_surface(toolkit, Surface::Cli) {
+        let mut toolkit_cmd = clap::Command::new(toolkit.clone());
+        for tool in tools_for_toolkit_on_surface(&toolkit, Surface::Cli) {
             toolkit_cmd = toolkit_cmd.subcommand(
-                clap::Command::new(kebab_token(tool.tool_id())).about(tool.description),
+                clap::Command::new(kebab_token(tool.tool_id())).about(tool.description.clone()),
             );
         }
         cmd = cmd.subcommand(toolkit_cmd);

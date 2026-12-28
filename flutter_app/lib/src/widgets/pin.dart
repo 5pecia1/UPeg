@@ -70,6 +70,7 @@ class Pin extends ConsumerWidget {
     this.running = false,
     this.focused = false,
     this.showMoveHandle = false,
+    this.allowResize = true,
     this.moveHandle,
     this.cursor = SystemMouseCursors.click,
     this.pinColorOverride,
@@ -144,6 +145,11 @@ class Pin extends ConsumerWidget {
   /// Whether the move handle is shown in the header. Modeless: the board
   /// always shows it so a pin is always movable.
   final bool showMoveHandle;
+
+  /// Whether resize/reset-size affordances are exposed. Compact mobile rows
+  /// keep the pin's execution and modal actions but leave geometry editing to
+  /// the desktop canvas.
+  final bool allowResize;
 
   /// Optional replacement for the default drag-handle icon. Embed-family
   /// pins inject a `Draggable`-wrapped handle here so the pin can be moved
@@ -234,7 +240,7 @@ class Pin extends ConsumerWidget {
         // "reset size" only makes sense while a user span override
         // exists — at the manifest footprint there is nothing to reset
         // (same conditional pattern as the onOpenModal-gated "open").
-        if (_hasSpanOverride)
+        if (allowResize && _hasSpanOverride)
           PopupMenuItem<PinMenuAction>(
             key: const Key('pin-context-reset-size'),
             value: PinMenuAction.resetSize,
@@ -379,7 +385,7 @@ class Pin extends ConsumerWidget {
           if (onEditColor != null)
             CustomSemanticsAction(label: t(ref, 'pin.menu.edit_color')): () =>
                 onEditColor!(placement),
-          if (_hasSpanOverride)
+          if (allowResize && _hasSpanOverride)
             CustomSemanticsAction(label: t(ref, 'pin.menu.reset_size')): () =>
                 unawaited(_resetSize(ref)),
           CustomSemanticsAction(label: t(ref, 'pin.menu.unpin')): () =>

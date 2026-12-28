@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/identity.dart';
@@ -39,7 +41,11 @@ ProviderContainer makeContainer({
   final container = ProviderContainer(
     overrides: [
       ...pegboardSelectionOverrides(),
-      lastOutcomeLoadProvider.overrideWithValue(load ?? (_) => const []),
+      lastOutcomeLoadProvider.overrideWithValue(
+        (board, pin) => (load?.call(board) ?? [])
+            .where((row) => row.pinId == pin)
+            .firstOrNull,
+      ),
       lastOutcomePersistProvider.overrideWithValue(
         ({
           required boardKey,
@@ -56,6 +62,254 @@ ProviderContainer makeContainer({
 }
 
 void main() {
+  test(
+    'synchronous reentrant record keeps same-pin writes serialized',
+    () async {
+      final gate = Completer<void>();
+      final calls = <String?>[];
+      var active = 0;
+      var maxActive = 0;
+      late LastOutcomeNotifier notifier;
+      final container = ProviderContainer(
+        overrides: [
+          ...pegboardSelectionOverrides(),
+          lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
+          lastOutcomePersistProvider.overrideWithValue(({
+            required boardKey,
+            required pinId,
+            required toolId,
+            required result,
+            argsJson,
+          }) {
+            calls.add(result.primaryOutputId);
+            active++;
+            if (active > maxActive) maxActive = active;
+            if (result.primaryOutputId == 'first') {
+              notifier.record(
+                _first,
+                _tool,
+                const CanonicalToolResult(
+                  ok: true,
+                  primaryOutputId: 'second',
+                  outputs: [],
+                ),
+              );
+              return gate.future.whenComplete(() => active--);
+            }
+            active--;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      notifier = container.read(lastOutcomeProvider.notifier);
+      notifier.record(
+        _first,
+        _tool,
+        const CanonicalToolResult(
+          ok: true,
+          primaryOutputId: 'first',
+          outputs: [],
+        ),
+      );
+      expect(calls, ['first']);
+      expect(maxActive, 1);
+      gate.complete();
+      await notifier.flushAll();
+      expect(calls, ['first', 'second']);
+      expect(maxActive, 1);
+    },
+  );
+
+  test(
+    'a write arriving between drain completion and cleanup is persisted',
+    () async {
+      final gate = Completer<void>();
+      final calls = <String?>[];
+      final container = ProviderContainer(
+        overrides: [
+          ...pegboardSelectionOverrides(),
+          lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
+          lastOutcomePersistProvider.overrideWithValue(({
+            required boardKey,
+            required pinId,
+            required toolId,
+            required result,
+            argsJson,
+          }) async {
+            calls.add(result.primaryOutputId);
+            if (calls.length == 1) await gate.future;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(lastOutcomeProvider.notifier);
+      var scheduled = false;
+      container.listen(lastOutcomeProvider, (_, next) {
+        final value = next[_first];
+        if (!scheduled &&
+            value is FreshOutcome &&
+            value.persisted == true &&
+            value.result.primaryOutputId == 'first') {
+          scheduled = true;
+          scheduleMicrotask(
+            () => notifier.record(
+              _first,
+              _tool,
+              const CanonicalToolResult(
+                ok: true,
+                primaryOutputId: 'second',
+                outputs: [],
+              ),
+            ),
+          );
+        }
+      });
+      notifier.record(
+        _first,
+        _tool,
+        const CanonicalToolResult(
+          ok: true,
+          primaryOutputId: 'first',
+          outputs: [],
+        ),
+      );
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      await notifier.flushAll();
+      expect(calls, ['first', 'second']);
+      expect(
+        (container.read(lastOutcomeProvider)[_first] as FreshOutcome).persisted,
+        isTrue,
+      );
+    },
+  );
+
+  test('one failed load is isolated and only retries explicitly', () async {
+    var calls = 0;
+    var fail = true;
+    final container = ProviderContainer(
+      overrides: [
+        ...pegboardSelectionOverrides(),
+        lastOutcomeLoadProvider.overrideWithValue((board, pin) {
+          calls++;
+          if (pin == _first.$2.value && fail) throw StateError('read failure');
+          return null;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    final first = container.listen(
+      pinOutcomeLoadFailureProvider(_first),
+      (_, _) {},
+    );
+    final second = container.listen(
+      pinOutcomeLoadFailureProvider(_second),
+      (_, _) {},
+    );
+    final notifier = container.read(lastOutcomeProvider.notifier);
+    notifier.ensurePinHydrated(_first);
+    notifier.ensurePinHydrated(_second);
+    await Future<void>.delayed(Duration.zero);
+    expect(first.read(), isTrue);
+    expect(second.read(), isFalse);
+    notifier.ensurePinHydrated(_first);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 2);
+    fail = false;
+    notifier.retryPinLoad(_first);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 3);
+    expect(first.read(), isFalse);
+  });
+
+  test(
+    'writes for the same pin stay ordered while newer result stays visible',
+    () async {
+      final first = Completer<void>();
+      final calls = <CanonicalToolResult>[];
+      final container = ProviderContainer(
+        overrides: [
+          ...pegboardSelectionOverrides(),
+          lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
+          lastOutcomePersistProvider.overrideWithValue(({
+            required boardKey,
+            required pinId,
+            required toolId,
+            required result,
+            argsJson,
+          }) async {
+            calls.add(result);
+            if (calls.length == 1) await first.future;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(lastOutcomeProvider.notifier);
+      notifier.record(_first, _tool, _ok);
+      notifier.record(_first, _tool, _failure);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, [_ok]);
+      expect(container.read(lastOutcomeProvider)[_first]!.result, _failure);
+      notifier.record(_first, _tool, _ok);
+      first.complete();
+      await notifier.flushAll();
+      expect(calls, [_ok, _ok]);
+      expect(
+        (container.read(lastOutcomeProvider)[_first] as FreshOutcome).persisted,
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'stale load cannot overwrite the new request for a recreated pin',
+    () async {
+      final pending = <Completer<LastOutcomeDto?>>[];
+      final container = ProviderContainer(
+        overrides: [
+          ...pegboardSelectionOverrides(),
+          lastOutcomeLoadProvider.overrideWithValue((_, _) {
+            final c = Completer<LastOutcomeDto?>();
+            pending.add(c);
+            return c.future;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(lastOutcomeProvider.notifier);
+      notifier.ensurePinHydrated(_first);
+      notifier.clear(_first);
+      notifier.ensurePinHydrated(_first);
+      pending.first.complete(_row('pin-a', _ok));
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(lastOutcomeProvider)[_first], isNull);
+      pending.last.complete(_row('pin-a', _failure));
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(lastOutcomeProvider)[_first]!.result, _failure);
+    },
+  );
+
+  test(
+    'board switch drops restored results and reloads updated values on return',
+    () async {
+      var result = _ok;
+      final container = makeContainer(load: (_) => [_row('pin-a', result)]);
+      final board = container.read(currentBoardKeyProvider.notifier);
+      board.select(_board);
+      final outcomes = container.read(lastOutcomeProvider.notifier);
+      outcomes.ensurePinHydrated(_first);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(lastOutcomeProvider)[_first]!.result, _ok);
+      board.select(_otherBoard);
+      expect(container.read(lastOutcomeProvider).containsKey(_first), isFalse);
+      result = _failure;
+      board.select(_board);
+      outcomes.ensurePinHydrated(_first);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(lastOutcomeProvider)[_first]!.result, _failure);
+    },
+  );
+
   test('should retain metadata outcome only in memory', () {
     var writes = 0;
     final metadataTool = ToolId.parse(fileMetadataToolId);
@@ -84,46 +338,57 @@ void main() {
     );
   });
 
-  test('record persists both duplicate pins and clear isolates a sibling', () {
-    final writes = <(String, CanonicalToolResult)>[];
-    final container = makeContainer(
-      persist: (b, p, t, result, _) => writes.add(('$b/$p/$t', result)),
-    );
-    final notifier = container.read(lastOutcomeProvider.notifier)
-      ..record(_first, _tool, _ok)
-      ..record(_second, _tool, _failure);
-    expect(container.read(pinLastOutcomeProvider(_first)), isA<FreshOutcome>());
-    expect(container.read(pinLastOutcomeProvider(_second))!.result, _failure);
-    notifier.clear(_first);
-    expect(container.read(pinLastOutcomeProvider(_first)), isNull);
-    expect(
-      container.read(pinLastOutcomeProvider(_second)),
-      isA<FreshOutcome>(),
-    );
-    expect(writes, [
-      ('dev/pin-a/text.pair', _ok),
-      ('dev/pin-b/text.pair', _failure),
-    ]);
-  });
+  test(
+    'record persists both duplicate pins and clear isolates a sibling',
+    () async {
+      final writes = <(String, CanonicalToolResult)>[];
+      final container = makeContainer(
+        persist: (b, p, t, result, _) => writes.add(('$b/$p/$t', result)),
+      );
+      final notifier = container.read(lastOutcomeProvider.notifier)
+        ..record(_first, _tool, _ok)
+        ..record(_second, _tool, _failure);
+      expect(
+        container.read(pinLastOutcomeProvider(_first)),
+        isA<FreshOutcome>(),
+      );
+      expect(container.read(pinLastOutcomeProvider(_second))!.result, _failure);
+      notifier.clear(_first);
+      expect(container.read(pinLastOutcomeProvider(_first)), isNull);
+      expect(
+        container.read(pinLastOutcomeProvider(_second)),
+        isA<FreshOutcome>(),
+      );
+      await container.read(lastOutcomeProvider.notifier).flushAll();
+      expect(writes, [
+        ('dev/pin-a/text.pair', _ok),
+        ('dev/pin-b/text.pair', _failure),
+      ]);
+    },
+  );
 
-  test('record replaces only its own pin and persists failure outcomes', () {
-    final writes = <(String, CanonicalToolResult)>[];
-    final container = makeContainer(
-      persist: (b, p, t, result, _) => writes.add(('$b/$p/$t', result)),
-    );
-    container.read(lastOutcomeProvider.notifier)
-      ..record(_first, _tool, _ok)
-      ..record(_second, _tool, _ok)
-      ..record(_first, _tool, _failure);
+  test(
+    'record replaces only its own pin and persists failure outcomes',
+    () async {
+      final writes = <(String, CanonicalToolResult)>[];
+      final container = makeContainer(
+        persist: (b, p, t, result, _) => writes.add(('$b/$p/$t', result)),
+      );
+      container.read(lastOutcomeProvider.notifier)
+        ..record(_first, _tool, _ok)
+        ..record(_second, _tool, _ok)
+        ..record(_first, _tool, _failure);
 
-    expect(container.read(pinLastOutcomeProvider(_first))!.result, _failure);
-    expect(container.read(pinLastOutcomeProvider(_second))!.result, _ok);
-    expect(writes, [
-      ('dev/pin-a/text.pair', _ok),
-      ('dev/pin-b/text.pair', _ok),
-      ('dev/pin-a/text.pair', _failure),
-    ]);
-  });
+      expect(container.read(pinLastOutcomeProvider(_first))!.result, _failure);
+      expect(container.read(pinLastOutcomeProvider(_second))!.result, _ok);
+      await container.read(lastOutcomeProvider.notifier).flushAll();
+      expect(writes, [
+        ('dev/pin-a/text.pair', _ok),
+        ('dev/pin-b/text.pair', _ok),
+        ('dev/pin-a/text.pair', _failure),
+      ]);
+    },
+  );
 
   test('persistence failure leaves the fresh result in memory', () {
     final container = makeContainer(
@@ -133,34 +398,38 @@ void main() {
     expect(container.read(pinLastOutcomeProvider(_first)), isA<FreshOutcome>());
   });
 
-  test('outcome captures the run args separately from the edited draft', () {
-    String? savedArgsJson;
-    final container = makeContainer(
-      persist: (_, _, _, _, argsJson) => savedArgsJson = argsJson,
-    );
-    final drafts = InlineDraftStore(load: (_) => const []);
-    addTearDown(drafts.dispose);
-    final runArgs = ToolArgs.fromJsonObject(const <String, Object?>{
-      'value': 'the input that ran',
-    });
-    final currentDraft = ToolArgs.fromJsonObject(const <String, Object?>{
-      'value': 'newer unfinished edit',
-    });
-    drafts.set(_first, runArgs, toolId: _tool);
+  test(
+    'outcome captures the run args separately from the edited draft',
+    () async {
+      String? savedArgsJson;
+      final container = makeContainer(
+        persist: (_, _, _, _, argsJson) => savedArgsJson = argsJson,
+      );
+      final drafts = InlineDraftStore(load: (_) => const []);
+      addTearDown(drafts.dispose);
+      final runArgs = ToolArgs.fromJsonObject(const <String, Object?>{
+        'value': 'the input that ran',
+      });
+      final currentDraft = ToolArgs.fromJsonObject(const <String, Object?>{
+        'value': 'newer unfinished edit',
+      });
+      drafts.set(_first, runArgs, toolId: _tool);
 
-    container
-        .read(lastOutcomeProvider.notifier)
-        .record(_first, _tool, _ok, args: runArgs);
-    drafts.set(_first, currentDraft, toolId: _tool);
+      container
+          .read(lastOutcomeProvider.notifier)
+          .record(_first, _tool, _ok, args: runArgs);
+      drafts.set(_first, currentDraft, toolId: _tool);
 
-    final fresh =
-        container.read(pinLastOutcomeProvider(_first))! as FreshOutcome;
-    expect(fresh.args, runArgs);
-    expect(drafts.read(_first, toolId: _tool), currentDraft);
-    expect(savedArgsJson, runArgs.encodeJson());
-  });
+      final fresh =
+          container.read(pinLastOutcomeProvider(_first))! as FreshOutcome;
+      expect(fresh.args, runArgs);
+      expect(drafts.read(_first, toolId: _tool), currentDraft);
+      await container.read(lastOutcomeProvider.notifier).flushAll();
+      expect(savedArgsJson, runArgs.encodeJson());
+    },
+  );
 
-  test('failed outcome persistence can be retried with its run args', () {
+  test('failed outcome persistence can be retried with its run args', () async {
     var shouldFail = true;
     String? savedArgsJson;
     final runArgs = ToolArgs.fromJsonObject(const <String, Object?>{
@@ -174,7 +443,8 @@ void main() {
     );
     final notifier = container.read(lastOutcomeProvider.notifier);
 
-    expect(notifier.record(_first, _tool, _ok, args: runArgs), isFalse);
+    expect(notifier.record(_first, _tool, _ok, args: runArgs), isTrue);
+    await expectLater(notifier.flushAll(), throwsStateError);
     final failed =
         container.read(pinLastOutcomeProvider(_first))! as FreshOutcome;
     expect(failed.persisted, isFalse);
@@ -182,6 +452,7 @@ void main() {
 
     shouldFail = false;
     notifier.retry(_first, _tool);
+    await notifier.flushAll();
 
     final retried =
         container.read(pinLastOutcomeProvider(_first))! as FreshOutcome;
@@ -228,30 +499,34 @@ void main() {
     expect(container.read(pinLastOutcomeProvider(_otherPin))!.result, _failure);
   });
 
-  test('hydrates valid board rows as restored while fresh entries win', () {
-    const restoredArgsJson = '{"input":"-"}';
-    final row = _row('pin-a', _ok, argsJson: restoredArgsJson);
-    final container = makeContainer(load: (_) => [row]);
-    container.read(lastOutcomeProvider.notifier).hydrateForBoard(_board);
-    final restored =
-        container.read(pinLastOutcomeProvider(_first)) as RestoredOutcome;
-    expect(restored.result, _ok);
-    expect(
-      restored.args,
-      ToolArgs.fromJsonObject(const <String, Object?>{'input': '-'}),
-    );
-    expect(restored.truncated, isTrue);
-    expect(restored.updatedAt.millisecondsSinceEpoch, 7);
-    container
-        .read(lastOutcomeProvider.notifier)
-        .record(_first, _tool, _failure);
-    container.read(lastOutcomeProvider.notifier).hydrateForBoard(_board);
-    expect(container.read(pinLastOutcomeProvider(_first))!.result, _failure);
-  });
+  test(
+    'hydrates valid board rows as restored while fresh entries win',
+    () async {
+      const restoredArgsJson = '{"input":"-"}';
+      final row = _row('pin-a', _ok, argsJson: restoredArgsJson);
+      final container = makeContainer(load: (_) => [row]);
+      container.read(lastOutcomeProvider.notifier).ensurePinHydrated(_first);
+      await Future<void>.delayed(Duration.zero);
+      final restored =
+          container.read(pinLastOutcomeProvider(_first)) as RestoredOutcome;
+      expect(restored.result, _ok);
+      expect(
+        restored.args,
+        ToolArgs.fromJsonObject(const <String, Object?>{'input': '-'}),
+      );
+      expect(restored.truncated, isTrue);
+      expect(restored.updatedAt.millisecondsSinceEpoch, 7);
+      container
+          .read(lastOutcomeProvider.notifier)
+          .record(_first, _tool, _failure);
+      container.read(lastOutcomeProvider.notifier).hydrateForBoard(_board);
+      expect(container.read(pinLastOutcomeProvider(_first))!.result, _failure);
+    },
+  );
 
   test(
     'board hydration skips malformed rows and preserves other-board state',
-    () {
+    () async {
       final good = _row('pin-b', _ok);
       final bad = _row(' padded ', _ok);
       final container = makeContainer(
@@ -261,13 +536,15 @@ void main() {
           _ => const [],
         },
       );
-      container.read(lastOutcomeProvider.notifier).hydrateForBoard(_board);
+      container.read(lastOutcomeProvider.notifier).ensurePinHydrated(_second);
+      await Future<void>.delayed(Duration.zero);
       expect(
         container.read(pinLastOutcomeProvider(_second)),
         isA<RestoredOutcome>(),
       );
       expect(container.read(lastOutcomeProvider).length, 1);
-      container.read(lastOutcomeProvider.notifier).hydrateForBoard(_otherBoard);
+      container.read(lastOutcomeProvider.notifier).ensurePinHydrated(_otherPin);
+      await Future<void>.delayed(Duration.zero);
       expect(
         container.read(pinLastOutcomeProvider(_second)),
         isA<RestoredOutcome>(),
@@ -294,36 +571,43 @@ void main() {
     expect(container.read(pinLastOutcomeProvider(_otherPin))!.result, _ok);
   });
 
-  test('an empty complete snapshot removes only that board restored rows', () {
-    var rows = <LastOutcomeDto>[_row('pin-a', _ok)];
-    final container = makeContainer(load: (_) => rows);
-    final notifier = container.read(lastOutcomeProvider.notifier);
-    notifier.hydrateForBoard(_board);
-    notifier.record(_second, _tool, _failure);
-    notifier.record(_otherPin, _tool, _ok);
-    rows = [];
-    notifier.hydrateForBoard(_board);
-    expect(container.read(pinLastOutcomeProvider(_first)), isNull);
-    expect(
-      container.read(pinLastOutcomeProvider(_second)),
-      isA<FreshOutcome>(),
-    );
-    expect(
-      container.read(pinLastOutcomeProvider(_otherPin)),
-      isA<FreshOutcome>(),
-    );
-  });
+  test(
+    'an empty complete snapshot removes only that board restored rows',
+    () async {
+      var rows = <LastOutcomeDto>[_row('pin-a', _ok)];
+      final container = makeContainer(load: (_) => rows);
+      final notifier = container.read(lastOutcomeProvider.notifier);
+      notifier.ensurePinHydrated(_first);
+      await Future<void>.delayed(Duration.zero);
+      notifier.record(_second, _tool, _failure);
+      notifier.record(_otherPin, _tool, _ok);
+      rows = [];
+      notifier.hydrateForBoard(_board);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(pinLastOutcomeProvider(_first)), isNull);
+      expect(
+        container.read(pinLastOutcomeProvider(_second)),
+        isA<FreshOutcome>(),
+      );
+      expect(
+        container.read(pinLastOutcomeProvider(_otherPin)),
+        isA<FreshOutcome>(),
+      );
+    },
+  );
 
-  test('load failure preserves cached outcomes', () {
+  test('load failure preserves cached outcomes', () async {
     var fail = false;
     final container = makeContainer(
       load: (_) =>
           fail ? throw StateError('store unavailable') : [_row('pin-a', _ok)],
     );
     final notifier = container.read(lastOutcomeProvider.notifier);
-    notifier.hydrateForBoard(_board);
+    notifier.ensurePinHydrated(_first);
+    await Future<void>.delayed(Duration.zero);
     fail = true;
     notifier.hydrateForBoard(_board);
+    await Future<void>.delayed(Duration.zero);
     expect(
       container.read(pinLastOutcomeProvider(_first)),
       isA<RestoredOutcome>(),
@@ -333,7 +617,7 @@ void main() {
   test('selected board hydrates when the notifier is first built', () async {
     final container = makeContainer(load: (_) => [_row('pin-a', _ok)]);
     container.read(currentBoardKeyProvider.notifier).select(_board);
-    container.read(lastOutcomeProvider);
+    container.read(lastOutcomeProvider.notifier).ensurePinHydrated(_first);
     await Future<void>.delayed(Duration.zero);
     expect(
       container.read(pinLastOutcomeProvider(_first)),
@@ -341,10 +625,12 @@ void main() {
     );
   });
 
-  test('a board selection hydrates while the notifier is alive', () {
+  test('a board selection hydrates while the notifier is alive', () async {
     final container = makeContainer(load: (_) => [_row('pin-a', _ok)]);
     container.read(lastOutcomeProvider);
     container.read(currentBoardKeyProvider.notifier).select(_board);
+    container.read(lastOutcomeProvider.notifier).ensurePinHydrated(_first);
+    await Future<void>.delayed(Duration.zero);
     expect(
       container.read(pinLastOutcomeProvider(_first)),
       isA<RestoredOutcome>(),

@@ -40,7 +40,7 @@ fn parsing_accepts_outputs_and_builds_output_spec() {
                    ]"#;
     let meta = parse_fixture_tool(s).expect("typed outputs must load");
     assert_eq!(meta.output_spec.fields.len(), 4);
-    assert_eq!(meta.primary_output_id, Some("result"));
+    assert_eq!(meta.primary_output_id, Some("result".to_owned()));
     assert_eq!(meta.output_spec.fields[0].name, "result");
     assert_eq!(meta.output_spec.fields[0].label.as_deref(), Some("Result"));
     assert_eq!(

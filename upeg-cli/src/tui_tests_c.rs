@@ -12,14 +12,14 @@ fn detail_view_shows_embed_metadata() {
     // Iter 142: parity with `upeg tool show` text (iter 91/93/124).    // An Embed tool inspected via TUI Detail must show its URL +    // bindings; pre-iter-142 they were silently absent.
     let id = "test.iter142.tui_embed";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
             .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "iter 142 test fixture",
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "iter 142 test fixture".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: OutputSpec::empty(),
         primary_output_id: None,
@@ -29,8 +29,8 @@ fn detail_view_shows_embed_metadata() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: &[upeg_core::Surface::Tui],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Tui],
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(id, "https://iter142.example/");
     upeg_runtime::set_selector_bindings(

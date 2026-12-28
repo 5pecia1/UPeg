@@ -211,7 +211,7 @@ pub fn find_executable(
     #[cfg(windows)]
     {
         let _ = directory;
-        return find_windows_executable(command, child_path, parent_path);
+        find_windows_executable(command, child_path, parent_path)
     }
 
     #[cfg(not(windows))]

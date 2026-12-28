@@ -11,6 +11,8 @@
 //!   - `match_score`, `warn_unknown_filter_value` (private helpers
 //!     promoted to `pub(crate)` for cross-file access)
 
+use std::sync::Arc;
+
 use std::fmt::Write as _;
 
 use upeg_core::{Surface, ToolMeta};
@@ -35,7 +37,7 @@ pub fn format_toolkit_list(json: bool) -> Result<String, CliError> {
 
     let mut out = String::new();
     for id in ids {
-        let tools = tools_for_toolkit_on_surface(id, Surface::Cli);
+        let tools = tools_for_toolkit_on_surface(&id, Surface::Cli);
         let tags = effective_tags_for_tools(&tools);
         let _ = writeln!(
             out,
@@ -168,7 +170,7 @@ fn board_tools_in(
     state: &upeg_sources::pegboard::PegboardState,
     board: &str,
     surface: Surface,
-) -> Vec<&'static ToolMeta> {
+) -> Vec<Arc<ToolMeta>> {
     upeg_sources::pegboard::board_entries_on_surface_in(state, board, None, surface)
         .into_iter()
         .map(|(_, tool)| tool)
@@ -208,7 +210,7 @@ fn board_json(
     })
 }
 
-fn effective_tags_for_tools(tools: &[&ToolMeta]) -> Vec<String> {
+fn effective_tags_for_tools(tools: &[Arc<ToolMeta>]) -> Vec<String> {
     let mut tags: Vec<String> = tools
         .iter()
         .flat_map(|t| t.tag_labels().into_iter())
@@ -252,7 +254,7 @@ pub fn format_toolkit_help(toolkit: &str) -> Result<String, CliError> {
             .lines()
             .next()
             .filter(|line| !line.is_empty())
-            .unwrap_or(t.display_label);
+            .unwrap_or(&t.display_label);
         let _ = writeln!(out, "  {:<24} {summary}", kebab_token(t.tool_id()));
     }
     Ok(out)
@@ -264,7 +266,7 @@ pub fn format_toolkit_help(toolkit: &str) -> Result<String, CliError> {
 fn dynamic_route_example(t: &ToolMeta) -> String {
     let mut out = format!(
         "upeg {} {}",
-        kebab_token(t.toolkit),
+        kebab_token(&t.toolkit),
         kebab_token(t.tool_id())
     );
     for field in &t.input_spec.fields {
@@ -387,9 +389,12 @@ fn warn_if_board_unknown(surface: Surface, board: &str) {
     if known {
         return;
     }
-    let candidates = toolbox_tools()
+    let tools: Vec<_> = toolbox_tools()
         .filter(|t| t.is_on_surface(surface))
-        .flat_map(|t| t.boards.iter().copied());
+        .collect();
+    let candidates = tools
+        .iter()
+        .flat_map(|t| t.boards.iter().map(String::as_str));
     warn_unknown_filter_value("board", surface, board, candidates);
 }
 
@@ -398,18 +403,18 @@ fn filter_tools(
     tag: Option<&str>,
     board: Option<&str>,
     pin: Option<&str>,
-) -> Vec<&'static ToolMeta> {
-    let mut tools: Vec<&'static ToolMeta> = toolbox_tools()
+) -> Vec<Arc<ToolMeta>> {
+    let mut tools: Vec<Arc<ToolMeta>> = toolbox_tools()
         .filter(|t| t.is_on_surface(surface))
         .filter(|t| tag.is_none_or(|tag| t.has_tag(tag)))
         .filter(|t| board.is_none_or(|b| t.is_on_board(b)))
         .filter(|t| pin.is_none_or(|w| t.pin.label() == w))
         .collect();
-    tools.sort_by_key(|t| t.id);
+    tools.sort_unstable_by(|left, right| left.id.cmp(&right.id));
     tools
 }
 
-fn render_tool_list_json(tools: &[&'static ToolMeta]) -> String {
+fn render_tool_list_json(tools: &[Arc<ToolMeta>]) -> String {
     // shared upeg-core helper. CLI uses `id` as the tool-id
     // field name (HTTP uses `name` per MCP convention).
     let entries: Vec<serde_json::Value> = tools.iter().map(|t| t.to_json_object("id")).collect();
@@ -418,7 +423,7 @@ fn render_tool_list_json(tools: &[&'static ToolMeta]) -> String {
     out
 }
 
-fn render_tool_list_text(tools: &[&'static ToolMeta]) -> String {
+fn render_tool_list_text(tools: &[Arc<ToolMeta>]) -> String {
     let mut out = String::new();
     for t in tools {
         out.push_str(&format!("{}\t{}\t{}\n", t.id, t.toolkit, t.pin.label()));
@@ -447,7 +452,7 @@ pub fn format_tool_validate(path: &str, resolve_chain: bool) -> Result<String, C
         .map_err(|e| CliError::tool_failed(format!("{e}")))?;
 
     if resolve_chain {
-        let parsed_tool_ids: Vec<&str> = tools.iter().map(|(meta, _)| meta.id).collect();
+        let parsed_tool_ids: Vec<&str> = tools.iter().map(|(meta, _)| meta.id.as_str()).collect();
         for (_meta, toml) in &tools {
             validate_chain_nodes(toml, &parsed_tool_ids)?;
         }
@@ -461,7 +466,11 @@ pub fn format_tool_validate(path: &str, resolve_chain: bool) -> Result<String, C
     Ok(out)
 }
 
-fn render_toolkit_header(out: &mut String, toolkit: &upeg_core::ToolkitMeta, tool_count: usize) {
+fn render_toolkit_header(
+    out: &mut String,
+    toolkit: &upeg_core::RuntimeToolkitMeta,
+    tool_count: usize,
+) {
     out.push_str(&format!(
         "ok: toolkit {} ({} tool(s))\n",
         toolkit.id, tool_count,
@@ -837,7 +846,7 @@ pub fn format_tool_show(id: &str) -> Result<String, CliError> {
     let description_label = if t.description.is_empty() {
         "(no description)"
     } else {
-        t.description
+        &t.description
     };
     out.push_str(&format!("description   {description_label}\n"));
     out.push_str(&format!("pin   {}\n", t.pin.label()));
@@ -849,7 +858,7 @@ pub fn format_tool_show(id: &str) -> Result<String, CliError> {
     } else {
         out.push_str(&format!("boards {}\n", t.boards.join(", ")));
     }
-    if let Some(url) = upeg_runtime::embed_url_for(t.id) {
+    if let Some(url) = upeg_runtime::embed_url_for(&t.id) {
         out.push_str(&format!("embed_url     {url}\n"));
     }
     // Surface the typed input fields so CLI users can discover a
@@ -882,7 +891,7 @@ pub fn format_tool_show(id: &str) -> Result<String, CliError> {
             ));
         }
     }
-    let bindings = upeg_runtime::selector_bindings_for(t.id);
+    let bindings = upeg_runtime::selector_bindings_for(&t.id);
     if !bindings.is_empty() {
         out.push_str(&format!("selector_bindings ({})\n", bindings.len()));
         for b in &bindings {
@@ -897,8 +906,8 @@ pub fn format_tool_show(id: &str) -> Result<String, CliError> {
     // route and the generic `call` route. This same block backs
     // `upeg <toolkit> <tool> --help`.
     out.push_str("invoke\n");
-    out.push_str(&format!("  {}\n", dynamic_route_example(t)));
-    out.push_str(&format!("  {}\n", call_example(t)));
+    out.push_str(&format!("  {}\n", dynamic_route_example(&t)));
+    out.push_str(&format!("  {}\n", call_example(&t)));
     Ok(out)
 }
 

@@ -45,7 +45,7 @@
     outputText,
     primaryOutput,
   } = UpegHostApi;
-  const { detect, dispatchArgsFor, hasDetection, labelKeyFor, previewFor, toolIdFor } =
+  const { detect, dispatchArgsFor, labelKeyFor, previewFor, toolIdFor } =
     UpegDetectors;
   const { applySelectorPlan, planSelectorApplication } = UpegSelectorAdapter;
 
@@ -139,24 +139,48 @@
 
   // === Host resolution (through the service worker — see background.js) ===
 
+  const pendingResolutions = new Map();
   const resolutionCache = new Map();
+  const RESOLUTION_CACHE_LIMIT = 256;
+
+  // Keep completed tooltip lookups bounded on long-lived/infinite-scroll
+  // pages. Pending requests live separately so equivalent concurrent hovers
+  // continue to share one host round-trip without scanning or evicting them.
+  function cacheResolution(key, value) {
+    resolutionCache.delete(key);
+    resolutionCache.set(key, value);
+    while (resolutionCache.size > RESOLUTION_CACHE_LIMIT) {
+      resolutionCache.delete(resolutionCache.keys().next().value);
+    }
+  }
 
   function resolveThroughHost(toolId, args) {
     const key = `${toolId}${CACHE_KEY_SEPARATOR}${JSON.stringify(args)}`;
-    if (!resolutionCache.has(key)) {
-      resolutionCache.set(
-        key,
-        chrome.runtime
-          .sendMessage({ type: RUNTIME_MESSAGE.DISPATCH_TOOL, toolId, args })
-          .then((outcome) => {
-            if (!outcome || outcome.kind !== DISPATCH_RESULT_KIND.SUCCESS) return null;
-            const primary = primaryOutput(outcome.result);
-            return primary === null ? null : outputText(primary.value);
-          })
-          .catch(() => null),
-      );
+    if (resolutionCache.has(key)) {
+      const cached = resolutionCache.get(key);
+      // Map insertion order doubles as the LRU order.
+      cacheResolution(key, cached);
+      return Promise.resolve(cached);
     }
-    return resolutionCache.get(key);
+
+    const pending = pendingResolutions.get(key);
+    if (pending) return pending;
+
+    const promise = chrome.runtime
+      .sendMessage({ type: RUNTIME_MESSAGE.DISPATCH_TOOL, toolId, args })
+      .then((outcome) => {
+        if (!outcome || outcome.kind !== DISPATCH_RESULT_KIND.SUCCESS) return null;
+        const primary = primaryOutput(outcome.result);
+        return primary === null ? null : outputText(primary.value);
+      })
+      .catch(() => null)
+      .then((value) => {
+        pendingResolutions.delete(key);
+        cacheResolution(key, value);
+        return value;
+      });
+    pendingResolutions.set(key, promise);
+    return promise;
   }
 
   async function resolveSpan(span, detection) {
@@ -214,16 +238,16 @@
     return span;
   }
 
-  function wrapTextNode(node) {
+  function wrapTextNode(node, detections = null) {
     if (node[PROCESSED]) return;
     if (isSkippedContext(node)) return;
     const text = node.nodeValue;
-    const detections = detect(text);
-    if (detections.length === 0) return;
+    const matches = detections === null ? detect(text) : detections;
+    if (matches.length === 0) return;
 
     const frag = document.createDocumentFragment();
     let last = 0;
-    for (const detection of detections) {
+    for (const detection of matches) {
       const before = text.slice(last, detection.index);
       if (before) frag.appendChild(document.createTextNode(before));
       frag.appendChild(buildSpan(detection));
@@ -238,16 +262,18 @@
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (isSkippedContext(n)) return NodeFilter.FILTER_REJECT;
-        return hasDetection(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
       },
     });
     const targets = [];
     let cur = walker.nextNode();
     while (cur) {
-      targets.push(cur);
+      const text = cur.nodeValue;
+      const detections = detect(text);
+      if (detections.length > 0) targets.push([cur, detections]);
       cur = walker.nextNode();
     }
-    targets.forEach(wrapTextNode);
+    targets.forEach(([node, detections]) => wrapTextNode(node, detections));
   }
 
   // === Selector adapter (Controlled Embed, in-page) ===

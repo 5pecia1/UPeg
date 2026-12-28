@@ -7,34 +7,36 @@
 /// so a single tap runs the tool and shows its answer in place — no
 /// modal, no snackbar-only result.
 ///
-/// Persistence: [LastOutcomeNotifier.record] attempts to write each accepted
-/// outcome to native SQLite or browser storage via the FRB `recordLastOutcome`
-/// call (`last_outcomes`, keyed per `(board, pin)`). Failed writes remain
-/// visible as [FreshOutcome] with `persisted = false` and can be retried.
-/// Boot / board switches hydrate back through
-/// `loadLastOutcomes`. Hydrated entries surface as [RestoredOutcome]
-/// (with the recording timestamp) so pins can distinguish "ran this
-/// session" from "restored from a previous run"; a [FreshOutcome]
-/// recorded in this session always wins over a restored row.
+/// Persistence: accepted outcomes are stored per `(board, pin)` in native
+/// SQLite or browser storage. Failed writes remain visible as [FreshOutcome]
+/// with `persisted = false` and can be retried. Results are loaded lazily per
+/// pin; native reads and writes run asynchronously, while browser storage uses
+/// the synchronous web bridge. A fresh result wins over a late restored result.
+/// Restored entries carry their original recording timestamp, and persisted
+/// off-board results are evicted from memory and loaded again when needed.
 ///
 /// SoC: this provider owns only the outcome cache keyed by [PinKey].
 /// `liveOutcomeProvider` owns Timer-source polling and records successful
 /// polls here alongside user-driven (tap / Enter / palette) results.
 library;
 
-import 'dart:async' show scheduleMicrotask;
+import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint, immutable;
+import 'package:flutter/foundation.dart' show debugPrint, immutable, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/last_outcomes.dart'
     as frb
-    show loadLastOutcomes, recordLastOutcome;
+    show
+        loadLastOutcome,
+        loadLastOutcomeAsync,
+        recordLastOutcome,
+        recordLastOutcomeAsync;
 import 'package:upeg/src/rust/api/last_outcomes.dart' show LastOutcomeDto;
 import 'package:upeg/src/rust/api/tools.dart' show CanonicalToolResult;
-import 'package:upeg/src/state/current_board_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart' show PinKey;
+import 'package:upeg/src/state/current_board_provider.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 
 /// One cached dispatch outcome, tagged with how it got here.
@@ -81,7 +83,7 @@ final class RestoredOutcome extends PinOutcome {
 
 /// FRB write-through seam — swap in tests to observe/replace persistence.
 typedef LastOutcomePersist =
-    void Function({
+    FutureOr<void> Function({
       required String boardKey,
       required String pinId,
       required String toolId,
@@ -90,7 +92,8 @@ typedef LastOutcomePersist =
     });
 
 /// FRB hydration seam — swap in tests to feed persisted rows.
-typedef LastOutcomeLoad = List<LastOutcomeDto> Function(String boardKey);
+typedef LastOutcomeLoad =
+    FutureOr<LastOutcomeDto?> Function(String boardKey, String pinId);
 
 final lastOutcomePersistProvider = Provider<LastOutcomePersist>(
   (ref) =>
@@ -100,7 +103,7 @@ final lastOutcomePersistProvider = Provider<LastOutcomePersist>(
         required toolId,
         required result,
         argsJson,
-      }) => frb.recordLastOutcome(
+      }) => (kIsWeb ? frb.recordLastOutcome : frb.recordLastOutcomeAsync)(
         boardKey: boardKey,
         pinId: pinId,
         toolId: toolId,
@@ -111,7 +114,9 @@ final lastOutcomePersistProvider = Provider<LastOutcomePersist>(
 
 final lastOutcomeLoadProvider = Provider<LastOutcomeLoad>(
   (ref) =>
-      (boardKey) => frb.loadLastOutcomes(boardKey: boardKey),
+      (boardKey, pinId) => kIsWeb
+      ? frb.loadLastOutcome(boardKey: boardKey, pinId: pinId)
+      : frb.loadLastOutcomeAsync(boardKey: boardKey, pinId: pinId),
 );
 
 /// Central map of placement identity → most recent user-driven outcome.
@@ -124,54 +129,206 @@ final lastOutcomeProvider =
 /// `null` when the tool has not been dispatched in this session and no
 /// persisted result was restored. Lets a single Pin watch only its own
 /// slot instead of the whole map.
-final pinLastOutcomeProvider = Provider.family<PinOutcome?, PinKey>((
-  ref,
-  pinKey,
-) {
-  return ref.watch(lastOutcomeProvider)[pinKey];
-});
+final pinLastOutcomeProvider = Provider.autoDispose.family<PinOutcome?, PinKey>(
+  (ref, pinKey) {
+    final outcome = ref.watch(
+      lastOutcomeProvider.select((values) => values[pinKey]),
+    );
+    final notifier = ref.read(lastOutcomeProvider.notifier);
+    scheduleMicrotask(() {
+      if (ref.mounted) notifier.ensurePinHydrated(pinKey);
+    });
+    return outcome;
+  },
+);
+
+class PinOutcomeLoadFailure extends Notifier<bool> {
+  PinOutcomeLoadFailure(this.pinKey);
+  final PinKey pinKey;
+  @override
+  bool build() =>
+      ref.read(lastOutcomeProvider.notifier).hasPinLoadFailure(pinKey);
+  void setFailed(bool failed) => state = failed;
+}
+
+final pinOutcomeLoadFailureProvider = NotifierProvider.autoDispose
+    .family<PinOutcomeLoadFailure, bool, PinKey>(PinOutcomeLoadFailure.new);
 
 class LastOutcomeNotifier extends Notifier<Map<PinKey, PinOutcome>> {
-  final Map<PinKey, int> _runs = <PinKey, int>{};
-  final Set<BoardKey> _loadFailures = <BoardKey>{};
-  final Set<BoardKey> _hydratedBoards = <BoardKey>{};
+  final _runs = <PinKey, int>{};
+  final _loaded = <PinKey>{};
+  final _inactiveBoards = <BoardKey>{};
+  final _loading = <PinKey, Object>{};
+  final _loadFailures = <PinKey>{};
+  final _writes = <PinKey, Future<void>>{};
+  final _pendingWrites =
+      <
+        PinKey,
+        ({
+          ToolId tool,
+          CanonicalToolResult result,
+          ToolArgs? args,
+          FreshOutcome fresh,
+        })
+      >{};
   int _nextRun = 0;
+  int _generation = 0;
+  final _deferredRuns =
+      <
+        PinKey,
+        ({ToolId tool, CanonicalToolResult result, ToolArgs? args, int token})
+      >{};
+  bool _contextChanging = false;
+  int _contextEpoch = 0;
+  int get contextEpoch => _contextEpoch;
+  bool get contextChanging => _contextChanging;
 
-  /// Shared across inline and modal surfaces; an older completion must not
-  /// overwrite the result of a newer invocation of the same placement.
-  int beginRun(PinKey pinKey) => _runs[pinKey] = ++_nextRun;
+  void beginContextChange() {
+    _contextEpoch++;
+    _contextChanging = true;
+  }
+
+  void endContextChange({required bool committed}) {
+    _contextChanging = false;
+    final pending = Map.of(_deferredRuns);
+    _deferredRuns.clear();
+    if (committed) {
+      _runs.clear();
+      return;
+    }
+    for (final entry in pending.entries) {
+      final value = entry.value;
+      record(
+        entry.key,
+        value.tool,
+        value.result,
+        args: value.args,
+        runToken: value.token,
+      );
+    }
+  }
+
+  int beginRun(PinKey pinKey) {
+    final token = ++_nextRun;
+    _runs[pinKey] = token;
+    return token;
+  }
 
   bool isLatestRun(PinKey pinKey, int token) => _runs[pinKey] == token;
+  bool hasPinLoadFailure(PinKey key) => _loadFailures.contains(key);
+  bool hasLoadFailure(BoardKey board) =>
+      _loadFailures.any((key) => key.$1 == board);
 
-  bool hasLoadFailure(BoardKey board) => _loadFailures.contains(board);
+  void retryPinLoad(PinKey key) {
+    _loadFailures.remove(key);
+    ref.read(pinOutcomeLoadFailureProvider(key).notifier).setFailed(false);
+    ensurePinHydrated(key);
+  }
 
-  void ensureHydrated(BoardKey board) {
-    if (!_hydratedBoards.contains(board)) hydrateForBoard(board);
+  // Hydration is initiated by the pin selector, so off-screen pins do not
+  // deserialize their potentially large result bodies.
+  void hydrateForBoard(BoardKey board) {
+    final keys = {
+      ..._loaded,
+      ..._loadFailures,
+    }.where((key) => key.$1 == board).toList();
+    for (final key in keys) {
+      _loaded.remove(key);
+      _loadFailures.remove(key);
+      ensurePinHydrated(key);
+    }
+  }
+
+  void ensurePinHydrated(PinKey key) {
+    if (_loaded.contains(key) ||
+        _loading.containsKey(key) ||
+        _loadFailures.contains(key) ||
+        !ref.mounted) {
+      return;
+    }
+    final request = Object();
+    _loading[key] = request;
+    final generation = _generation;
+    Future<LastOutcomeDto?>.sync(
+      () => ref.read(lastOutcomeLoadProvider)(key.$1.value, key.$2.value),
+    ).then(
+      (row) {
+        if (!ref.mounted ||
+            generation != _generation ||
+            !identical(_loading[key], request)) {
+          return;
+        }
+        _loading.remove(key);
+        _loadFailures.remove(key);
+        ref.read(pinOutcomeLoadFailureProvider(key).notifier).setFailed(false);
+        _loaded.add(key);
+        if (row != null &&
+            row.toolId != fileMetadataToolId &&
+            state[key] is! FreshOutcome) {
+          state = {
+            ...state,
+            key: RestoredOutcome(
+              result: row.result,
+              args: row.argsJson == null
+                  ? null
+                  : ToolArgs.tryDecodeObject(row.argsJson!),
+              updatedAt: DateTime.fromMillisecondsSinceEpoch(
+                row.updatedAtMs.toInt(),
+              ),
+              truncated: row.truncated,
+            ),
+          };
+        } else if (state[key] is RestoredOutcome) {
+          state = {...state}..remove(key);
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!ref.mounted ||
+            generation != _generation ||
+            !identical(_loading[key], request)) {
+          return;
+        }
+        _loading.remove(key);
+        _loadFailures.add(key);
+        ref.read(pinOutcomeLoadFailureProvider(key).notifier).setFailed(true);
+        debugPrint('upeg: loadLastOutcome failed: $error');
+      },
+    );
   }
 
   @override
   Map<PinKey, PinOutcome> build() {
-    // Board switches re-hydrate from the store so a pin that never ran
-    // in this session still shows its last persisted result.
     ref.listen<BoardKey?>(currentBoardKeyProvider, (previous, next) {
-      if (next != null && next != previous) hydrateForBoard(next);
+      if (next != null) _inactiveBoards.remove(next);
+      if (previous == null || previous == next) return;
+      _inactiveBoards.add(previous);
+      final discard = state.entries
+          .where(
+            (entry) =>
+                entry.key.$1 == previous &&
+                (entry.value is RestoredOutcome ||
+                    (entry.value is FreshOutcome &&
+                        (entry.value as FreshOutcome).persisted == true)),
+          )
+          .map((entry) => entry.key)
+          .toSet();
+      _loaded.removeWhere((key) => key.$1 == previous);
+      for (final key
+          in _loadFailures.where((key) => key.$1 == previous).toList()) {
+        _loadFailures.remove(key);
+        ref.read(pinOutcomeLoadFailureProvider(key).notifier).setFailed(false);
+      }
+      _loading.removeWhere((key, _) => key.$1 == previous);
+      if (discard.isNotEmpty) {
+        state = {...state}..removeWhere((key, _) => discard.contains(key));
+      }
     });
-    // Boot: the selection may already be restored when this notifier
-    // first builds. State cannot be assigned during build, so the
-    // initial hydration is deferred one microtask.
-    final initial = ref.read(currentBoardKeyProvider);
-    if (initial != null) {
-      scheduleMicrotask(() => hydrateForBoard(initial));
-    }
-    return const <PinKey, PinOutcome>{};
+    ref.onDispose(() {
+      _generation++;
+    });
+    return const {};
   }
 
-  /// Record the latest [outcome] for one placement as a session-fresh entry
-  /// (overwriting any previous entry so the pin always shows the
-  /// freshest result) and write it through to the persisted store —
-  /// success or failure alike; rendering policy stays with consumers.
-  ///
-  /// Shared persistence point for board, modal, live, and host-attach results.
   bool record(
     PinKey pinKey,
     ToolId toolId,
@@ -182,103 +339,149 @@ class LastOutcomeNotifier extends Notifier<Map<PinKey, PinOutcome>> {
     if (!ref.mounted || (runToken != null && _runs[pinKey] != runToken)) {
       return false;
     }
-    var persisted = true;
-    try {
-      if (toolId.value == fileMetadataToolId) {
-        state = <PinKey, PinOutcome>{
-          ...state,
-          pinKey: FreshOutcome(result: outcome, args: args, persisted: null),
-        };
-        return true;
+    if (_contextChanging) {
+      if (runToken != null) {
+        _deferredRuns[pinKey] = (
+          tool: toolId,
+          result: outcome,
+          args: args,
+          token: runToken,
+        );
       }
-      ref.read(lastOutcomePersistProvider)(
-        boardKey: pinKey.$1.value,
-        pinId: pinKey.$2.value,
-        toolId: toolId.value,
-        result: outcome,
-        argsJson: args?.encodeJson(),
-      );
-    } on Object catch (err) {
-      // Write-through is best-effort: the in-memory cache already has
-      // the result, so a store hiccup must not break the dispatch UX.
-      debugPrint('upeg: recordLastOutcome failed: $err');
-      persisted = false;
+      return false;
     }
-    state = <PinKey, PinOutcome>{
-      ...state,
-      pinKey: FreshOutcome(result: outcome, args: args, persisted: persisted),
-    };
-    return persisted;
+    final fresh = FreshOutcome(result: outcome, args: args, persisted: null);
+    state = {...state, pinKey: fresh};
+    if (toolId.value == fileMetadataToolId) return true;
+    _pendingWrites[pinKey] = (
+      tool: toolId,
+      result: outcome,
+      args: args,
+      fresh: fresh,
+    );
+    _startWriting(pinKey, ref.read(lastOutcomePersistProvider));
+    return true;
   }
 
-  void retry(PinKey pinKey, ToolId toolId) {
-    final previous = state[pinKey];
-    if (previous == null) return;
-    record(pinKey, toolId, previous.result, args: previous.args);
+  void _startWriting(PinKey pinKey, LastOutcomePersist persist) {
+    if (_writes.containsKey(pinKey)) return;
+    final completion = Completer<void>();
+    final write = completion.future;
+    _writes[pinKey] = write;
+    Future<void>.sync(() async {
+      while (_pendingWrites.containsKey(pinKey)) {
+        final pending = _pendingWrites.remove(pinKey)!;
+        try {
+          await persist(
+            boardKey: pinKey.$1.value,
+            pinId: pinKey.$2.value,
+            toolId: pending.tool.value,
+            result: pending.result,
+            argsJson: pending.args?.encodeJson(),
+          );
+          if (ref.mounted && identical(state[pinKey], pending.fresh)) {
+            if (_inactiveBoards.contains(pinKey.$1)) {
+              state = {...state}..remove(pinKey);
+            } else {
+              state = {
+                ...state,
+                pinKey: FreshOutcome(
+                  result: pending.result,
+                  args: pending.args,
+                  persisted: true,
+                ),
+              };
+            }
+          }
+        } on Object catch (error) {
+          if (ref.mounted && identical(state[pinKey], pending.fresh)) {
+            state = {
+              ...state,
+              pinKey: FreshOutcome(
+                result: pending.result,
+                args: pending.args,
+                persisted: false,
+              ),
+            };
+          }
+          debugPrint('upeg: recordLastOutcome failed: $error');
+        }
+      }
+    }).whenComplete(() {
+      if (identical(_writes[pinKey], write)) {
+        _writes.remove(pinKey);
+        // A record can arrive after the loop finishes but before this callback.
+        if (_pendingWrites.containsKey(pinKey)) _startWriting(pinKey, persist);
+      }
+      completion.complete();
+    });
   }
 
-  /// Drop [pinKey]'s cached outcome (e.g. the pin was removed). The
-  /// persisted row is cleared store-side by the unpin tombstone path.
-  void clear(PinKey pinKey) {
-    _runs.remove(pinKey);
-    if (!state.containsKey(pinKey)) return;
-    state = <PinKey, PinOutcome>{...state}..remove(pinKey);
+  Future<void> flushAll() async {
+    while (_writes.isNotEmpty) {
+      await Future.wait(_writes.values.toList());
+    }
+    if (state.values.any(
+      (value) => value is FreshOutcome && value.persisted == false,
+    )) {
+      throw StateError("Pending outcome persistence failed");
+    }
   }
 
-  void clearBoard(BoardKey boardKey) {
-    _runs.removeWhere((key, _) => key.$1 == boardKey);
-    _loadFailures.remove(boardKey);
-    _hydratedBoards.remove(boardKey);
-    state = <PinKey, PinOutcome>{
+  Future<void> flushPin(PinKey key) async {
+    while (_writes.containsKey(key)) {
+      final pending = _writes[key];
+      if (pending != null) await pending;
+    }
+  }
+
+  Future<void> flushBoard(BoardKey board) async {
+    while (_writes.keys.any((key) => key.$1 == board)) {
+      await Future.wait(
+        _writes.entries
+            .where((entry) => entry.key.$1 == board)
+            .map((entry) => entry.value)
+            .toList(),
+      );
+    }
+  }
+
+  void retry(PinKey key, ToolId toolId) {
+    final previous = state[key];
+    if (previous != null) {
+      record(key, toolId, previous.result, args: previous.args);
+    }
+  }
+
+  void clear(PinKey key) {
+    _runs.remove(key);
+    _deferredRuns.remove(key);
+    _loaded.remove(key);
+    _loading.remove(key);
+    _loadFailures.remove(key);
+    ref.read(pinOutcomeLoadFailureProvider(key).notifier).setFailed(false);
+    if (state.containsKey(key)) state = {...state}..remove(key);
+  }
+
+  void clearBoard(BoardKey board) {
+    _runs.removeWhere((key, _) => key.$1 == board);
+    _deferredRuns.removeWhere((key, _) => key.$1 == board);
+    _loaded.removeWhere((key) => key.$1 == board);
+    _loading.removeWhere((key, _) => key.$1 == board);
+    _loadFailures.removeWhere((key) => key.$1 == board);
+    state = {
       for (final entry in state.entries)
-        if (entry.key.$1 != boardKey) entry.key: entry.value,
+        if (entry.key.$1 != board) entry.key: entry.value,
     };
   }
 
   void resetMemory() {
+    _generation++;
     _runs.clear();
+    _inactiveBoards.clear();
+    _loaded.clear();
+    _loading.clear();
     _loadFailures.clear();
-    _hydratedBoards.clear();
-    state = const <PinKey, PinOutcome>{};
-  }
-
-  /// Replace [boardKey]'s restored entries from its complete persisted
-  /// snapshot. Entries on other boards remain cached, and session-fresh
-  /// entries on every board always win.
-  void hydrateForBoard(BoardKey boardKey) {
-    final List<LastOutcomeDto> rows;
-    try {
-      rows = ref.read(lastOutcomeLoadProvider)(boardKey.value);
-    } on Object catch (err) {
-      _loadFailures.add(boardKey);
-      state = {...state};
-      debugPrint('upeg: loadLastOutcomes failed: $err');
-      return;
-    }
-    final recovered = _loadFailures.remove(boardKey);
-    _hydratedBoards.add(boardKey);
-    final next = <PinKey, PinOutcome>{
-      for (final entry in state.entries)
-        if (entry.key.$1 != boardKey || entry.value is FreshOutcome)
-          entry.key: entry.value,
-    };
-    var changed = false;
-    for (final row in rows) {
-      if (row.toolId == fileMetadataToolId) continue;
-      final pinId = PinId.tryParse(row.pinId);
-      if (pinId == null) continue;
-      final pinKey = (boardKey, pinId);
-      if (next[pinKey] is FreshOutcome) continue;
-      next[pinKey] = RestoredOutcome(
-        result: row.result,
-        args: row.argsJson == null
-            ? null
-            : ToolArgs.tryDecodeObject(row.argsJson!),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(row.updatedAtMs.toInt()),
-        truncated: row.truncated,
-      );
-      changed = true;
-    }
-    if (recovered || changed || next.length != state.length) state = next;
+    state = const {};
   }
 }

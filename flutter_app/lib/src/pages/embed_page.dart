@@ -134,6 +134,9 @@ class _EmbedPageState extends ConsumerState<EmbedPage> {
                           )
                         : WebViewPanel(
                             resolution: resolution,
+                            transformToolsEmbed:
+                                widget.tool.id == 'embed.transform_tools',
+                            showTransformToolsLink: false,
                             debugTargetOverride: widget.debugTargetOverride,
                           ),
                   ),

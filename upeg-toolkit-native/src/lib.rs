@@ -12,30 +12,23 @@
 )]
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use flate2::read::GzDecoder;
-use serde::{Deserialize, Serialize};
-use upeg_core::{Invoker, ToolResult};
+use upeg_core::{Invoker, Surface, ToolResult};
+use upeg_runtime::RegistryDispatch;
 use upeg_toolkit_catalog::{
-    Catalog, MetadataSnapshot, NATIVE_PACK_TOOLKITS, NativeArtifact, abi_digest, sha256_hex,
+    Catalog, MetadataSnapshot, NATIVE_PACK_TOOLKITS, abi_digest, sha256_hex,
 };
 
-const MAX_ARTIFACT_BYTES: u64 = 25 * 1024 * 1024;
-const MAX_EXPANDED_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
-const MAX_RESPONSE_BYTES: u64 = upeg_core::MAX_UNTRUSTED_OUTPUT_WIRE_BYTES;
-const PROCESS_TIMEOUT: Duration = Duration::from_secs(120);
-const EXIFTOOL_DIR_ENV: &str = "UPEG_EXIFTOOL_DIR";
+use artifact::{atomic_write, install_from_source, last_compatible_from_source, path_lock};
 
-#[cfg(any(unix, windows))]
-type ManagedChild = command_group::GroupChild;
-#[cfg(not(any(unix, windows)))]
-type ManagedChild = Child;
+mod artifact;
+mod process;
+
+const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum NativeError {
@@ -53,28 +46,27 @@ pub enum NativeError {
     Integrity,
     #[error("toolkit process: {0}")]
     Process(String),
+    #[error("sidecar run was cancelled")]
+    Cancelled,
     #[error("toolkit result: {0}")]
     Result(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Receipt {
-    app_version: String,
-    abi_digest: String,
-    toolkit_id: String,
-    target: String,
-    #[serde(default)]
-    source_identity: String,
-    artifact: NativeArtifact,
+static REGISTERED: OnceLock<Result<(), String>> = OnceLock::new();
+static EXPECTED_ABI: OnceLock<Result<String, String>> = OnceLock::new();
+
+struct CachedCatalog {
+    path: PathBuf,
+    catalog: Arc<Catalog>,
 }
 
-static REGISTERED: OnceLock<Result<(), String>> = OnceLock::new();
-static INSTALL_LOCK: Mutex<()> = Mutex::new(());
-static CATALOG_CACHE: Mutex<Option<(String, Catalog)>> = Mutex::new(None);
-// A local release catalog is copied into the shared cache before installation
-// takes `INSTALL_LOCK`. Serialize that copy so concurrent first calls cannot
-// rename the same PID-scoped atomic-write temporary file.
-static CATALOG_LOAD_LOCK: Mutex<()> = Mutex::new(());
+struct CachedLocalCatalog {
+    cached: CachedCatalog,
+    bytes: Vec<u8>,
+}
+
+static CATALOG_CACHE: Mutex<Option<CachedCatalog>> = Mutex::new(None);
+static LOCAL_CATALOG_CACHE: Mutex<Option<CachedLocalCatalog>> = Mutex::new(None);
 
 /// How long a failed remote catalog fetch suppresses further fetches of the
 /// same source. A Live Pin resolves its Toolkit on every tick, so without this
@@ -118,27 +110,47 @@ pub enum RegisteredDispatch {
 }
 
 pub fn dispatch_registered(tool_id: &str, args: &serde_json::Value) -> RegisteredDispatch {
+    dispatch_registered_with_visibility(tool_id, args, None).unwrap_or(RegisteredDispatch::NotFound)
+}
+
+/// Return no outcome when the tool is hidden from this surface.
+pub fn dispatch_registered_on_surface(
+    tool_id: &str,
+    args: &serde_json::Value,
+    surface: Surface,
+) -> Option<RegisteredDispatch> {
+    dispatch_registered_with_visibility(tool_id, args, Some(surface))
+}
+
+fn dispatch_registered_with_visibility(
+    tool_id: &str,
+    args: &serde_json::Value,
+    surface: Option<Surface>,
+) -> Option<RegisteredDispatch> {
     if let Err(message) = register_native_toolkits() {
-        return RegisteredDispatch::Ran(upeg_runtime::tool_failure("toolkit_catalog", message));
+        return Some(RegisteredDispatch::Ran(upeg_runtime::tool_failure(
+            "toolkit_catalog",
+            message,
+        )));
     }
-    if upeg_runtime::toolbox_tool(tool_id).is_none() {
-        if upeg_runtime::project_scope::is_project_tool_blocked(tool_id) {
-            return RegisteredDispatch::Ran(upeg_runtime::tool_failure(
-                "project_tool_conflict",
-                format!(
-                    "tool `{tool_id}` has both global and project definitions; choose one in .upeg/project.toml"
-                ),
-            ));
-        }
-        return RegisteredDispatch::NotFound;
-    }
-    match upeg_runtime::try_runtime_dispatch(tool_id, args) {
-        Some(result) => RegisteredDispatch::Ran(result),
-        None => RegisteredDispatch::Unimplemented,
-    }
+    Some(
+        match upeg_runtime::dispatch_registered_tool(tool_id, args, surface) {
+            RegistryDispatch::NotFound => RegisteredDispatch::NotFound,
+            RegistryDispatch::Hidden => return None,
+            RegistryDispatch::Unimplemented => RegisteredDispatch::Unimplemented,
+            RegistryDispatch::Ran(result) => RegisteredDispatch::Ran(result),
+        },
+    )
 }
 
 fn failure(error: NativeError) -> ToolResult {
+    if matches!(error, NativeError::Cancelled) {
+        return upeg_runtime::tool_failure_with_details(
+            "cancelled",
+            error.to_string(),
+            serde_json::json!({"cancelled": true}),
+        );
+    }
     upeg_runtime::tool_failure("toolkit_unavailable", error.to_string())
 }
 
@@ -161,10 +173,10 @@ pub fn register_native_toolkits() -> Result<(), String> {
                     let meta = upeg_runtime::toolbox_tool(&tool.id).ok_or_else(|| {
                         format!("generated builtin {} is not registered", tool.id)
                     })?;
-                    let id = meta.id;
-                    let toolkit_id = meta.toolkit;
-                    upeg_runtime::register_runtime_dispatcher(id, move |args| {
-                        dispatch_native(toolkit_id, id, args.as_value()).unwrap_or_else(failure)
+                    let id = meta.id.clone();
+                    let toolkit_id = meta.toolkit.clone();
+                    upeg_runtime::register_runtime_dispatcher(&meta.id, move |args| {
+                        dispatch_native(&toolkit_id, &id, args.as_value()).unwrap_or_else(failure)
                     });
                 }
             }
@@ -225,13 +237,18 @@ fn catalog_cache_path(root: &Path, source_identity: &str) -> PathBuf {
         .join(format!("{}.json", sha256_hex(source_identity.as_bytes())))
 }
 
-fn expected_abi() -> Result<String, NativeError> {
-    let snapshot = serde_json::from_str(upeg_toolkit_catalog::EMBEDDED_METADATA)
-        .map_err(|error| NativeError::Catalog(error.to_string()))?;
-    abi_digest(&snapshot).map_err(|error| NativeError::Catalog(error.to_string()))
+fn expected_abi() -> Result<&'static str, NativeError> {
+    EXPECTED_ABI
+        .get_or_init(|| {
+            serde_json::from_str(upeg_toolkit_catalog::EMBEDDED_METADATA)
+                .and_then(|snapshot| abi_digest(&snapshot))
+                .map_err(|error| error.to_string())
+        })
+        .as_deref()
+        .map_err(|message| NativeError::Catalog(message.clone()))
 }
 
-fn read_url(url: &str, limit: usize) -> Result<Vec<u8>, NativeError> {
+fn open_url(url: &str) -> Result<ureq::http::Response<ureq::Body>, NativeError> {
     #[cfg(test)]
     let test_loopback = url.starts_with("http://127.0.0.1:");
     #[cfg(not(test))]
@@ -244,19 +261,22 @@ fn read_url(url: &str, limit: usize) -> Result<Vec<u8>, NativeError> {
             .timeout_global(Some(Duration::from_secs(30)))
             .build(),
     );
-    let mut response = agent
+    agent
         .get(url)
         .call()
-        .map_err(|error| NativeError::Download(error.to_string()))?;
+        .map_err(|error| NativeError::Download(error.to_string()))
+}
+
+fn read_catalog(reader: impl Read) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    response
-        .body_mut()
-        .as_reader()
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| NativeError::Download(error.to_string()))?;
-    if bytes.len() > limit {
-        return Err(NativeError::Download("download exceeds size limit".into()));
+    reader
+        .take(MAX_CATALOG_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_CATALOG_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "catalog exceeds size limit",
+        ));
     }
     Ok(bytes)
 }
@@ -270,9 +290,13 @@ fn parse_catalog(bytes: &[u8], expected_abi: &str) -> Result<Catalog, NativeErro
     Ok(catalog)
 }
 
-fn load_catalog(root: &Path, expected_abi: &str) -> Result<Catalog, NativeError> {
-    if let Some(source) = local_source_dir() {
-        return load_catalog_from_local(root, expected_abi, &source);
+fn load_catalog(
+    root: &Path,
+    expected_abi: &str,
+    source: Option<&Path>,
+) -> Result<Arc<Catalog>, NativeError> {
+    if let Some(source) = source {
+        return load_catalog_from_local(root, expected_abi, source);
     }
     load_remote_catalog(
         root,
@@ -303,6 +327,24 @@ fn set_catalog_failure(failure: Option<CatalogFailure>) {
     }
 }
 
+fn cached_remote_catalog(path: &Path, expected_abi: &str) -> Option<Arc<Catalog>> {
+    let cache = CATALOG_CACHE.lock().ok()?;
+    let cached = cache.as_ref()?;
+    (cached.path == path && cached.catalog.abi_digest == expected_abi)
+        .then(|| Arc::clone(&cached.catalog))
+}
+
+fn cache_remote_catalog(path: PathBuf, catalog: Catalog) -> Arc<Catalog> {
+    let catalog = Arc::new(catalog);
+    if let Ok(mut cache) = CATALOG_CACHE.lock() {
+        *cache = Some(CachedCatalog {
+            path,
+            catalog: Arc::clone(&catalog),
+        });
+    }
+    catalog
+}
+
 /// Resolve the catalog of the remote source `url` (named `identity`): memory
 /// cache, then the verified disk cache, then one download. A failed download
 /// is remembered and, until [`CATALOG_FAILURE_BACKOFF`] has passed, returned
@@ -312,31 +354,33 @@ fn load_remote_catalog(
     expected_abi: &str,
     url: &str,
     identity: &str,
-) -> Result<Catalog, NativeError> {
-    let _guard = CATALOG_LOAD_LOCK
+) -> Result<Arc<Catalog>, NativeError> {
+    let cached = catalog_cache_path(root, identity);
+    if let Some(catalog) = cached_remote_catalog(&cached, expected_abi) {
+        return Ok(catalog);
+    }
+    let lock = path_lock(&cached)?;
+    let _guard = lock
         .lock()
         .map_err(|_| NativeError::Catalog("catalog load lock poisoned".into()))?;
-    if let Ok(guard) = CATALOG_CACHE.lock()
-        && let Some((cached_identity, catalog)) = guard.as_ref()
-        && cached_identity == identity
-    {
-        return Ok(catalog.clone());
+    if let Some(catalog) = cached_remote_catalog(&cached, expected_abi) {
+        return Ok(catalog);
     }
-    let cached = catalog_cache_path(root, identity);
-    if let Ok(bytes) = fs::read(&cached)
+    if let Ok(bytes) = fs::File::open(&cached).and_then(read_catalog)
         && let Ok(catalog) = parse_catalog(&bytes, expected_abi)
     {
-        if let Ok(mut guard) = CATALOG_CACHE.lock() {
-            *guard = Some((identity.to_owned(), catalog.clone()));
-        }
-        return Ok(catalog);
+        return Ok(cache_remote_catalog(cached, catalog));
     }
     if let Ok(failure) = CATALOG_FAILURE.lock()
         && let Some(message) = backoff_message(failure.as_ref(), identity, Instant::now())
     {
         return Err(NativeError::Download(message));
     }
-    let catalog = read_url(url, MAX_CATALOG_BYTES)
+    let catalog = open_url(url)
+        .and_then(|response| {
+            read_catalog(response.into_body().into_reader())
+                .map_err(|error| NativeError::Download(error.to_string()))
+        })
         .and_then(|bytes| parse_catalog(&bytes, expected_abi).map(|catalog| (catalog, bytes)))
         .and_then(|(catalog, bytes)| {
             atomic_write(&cached, &bytes)
@@ -345,247 +389,58 @@ fn load_remote_catalog(
         })
         .inspect_err(|error| set_catalog_failure(Some(CatalogFailure::new(identity, error))))?;
     set_catalog_failure(None);
-    if let Ok(mut guard) = CATALOG_CACHE.lock() {
-        *guard = Some((identity.to_owned(), catalog.clone()));
-    }
-    Ok(catalog)
+    Ok(cache_remote_catalog(cached, catalog))
 }
 
 fn load_catalog_from_local(
     root: &Path,
     expected_abi: &str,
     source: &Path,
-) -> Result<Catalog, NativeError> {
-    let _guard = CATALOG_LOAD_LOCK
+) -> Result<Arc<Catalog>, NativeError> {
+    let cached = catalog_cache_path(root, &source_identity_for(Some(source)));
+    // Serialize source reads and disk publication for this catalog path only.
+    let lock = path_lock(&cached)?;
+    let _guard = lock
         .lock()
         .map_err(|_| NativeError::Catalog("catalog load lock poisoned".into()))?;
-    let cached = catalog_cache_path(root, &source_identity_for(Some(source)));
-    match fs::read(local_catalog_path(source)) {
-        Ok(bytes) => {
-            let catalog = parse_catalog(&bytes, expected_abi)?;
-            atomic_write(&cached, &bytes)
-                .map_err(|error| NativeError::Catalog(error.to_string()))?;
-            Ok(catalog)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let bytes = fs::read(cached).map_err(|_| NativeError::Catalog(error.to_string()))?;
-            parse_catalog(&bytes, expected_abi)
-        }
-        Err(error) => Err(NativeError::Catalog(error.to_string())),
-    }
-}
-
-fn read_artifact_source_with_dir(
-    id: &str,
-    artifact: &NativeArtifact,
-    source: Option<&Path>,
-) -> Result<Vec<u8>, NativeError> {
-    let Some(source) = source else {
-        return read_url(&artifact.url, MAX_ARTIFACT_BYTES as usize);
+    let (bytes, source_available) = match fs::read(local_catalog_path(source)) {
+        Ok(bytes) => (bytes, true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => (
+            fs::read(&cached).map_err(|_| NativeError::Catalog(error.to_string()))?,
+            false,
+        ),
+        Err(error) => return Err(NativeError::Catalog(error.to_string())),
     };
-    let filename = artifact
-        .url
-        .rsplit('/')
-        .next()
-        .filter(|name| !name.is_empty() && *name != "." && *name != ".." && !name.contains('\\'))
-        .ok_or_else(|| NativeError::Download("artifact URL has invalid filename".into()))?;
-    let flat = source.join(filename);
-    let path = if flat.exists() {
-        flat
-    } else {
-        source
-            .join(id)
-            .join(env!("CARGO_PKG_VERSION"))
-            .join(filename)
+    let known = LOCAL_CATALOG_CACHE.lock().ok().and_then(|slot| {
+        let local = slot.as_ref()?;
+        (local.cached.path == cached
+            && local.cached.catalog.abi_digest == expected_abi
+            && local.bytes == bytes)
+            .then(|| Arc::clone(&local.cached.catalog))
+    });
+    let catalog = match known {
+        Some(catalog) => catalog,
+        None => Arc::new(parse_catalog(&bytes, expected_abi)?),
     };
-    let bytes = fs::read(&path)
-        .map_err(|error| NativeError::Download(format!("{}: {error}", path.display())))?;
-    if bytes.len() as u64 > MAX_ARTIFACT_BYTES {
-        return Err(NativeError::Download(
-            "local artifact exceeds size limit".into(),
-        ));
+    if source_available && fs::read(&cached).as_deref().ok() != Some(&bytes) {
+        atomic_write(&cached, &bytes).map_err(|error| NativeError::Catalog(error.to_string()))?;
     }
-    Ok(bytes)
-}
-
-fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+    if let Ok(mut slot) = LOCAL_CATALOG_CACHE.lock() {
+        *slot = Some(CachedLocalCatalog {
+            cached: CachedCatalog {
+                path: cached,
+                catalog: Arc::clone(&catalog),
+            },
+            bytes,
+        });
     }
-    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    let mut file = fs::File::create(&temp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    if path.exists() {
-        #[cfg(windows)]
-        fs::remove_file(path)?;
-    }
-    fs::rename(&temp, path)?;
-    Ok(())
-}
-
-fn artifact_dir(
-    root: &Path,
-    abi: &str,
-    source_identity: &str,
-    id: &str,
-    artifact: &NativeArtifact,
-) -> PathBuf {
-    root.join(artifact_scope(abi, source_identity))
-        .join(id)
-        .join(&artifact.sha256)
-}
-
-fn artifact_scope(abi: &str, source_identity: &str) -> String {
-    sha256_hex(format!("{abi}\0{source_identity}").as_bytes())
-}
-
-fn artifact_filename(id: &str) -> String {
-    let extension = if cfg!(windows) { ".exe" } else { "" };
-    format!("upeg-toolkit-{id}{extension}")
-}
-
-fn verified_file(path: &Path, artifact: &NativeArtifact) -> bool {
-    let Ok(bytes) = fs::read(path) else {
-        return false;
-    };
-    bytes.len() as u64 == artifact.expanded_size && sha256_hex(&bytes) == artifact.expanded_sha256
-}
-
-fn ensure_executable(path: &Path) -> Result<(), NativeError> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-            .map_err(|error| NativeError::Process(error.to_string()))?;
-    }
-    Ok(())
-}
-
-fn write_receipt(
-    dir: &Path,
-    abi: &str,
-    source_identity: &str,
-    id: &str,
-    artifact: &NativeArtifact,
-) -> Result<(), NativeError> {
-    let receipt = Receipt {
-        app_version: env!("CARGO_PKG_VERSION").to_owned(),
-        abi_digest: abi.to_owned(),
-        toolkit_id: id.to_owned(),
-        target: env!("UPEG_NATIVE_TARGET").to_owned(),
-        source_identity: source_identity.to_owned(),
-        artifact: artifact.clone(),
-    };
-    let path = dir.join("receipt.json");
-    if let Ok(bytes) = fs::read(&path)
-        && serde_json::from_slice::<Receipt>(&bytes).ok().as_ref() == Some(&receipt)
-    {
-        return Ok(());
-    }
-    let bytes =
-        serde_json::to_vec(&receipt).map_err(|error| NativeError::Process(error.to_string()))?;
-    atomic_write(&path, &bytes).map_err(|error| NativeError::Process(error.to_string()))
-}
-
-fn install(
-    root: &Path,
-    abi: &str,
-    id: &str,
-    artifact: &NativeArtifact,
-) -> Result<PathBuf, NativeError> {
-    install_from_source(root, abi, id, artifact, local_source_dir().as_deref())
-}
-
-fn install_from_source(
-    root: &Path,
-    abi: &str,
-    id: &str,
-    artifact: &NativeArtifact,
-    source: Option<&Path>,
-) -> Result<PathBuf, NativeError> {
-    let _guard = INSTALL_LOCK
-        .lock()
-        .map_err(|_| NativeError::Process("installer lock poisoned".into()))?;
-    if artifact.size > MAX_ARTIFACT_BYTES
-        || artifact.expanded_size > MAX_EXPANDED_BYTES
-        || artifact.encoding != "gzip"
-        || artifact.sha256.len() != 64
-        || !artifact.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || artifact.expanded_sha256.len() != 64
-        || !artifact
-            .expanded_sha256
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit())
-    {
-        return Err(NativeError::Integrity);
-    }
-    let source_identity = source_identity_for(source);
-    let dir = artifact_dir(root, abi, &source_identity, id, artifact);
-    let path = dir.join(artifact_filename(id));
-    if verified_file(&path, artifact) {
-        ensure_executable(&path)?;
-        write_receipt(&dir, abi, &source_identity, id, artifact)?;
-        return Ok(path);
-    }
-    let bytes = read_artifact_source_with_dir(id, artifact, source)?;
-    if bytes.len() as u64 != artifact.size || sha256_hex(&bytes) != artifact.sha256 {
-        return Err(NativeError::Integrity);
-    }
-    let mut expanded = Vec::new();
-    GzDecoder::new(bytes.as_slice())
-        .take(MAX_EXPANDED_BYTES + 1)
-        .read_to_end(&mut expanded)
-        .map_err(|error| NativeError::Download(error.to_string()))?;
-    if expanded.len() as u64 != artifact.expanded_size
-        || sha256_hex(&expanded) != artifact.expanded_sha256
-    {
-        return Err(NativeError::Integrity);
-    }
-    atomic_write(&path, &expanded).map_err(|error| NativeError::Process(error.to_string()))?;
-    ensure_executable(&path)?;
-    write_receipt(&dir, abi, &source_identity, id, artifact)?;
-    Ok(path)
-}
-
-fn last_compatible(root: &Path, abi: &str, id: &str) -> Option<PathBuf> {
-    last_compatible_from_source(root, abi, id, local_source_dir().as_deref())
-}
-
-fn last_compatible_from_source(
-    root: &Path,
-    abi: &str,
-    id: &str,
-    source: Option<&Path>,
-) -> Option<PathBuf> {
-    let source_identity = source_identity_for(source);
-    let entries = fs::read_dir(root.join(artifact_scope(abi, &source_identity)).join(id)).ok()?;
-    for entry in entries.flatten() {
-        let dir = entry.path();
-        let Ok(bytes) = fs::read(dir.join("receipt.json")) else {
-            continue;
-        };
-        let Ok(receipt) = serde_json::from_slice::<Receipt>(&bytes) else {
-            continue;
-        };
-        if receipt.app_version != env!("CARGO_PKG_VERSION")
-            || receipt.abi_digest != abi
-            || receipt.toolkit_id != id
-            || receipt.target != env!("UPEG_NATIVE_TARGET")
-            || receipt.source_identity != source_identity
-        {
-            continue;
-        }
-        let path = dir.join(artifact_filename(id));
-        if verified_file(&path, &receipt.artifact) {
-            return Some(path);
-        }
-    }
-    None
+    Ok(catalog)
 }
 
 fn select_artifact(root: &Path, abi: &str, id: &str) -> Result<PathBuf, NativeError> {
-    let desired = load_catalog(root, abi).and_then(|catalog| {
+    let source = local_source_dir();
+    let source = source.as_deref();
+    let desired = load_catalog(root, abi, source).and_then(|catalog| {
         let toolkit = catalog
             .toolkits
             .iter()
@@ -597,141 +452,9 @@ fn select_artifact(root: &Path, abi: &str, id: &str) -> Result<PathBuf, NativeEr
             .ok_or_else(|| {
                 NativeError::Unsupported(id.to_owned(), env!("UPEG_NATIVE_TARGET").to_owned())
             })?;
-        install(root, abi, id, artifact)
+        install_from_source(root, abi, id, artifact, source)
     });
-    desired.or_else(|error| last_compatible(root, abi, id).ok_or(error))
-}
-
-struct ChildGuard(ManagedChild);
-
-impl ChildGuard {
-    fn direct_child(&mut self) -> &mut Child {
-        #[cfg(any(unix, windows))]
-        {
-            self.0.inner()
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            &mut self.0
-        }
-    }
-}
-
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn exiftool_dir_for_host(executable: &Path) -> Option<PathBuf> {
-    let bin_dir = executable.parent()?;
-    if cfg!(target_os = "macos") && bin_dir.ends_with(Path::new("Contents/MacOS")) {
-        return Some(bin_dir.parent()?.join("Resources/exiftool"));
-    }
-    Some(bin_dir.join("exiftool"))
-}
-
-fn set_sidecar_resources(command: &mut Command, tool_id: &str) {
-    command.env_remove(EXIFTOOL_DIR_ENV);
-    if tool_id == "media.file_metadata"
-        && let Ok(executable) = std::env::current_exe().and_then(fs::canonicalize)
-        && let Some(directory) = exiftool_dir_for_host(&executable)
-    {
-        command.env(EXIFTOOL_DIR_ENV, directory);
-    }
-}
-
-fn execute(
-    path: &Path,
-    abi: &str,
-    tool_id: &str,
-    args: &serde_json::Value,
-) -> Result<ToolResult, NativeError> {
-    execute_with_timeout(path, abi, tool_id, args, PROCESS_TIMEOUT)
-}
-
-fn execute_with_timeout(
-    path: &Path,
-    abi: &str,
-    tool_id: &str,
-    args: &serde_json::Value,
-    timeout: Duration,
-) -> Result<ToolResult, NativeError> {
-    let request = serde_json::json!({"abi_digest": abi, "tool_id": tool_id, "args": args});
-    let mut request_bytes =
-        serde_json::to_vec(&request).map_err(|error| NativeError::Process(error.to_string()))?;
-    request_bytes.push(b'\n');
-    let mut command = Command::new(path);
-    set_sidecar_resources(&mut command, tool_id);
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(any(unix, windows))]
-    let managed = {
-        use command_group::CommandGroup as _;
-        command
-            .group_spawn()
-            .map_err(|error| NativeError::Process(error.to_string()))?
-    };
-    #[cfg(not(any(unix, windows)))]
-    let managed = command
-        .spawn()
-        .map_err(|error| NativeError::Process(error.to_string()))?;
-    let mut child = ChildGuard(managed);
-    let mut stdin = child
-        .direct_child()
-        .stdin
-        .take()
-        .ok_or_else(|| NativeError::Process("missing child stdin".into()))?;
-    let stdout = child
-        .direct_child()
-        .stdout
-        .take()
-        .ok_or_else(|| NativeError::Process("missing child stdout".into()))?;
-    let (writer_sender, writer_receiver) = std::sync::mpsc::sync_channel(1);
-    let _writer = std::thread::spawn(move || {
-        let _ = writer_sender.send(stdin.write_all(&request_bytes));
-    });
-    let (reader_sender, reader_receiver) = std::sync::mpsc::sync_channel(1);
-    let _reader = std::thread::spawn(move || {
-        let mut output = Vec::new();
-        let result = stdout
-            .take(MAX_RESPONSE_BYTES + 1)
-            .read_to_end(&mut output)
-            .map(|_| output);
-        let _ = reader_sender.send(result);
-    });
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        if let Some(status) = child
-            .direct_child()
-            .try_wait()
-            .map_err(|error| NativeError::Process(error.to_string()))?
-        {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            return Err(NativeError::Process("sidecar timed out".into()));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    writer_receiver
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| NativeError::Process("sidecar input timed out".into()))?
-        .map_err(|error| NativeError::Process(error.to_string()))?;
-    let output = reader_receiver
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| NativeError::Process("sidecar output timed out".into()))?
-        .map_err(|error| NativeError::Process(error.to_string()))?;
-    if output.len() as u64 > MAX_RESPONSE_BYTES {
-        return Err(NativeError::Result("result exceeds output budget".into()));
-    }
-    if !status.success() {
-        return Err(NativeError::Process(format!("sidecar exited {status}")));
-    }
-    serde_json::from_slice(&output).map_err(|error| NativeError::Result(error.to_string()))
+    desired.or_else(|error| last_compatible_from_source(root, abi, id, source).ok_or(error))
 }
 
 pub fn dispatch_native(
@@ -739,6 +462,8 @@ pub fn dispatch_native(
     tool_id: &str,
     args: &serde_json::Value,
 ) -> Result<ToolResult, NativeError> {
+    let cancellation = upeg_runtime::active_cancellation();
+    process::check_cancelled(cancellation.as_ref())?;
     let _storage = if std::env::var_os(upeg_core::paths::env::TOOLKIT_CACHE_DIR).is_none() {
         Some(upeg_core::paths::StorageLease::acquire()?)
     } else {
@@ -746,8 +471,9 @@ pub fn dispatch_native(
     };
     let abi = expected_abi()?;
     let root = cache_root()?;
-    let path = select_artifact(&root, &abi, toolkit_id)?;
-    execute(&path, &abi, tool_id, args)
+    let path = select_artifact(&root, abi, toolkit_id);
+    process::check_cancelled(cancellation.as_ref())?;
+    process::execute(&path?, abi, tool_id, args)
 }
 
 #[cfg(test)]

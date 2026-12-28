@@ -54,13 +54,13 @@ impl RunTokenMint {
 ///
 /// Independent of the current `View` on purpose: leaving the running
 /// pane loses the tail, never the run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActiveRun {
     /// Identity every message belonging to this run carries.
     pub run: RunToken,
     /// What is running, so the surface can say so when a second Run is
     /// refused.
-    pub tool_id: &'static str,
+    pub tool_id: String,
 }
 
 #[cfg(test)]

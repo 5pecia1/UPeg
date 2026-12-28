@@ -239,8 +239,11 @@ fn is_executable_file(path: &Path) -> bool {
     }
     path.extension()
         .and_then(|s| s.to_str())
-        .map(|ext| ext.to_ascii_lowercase())
-        .is_some_and(|ext| EXECUTABLE_EXTS.contains(&ext.as_str()))
+        .is_some_and(|ext| {
+            EXECUTABLE_EXTS
+                .iter()
+                .any(|candidate| ext.eq_ignore_ascii_case(candidate))
+        })
 }
 
 #[cfg(not(any(unix, windows)))]

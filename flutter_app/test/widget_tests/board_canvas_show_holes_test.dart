@@ -73,6 +73,9 @@ PegboardDotsPainter _painterFor(WidgetTester tester) {
 /// Minimal mock canvas that records `drawCircle` invocations so the
 /// pure painter test can assert "zero draws when showHoles=false".
 class _CallCountCanvas implements Canvas {
+  @override
+  Rect getLocalClipBounds() => const Rect.fromLTWH(0, 0, 10000, 10000);
+
   int drawCircleCalls = 0;
   final centers = <Offset>[];
   final radii = <double>[];

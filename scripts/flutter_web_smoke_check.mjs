@@ -221,6 +221,20 @@ async function stopStaticServer(server, url, timeoutMs) {
   });
 }
 
+async function stopBrowser(child) {
+  for (const signal of ['SIGTERM', 'SIGKILL']) {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+    child.kill(signal);
+    try {
+      await exited;
+      return;
+    } catch (error) {
+      if (error.name !== 'AbortError' || signal === 'SIGKILL') throw error;
+    }
+  }
+}
+
 const countSelector = (selector) =>
   `document.querySelectorAll(${JSON.stringify(selector)}).length`;
 
@@ -914,13 +928,16 @@ async function main() {
     }
     process.exitCode = 1;
   } finally {
-    restoreBootstrap?.();
-    connection?.close();
-    browser?.process.kill('SIGTERM');
     if (serverRunning && server.child.exitCode === null) {
       server.child.kill('SIGTERM');
     }
-    server.flushLog();
+    try {
+      await stopBrowser(browser?.process);
+    } finally {
+      connection?.close();
+      restoreBootstrap?.();
+      server.flushLog();
+    }
   }
 }
 

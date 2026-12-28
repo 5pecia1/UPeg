@@ -29,12 +29,11 @@ fn completing_a_deferred_import_does_not_change_the_board_revision() {
             assert!(before.tools.iter().all(|tool| tool.id != DEFERRED_TOOL));
             assert_eq!(before.unresolved_pins, vec![DEFERRED_TOOL]);
 
-            let mut meta = upeg_runtime::toolbox_tool("num.hex_to_decimal")
-                .expect("base tool")
-                .clone();
-            meta.id = DEFERRED_TOOL;
-            meta.toolkit = "test";
-            meta.local_id = "deferred_revision_import";
+            let mut meta =
+                (*upeg_runtime::toolbox_tool("num.hex_to_decimal").expect("base tool")).clone();
+            meta.id = DEFERRED_TOOL.to_owned();
+            meta.toolkit = "test".to_owned();
+            meta.local_id = "deferred_revision_import".to_owned();
             let _registration = upeg_runtime::toolbox_add_tool_managed(meta);
             let after = board_context(&board).expect("board after registration");
             assert!(after.tools.iter().any(|tool| tool.id == DEFERRED_TOOL));

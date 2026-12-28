@@ -13,14 +13,12 @@
 //! thread-local for the calling thread, which means a nested dispatch —
 //! a `Chain` runs its steps on the dispatching thread — inherits it for
 //! free. An invoker that can honour it captures the token with
-//! [`active_cancellation`] *before* spawning its own threads and polls
-//! [`CancellationToken::is_cancelled`] wherever it already ticks; every
-//! other invoker never learns the capability exists and keeps behaving
-//! exactly as it does today.
+//! [`active_cancellation`] *before* spawning its own threads. It can poll
+//! [`CancellationToken::is_cancelled`] or enable `async-cancellation` to
+//! await it along with other events.
 //!
-//! The token itself is deliberately the smallest thing that works: an
-//! `Arc<AtomicBool>` that only ever goes false → true. Cancellation is a
-//! request, not a guarantee — what an invoker does with it (the
+//! The token's flag only ever goes false → true. Cancellation is a request,
+//! not a guarantee — what an invoker does with it (the
 //! `External` invoker terminates the child's process group and fails
 //! with a `cancelled` envelope) is the invoker's contract, and a tool
 //! that ignores it still ends in the one final envelope every surface
@@ -30,6 +28,13 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[derive(Debug, Default)]
+struct CancellationState {
+    cancelled: AtomicBool,
+    #[cfg(feature = "async-cancellation")]
+    notify: tokio::sync::Notify,
+}
+
 /// A one-way "stop what you are doing" flag shared by a caller and
 /// whatever it installed itself around.
 ///
@@ -37,10 +42,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// that is about to be dropped) and the producer side (the invoker's
 /// wait loop) hold the same latch. It never goes back to false: a
 /// cancelled call stays cancelled, which is what lets a poller read it
-/// with a single relaxed-ordering load.
+/// with a single atomic load.
 #[derive(Clone, Debug, Default)]
 pub struct CancellationToken {
-    cancelled: Arc<AtomicBool>,
+    state: Arc<CancellationState>,
 }
 
 impl CancellationToken {
@@ -56,13 +61,27 @@ impl CancellationToken {
     /// `Drop` running on the async runtime while the dispatch itself
     /// blocks a worker thread.
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Release);
+        self.state.cancelled.store(true, Ordering::Release);
+        #[cfg(feature = "async-cancellation")]
+        self.state.notify.notify_waiters();
     }
 
     /// Whether [`Self::cancel`] has been called.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Acquire)
+        self.state.cancelled.load(Ordering::Acquire)
+    }
+
+    /// Wait for the flag without periodic polling. Dropping the future
+    /// releases its waker, even if the token outlives the wait.
+    #[cfg(feature = "async-cancellation")]
+    pub async fn cancelled(&self) {
+        // `notify_waiters` reaches futures created before the flag check,
+        // including when they have yet to be polled.
+        let notification = self.state.notify.notified();
+        if !self.is_cancelled() {
+            notification.await;
+        }
     }
 }
 

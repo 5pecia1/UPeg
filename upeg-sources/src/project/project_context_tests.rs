@@ -91,6 +91,46 @@ fn project_loads_multiple_toolkits_with_root_relative_cwd_and_replaces_scope() {
 }
 
 #[test]
+fn switching_and_closing_release_project_metadata_after_readers_drop_it() {
+    let _guard = project_test_guard();
+    let first = root("owned-first");
+    let second = root("owned-second");
+    toolkit(
+        &first.join(".upeg/toolkits/one.toml"),
+        "owned-first",
+        "one",
+        None,
+    );
+    toolkit(
+        &second.join(".upeg/toolkits/two.toml"),
+        "owned-second",
+        "two",
+        None,
+    );
+
+    activate_project(&first).expect("activate first");
+    let reader = upeg_runtime::toolbox_tool("owned-first.one").expect("tool");
+    let first_tool = std::sync::Arc::downgrade(&reader);
+    let first_toolkit =
+        std::sync::Arc::downgrade(&upeg_runtime::toolbox_toolkit("owned-first").expect("toolkit"));
+
+    activate_project(&second).expect("switch project");
+    assert!(upeg_runtime::toolbox_tool("owned-first.one").is_none());
+    assert!(first_tool.upgrade().is_some());
+    assert!(first_toolkit.upgrade().is_none());
+    drop(reader);
+    assert!(first_tool.upgrade().is_none());
+
+    let second_tool =
+        std::sync::Arc::downgrade(&upeg_runtime::toolbox_tool("owned-second.two").expect("tool"));
+    close_project().expect("close project");
+    assert!(second_tool.upgrade().is_none());
+
+    std::fs::remove_dir_all(first).expect("clean first fixture");
+    std::fs::remove_dir_all(second).expect("clean second fixture");
+}
+
+#[test]
 fn duplicate_id_is_blocked_until_an_explicit_choice_restores_global_on_close() {
     let _guard = project_test_guard();
     let global = root("conflict-global");
@@ -168,12 +208,12 @@ fn failed_activation_restores_the_previous_catalog_and_board_scope() {
     activate_project(&first).expect("activate first");
     let previous_scope =
         upeg_runtime::pegboard_project::project_board_scope().expect("first scope");
-    let definition = validate_project_root(&second).expect("valid second project before mutation");
+    let prepared = prepare_project(&second, true).expect("valid second project before mutation");
     std::fs::remove_file(second.join(".upeg/toolkits/second.toml"))
         .expect("simulate source deletion after validation");
     let transition = upeg_runtime::project_scope::begin_project_transition().expect("switch guard");
     assert!(matches!(
-        activate_project_under_transition(definition),
+        activate_project_under_transition(prepared),
         Err(ProjectError::Activation(_))
     ));
     drop(transition);
@@ -232,4 +272,103 @@ fn shared_toolkit_id_keeps_each_tools_own_source_tags() {
     close_project().expect("close");
     let _ = std::fs::remove_dir_all(global);
     let _ = std::fs::remove_dir_all(project);
+}
+
+#[test]
+fn activation_rechecks_late_imports_and_does_not_restore_an_unloaded_import() {
+    let _guard = project_test_guard();
+    let project = root("late-mcp-import");
+    let id = "project-late-import.one";
+    let path = project.join(".upeg/toolkits/late.toml");
+    toolkit(&path, "project-late-import", "one", None);
+    let prepared = prepare_project(&project, true).expect("prepare project");
+    let (_, mut tools) =
+        upeg_loader::parse_toolkit_full(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let (meta, _) = tools.pop().unwrap();
+    let registration = upeg_runtime::register_mcp_tools(
+        "project-late-import",
+        vec![(meta, |_: upeg_runtime::DispatchArgs<'_>| {
+            Ok("mcp".to_owned())
+        })],
+    )
+    .unwrap();
+
+    let transition = upeg_runtime::project_scope::begin_project_transition().unwrap();
+    let opened = activate_project_under_transition(prepared).unwrap();
+    drop(transition);
+    assert_eq!(opened.conflicts.len(), 1);
+    assert!(opened.loaded_tool_ids.is_empty());
+    assert!(upeg_runtime::toolbox_tool(id).is_none());
+
+    set_project_tool_choice(&project, id, ProjectToolChoice::Project).unwrap();
+    drop(registration);
+    assert!(upeg_runtime::tool_provenance(id).is_project_manifest());
+    close_project().unwrap();
+    assert!(upeg_runtime::toolbox_tool(id).is_none());
+    assert!(!upeg_runtime::has_runtime_dispatcher(id));
+    std::fs::remove_dir_all(project).unwrap();
+}
+
+#[test]
+fn open_project_waits_for_every_choice_and_persists_them_together() {
+    let _guard = project_test_guard();
+    let global = root("open-choice-global");
+    let current = root("open-choice-current");
+    let project = root("open-choice-next");
+    let declaration = "id = 'project-open-choice'\n        [[tools]]\nid = 'one'\npegboard_units = 'U1'\ninvoker = 'External'\ncommand = 'echo'\n        [[tools]]\nid = 'two'\npegboard_units = 'U1'\ninvoker = 'External'\ncommand = 'echo'\n";
+    std::fs::write(global.join(".upeg/toolkits/both.toml"), declaration).unwrap();
+    std::fs::write(project.join(".upeg/toolkits/both.toml"), declaration).unwrap();
+    assert!(
+        upeg_loader::load_and_register_dir_verbose(&global.join(".upeg/toolkits"))
+            .failed
+            .is_empty()
+    );
+    activate_project(&current).unwrap();
+
+    let first = (
+        "project-open-choice.one".to_owned(),
+        ProjectToolChoice::Project,
+    );
+    let second = (
+        "project-open-choice.two".to_owned(),
+        ProjectToolChoice::Global,
+    );
+    let path = project.join(".upeg/project.toml");
+    let pending = open_project(&project, std::slice::from_ref(&first)).unwrap();
+    let ProjectOpenResult::NeedsChoices(pending) = pending else {
+        panic!("missing choice was accepted")
+    };
+    assert_eq!(pending.conflicts.len(), 2);
+    assert_eq!(pending.conflicts[0].choice, Some(first.1));
+    assert!(!path.exists());
+    assert_eq!(current_project_root(), Some(current.clone()));
+
+    let opened = open_project(&project, &[first, second]).unwrap();
+    let ProjectOpenResult::Activated {
+        activation: opened,
+        definition,
+    } = opened
+    else {
+        panic!("complete choices did not activate")
+    };
+    assert_eq!(definition.expect("active definition").root, project);
+    assert_eq!(opened.loaded_tool_ids, ["project-open-choice.one"]);
+    assert_eq!(current_project_root(), Some(project.clone()));
+    let written =
+        upeg_loader::parse_project_config(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(
+        written.tool_choices["project-open-choice.one"],
+        ProjectToolChoice::Project
+    );
+    assert_eq!(
+        written.tool_choices["project-open-choice.two"],
+        ProjectToolChoice::Global
+    );
+    assert!(upeg_runtime::tool_provenance("project-open-choice.one").is_project_manifest());
+    assert!(!upeg_runtime::tool_provenance("project-open-choice.two").is_project_manifest());
+
+    close_project().unwrap();
+    for fixture in [global, current, project] {
+        std::fs::remove_dir_all(fixture).unwrap();
+    }
 }

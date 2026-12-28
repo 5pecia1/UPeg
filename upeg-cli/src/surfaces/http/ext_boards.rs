@@ -9,7 +9,7 @@ use axum::{
     body::Bytes,
     extract::{Path, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
 use serde_json::{Map, Value, json};
 use upeg_core::{
@@ -20,28 +20,41 @@ use upeg_runtime::ToolMetaRuntimeExt;
 use upeg_sources::pegboard::{self, PegboardState};
 
 use super::{
-    HttpState, dispatch_http_tool_with_context, not_found_response, parse_tool_call_body,
+    HttpState, buffered_tool_response, not_found_response, parse_tool_call_body,
     principal_on_surface,
 };
 
 const APPROVE_ARG: &str = "approve";
 
-pub(super) async fn ext_boards_list() -> Json<Value> {
-    let state = pegboard::load_state();
-    Json(json!({
-        "boards": pegboard::board_keys_in(&state)
-            .iter()
-            .map(|board| ext_board_json(&state, board))
-            .collect::<Vec<_>>(),
-    }))
+pub(super) async fn ext_boards_list(State(state): State<HttpState>) -> Response {
+    state
+        .queries
+        .respond(|_| {
+            let state = pegboard::load_state();
+            Json(json!({
+                "boards": pegboard::board_keys_in(&state)
+                    .iter()
+                    .map(|board| ext_board_json(&state, board))
+                    .collect::<Vec<_>>(),
+            }))
+        })
+        .await
 }
 
-pub(super) async fn ext_board_show(Path(board): Path<String>) -> impl IntoResponse {
-    let state = pegboard::load_state();
-    if !pegboard::board_exists_in(&state, &board) {
-        return not_found_response("board", &board);
-    }
-    (StatusCode::OK, Json(ext_board_json(&state, &board)))
+pub(super) async fn ext_board_show(
+    State(state): State<HttpState>,
+    Path(board): Path<String>,
+) -> Response {
+    state
+        .queries
+        .respond(move |_| {
+            let state = pegboard::load_state();
+            if !pegboard::board_exists_in(&state, &board) {
+                return not_found_response("board", &board);
+            }
+            (StatusCode::OK, Json(ext_board_json(&state, &board)))
+        })
+        .await
 }
 
 pub(super) async fn ext_board_tools_call(
@@ -49,45 +62,46 @@ pub(super) async fn ext_board_tools_call(
     Path((board, id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
-    let Ok(board_key) = BoardKey::parse(&board) else {
-        return not_found_response("board tool", &format!("{board}/{id}"));
-    };
-    let pegboard_state = pegboard::load_state();
-    let Some(placement) = pegboard::board_placement_on_surface_in(
-        &pegboard_state,
-        board_key.as_str(),
-        &id,
-        Surface::Ext,
-    ) else {
-        return not_found_response("board tool", &format!("{board}/{id}"));
-    };
-    if upeg_runtime::tool_approval_policy(&id).requires_approval() {
-        return (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(crate::domain::execution::dispatch::dispatch_failure(
-                "approval_unsupported",
-                "the browser extension cannot run a tool that requires approval; open it in Desktop upeg",
-            ).to_canonical_json()),
-        );
-    }
-    let body = match parse_tool_call_body(&body) {
-        Ok(args) => strip_extension_approval(args),
-        Err(response) => return response,
-    };
-    let context = upeg_runtime::ExecutionContext::board(
-        Surface::Ext,
-        board_key,
-        extension_preset(placement.args_preset.as_ref()),
-    )
-    .with_principal(principal_on_surface(&state, &headers, Surface::Ext));
-    dispatch_http_tool_with_context(
-        state.notifications_enabled,
-        id,
-        Bytes::from(body.to_string()),
-        context,
-        None,
-    )
+) -> Response {
+    let principal = principal_on_surface(&state, &headers, Surface::Ext);
+    let notifications = state.notifications_enabled;
+    state.dispatch.respond(move |cancel| {
+        let Ok(board_key) = BoardKey::parse(&board) else {
+            return not_found_response("board tool", &format!("{board}/{id}")).into_response();
+        };
+        let pegboard_state = pegboard::load_state();
+        let Some(placement) = pegboard::board_placement_on_surface_in(
+            &pegboard_state,
+            board_key.as_str(),
+            &id,
+            Surface::Ext,
+        ) else {
+            return not_found_response("board tool", &format!("{board}/{id}")).into_response();
+        };
+        if upeg_runtime::tool_approval_policy(&id).requires_approval() {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(crate::domain::execution::dispatch::dispatch_failure(
+                    "approval_unsupported",
+                    "the browser extension cannot run a tool that requires approval; open it in Desktop upeg",
+                ).to_canonical_json()),
+            ).into_response();
+        }
+        let context = upeg_runtime::ExecutionContext::board(
+            Surface::Ext,
+            board_key,
+            extension_preset(placement.args_preset.as_ref()),
+        )
+        .with_principal(principal);
+        buffered_tool_response(
+            cancel,
+            notifications,
+            &id,
+            parse_tool_call_body(&body).map(strip_extension_approval),
+            &context,
+            None,
+        )
+    }).await
 }
 
 fn ext_board_json(state: &PegboardState, board: &str) -> Value {
@@ -95,7 +109,7 @@ fn ext_board_json(state: &PegboardState, board: &str) -> Value {
         "board": board,
         "tools": pegboard::board_entries_on_surface_in(state, board, None, Surface::Ext)
             .into_iter()
-            .map(|(placement, tool)| ext_tool_json(tool, placement.args_preset.as_ref()))
+            .map(|(placement, tool)| ext_tool_json(&tool, placement.args_preset.as_ref()))
             .collect::<Vec<_>>(),
     })
 }
@@ -170,12 +184,12 @@ mod tests {
 
     fn tool_with_inputs() -> upeg_core::ToolMeta {
         upeg_core::ToolMeta {
-            id: "extcontract.metadata",
-            toolkit: "extcontract",
-            local_id: "metadata",
-            tags: &[],
-            display_label: "Extension metadata contract",
-            description: "test fixture",
+            id: "extcontract.metadata".into(),
+            toolkit: "extcontract".into(),
+            local_id: "metadata".into(),
+            tags: Vec::new(),
+            display_label: "Extension metadata contract".into(),
+            description: "test fixture".into(),
             input_spec: upeg_core::InputSpec::new(vec![
                 field("literal", InputKind::String),
                 field("flag", InputKind::Boolean),
@@ -195,8 +209,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: &[Surface::Ext],
-            boards: &[],
+            surfaces: vec![Surface::Ext],
+            boards: Vec::new(),
         }
     }
 
@@ -274,9 +288,9 @@ mod tests {
             ))
         });
         let mut http_only = tool_with_inputs();
-        http_only.id = "extcontract.http_only";
-        http_only.local_id = "http_only";
-        http_only.surfaces = &[Surface::Http];
+        http_only.id = "extcontract.http_only".to_owned();
+        http_only.local_id = "http_only".to_owned();
+        http_only.surfaces = vec![Surface::Http];
         upeg_runtime::toolbox_add_tool(http_only);
 
         crate::test_support::with_seeded_pegboard_home(

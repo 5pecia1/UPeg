@@ -6,7 +6,20 @@ main() {
     umask 077
 
     fail() { printf 'UPeg install: %s\n' "$*" >&2; exit 1; }
-    [ "$#" -eq 0 ] || fail 'This installer takes no options.'
+    # The CLI invokes its bundled copy with the tag it has already checked.
+    update_executable=''
+    case "${1:-}:$#" in
+        :0) ;;
+        --self-update:4)
+            tag="$2"
+            update_executable="$3"
+            update_version="$4"
+            if [ -z "$update_executable" ] || [ -z "$update_version" ]; then
+                fail 'Missing running CLI identity.'
+            fi
+            ;;
+        *) fail 'This installer takes no options.' ;;
+    esac
     for tool in curl tar uname id find awk grep mktemp chmod mv rm mkdir; do
         command -v "$tool" >/dev/null 2>&1 || fail "Required command is missing: $tool"
     done
@@ -30,13 +43,17 @@ main() {
         Linux/x86_64|Linux/amd64) target=x86_64-unknown-linux-gnu ;;
         Linux/aarch64|Linux/arm64) target=aarch64-unknown-linux-gnu ;;
         Darwin/*) fail 'The CLI archive supports Apple Silicon Macs; use the macOS app for Intel Macs: https://github.com/5pecia1/UPeg/releases/latest' ;;
-        *) fail "Unsupported platform: $platform. Supported: Apple Silicon macOS, Linux x86_64 and Linux ARM64." ;;
+        *) fail "Unsupported platform: $platform. Supported: Apple Silicon macOS, Linux x86_64 and Linux ARM64. Download manually from https://github.com/5pecia1/UPeg/releases/latest" ;;
     esac
     case "${HOME:-}" in /*) ;; *) fail 'An absolute HOME directory is required.' ;; esac
     [ -d "$HOME" ] || fail 'HOME must be an existing directory.'
 
     bindir="$HOME/.local/bin"
-    mkdir -p "$bindir" || fail "Cannot create $bindir; no sudo is needed."
+    if [ -z "$update_executable" ]; then
+        mkdir -p "$bindir" || fail "Cannot create $bindir; no sudo is needed."
+    elif [ ! -d "$bindir" ]; then
+        fail "The running CLI is not installed at $bindir/upeg."
+    fi
     # Resolve intentional parent/home symlinks; stage beside the final file.
     bindir="$(CDPATH='' cd "$bindir" && pwd -P)" || fail 'Cannot resolve the installation directory.'
     destination="$bindir/upeg"
@@ -66,20 +83,52 @@ main() {
             fi
         fi
     }
+    check_running_cli() {
+        if [ -n "$update_executable" ]; then
+            # Never create a second installation or replace an inactive one.
+            # Both supported systems' /bin/sh provide the same-file check.
+            # shellcheck disable=SC3013
+            [ "$destination" -ef "$update_executable" ] \
+                || fail "The running CLI does not match the active installation at $destination."
+            installed_version="$("$destination" --version)" \
+                || fail 'Cannot read the installed CLI version.'
+            [ "$installed_version" = "upeg $update_version" ] \
+                || fail 'The installed CLI changed; run self-update again using the active CLI.'
+        fi
+    }
     check_destination
+    check_running_cli
     work="$(mktemp -d "$bindir/.upeg-install.XXXXXX")" || fail 'Cannot create a temporary installation directory.'
-    trap 'rm -rf "$work"' 0
+    locked=''
+    lock="$bindir/.upeg-install.lock"
+    cleanup() {
+        if [ -n "$locked" ]; then
+            rmdir "$lock" || :
+        fi
+        rm -rf "$work"
+    }
+    lock_destination() {
+        # Serialize the final identity check and pointer swap across installs.
+        command -v rmdir >/dev/null 2>&1 || fail 'Required command is missing: rmdir'
+        mkdir "$lock" 2>/dev/null || fail "Another install is publishing. Retry once it finishes. If it was interrupted, remove the empty directory $lock."
+        locked=1
+        check_destination
+        check_running_cli
+    }
+    trap cleanup 0
     trap 'exit 1' 1 2 15
 
     repository=https://github.com/5pecia1/UPeg
     # Resolve latest once. Every following request uses this exact release.
-    release_url="$(curl -q --head --fail --location --silent --show-error \
-        --proto '=https' --proto-redir '=https' --retry 3 \
-        --connect-timeout 15 --max-time 180 --output /dev/null \
-        --write-out '%{url_effective}' "$repository/releases/latest")" \
-        || fail 'Cannot resolve the latest public release; the existing CLI was kept.'
-    case "$release_url" in "$repository/releases/tag/"*) ;; *) fail 'Unexpected latest-release URL; the existing CLI was kept.' ;; esac
-    tag="${release_url#"$repository/releases/tag/"}"
+    if [ -z "$update_executable" ]; then
+        release_url="$(curl -q --head --fail --location --silent --show-error \
+            --proto '=https' --proto-redir '=https' --retry 3 \
+            --connect-timeout 15 --max-time 180 --output /dev/null \
+            --write-out '%{url_effective}' "$repository/releases/latest")" \
+            || fail 'Cannot resolve the latest public release; the existing CLI was kept.'
+        case "$release_url" in "$repository/releases/tag/"*) ;; *) fail 'Unexpected latest-release URL; the existing CLI was kept.' ;; esac
+        tag="${release_url#"$repository/releases/tag/"}"
+    fi
     printf '%s\n' "$tag" | LC_ALL=C grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$' \
         || fail 'The latest release has no supported stable version tag; the existing CLI was kept.'
     archive="upeg-$tag-$target.tar.gz"
@@ -148,7 +197,7 @@ main() {
             || ! printf '%s\n' "$exiftool_version" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+$'; then
             fail 'The downloaded ExifTool cannot run on this system; the existing CLI was kept.'
         fi
-        check_destination
+        lock_destination
         existing="$bindir/${managed_link%/upeg}"
         if [ -n "$managed_link" ] && [ -x "$existing/upeg" ] \
             && [ -d "$existing/exiftool" ] && [ ! -L "$existing/exiftool" ] \
@@ -164,10 +213,11 @@ main() {
             mv "$work/upeg" "$work/$bundle" "$release" || fail 'Cannot stage the CLI release.'
             ln -s "${release##*/}/upeg" "$work/upeg-link" || fail 'Cannot create the CLI launcher link.'
             check_destination
+            check_running_cli
             mv -f "$work/upeg-link" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
         fi
     else
-        check_destination
+        lock_destination
         mv -f "$work/upeg" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
     fi
     printf 'Installed UPeg %s to %s\n' "$tag" "$destination"

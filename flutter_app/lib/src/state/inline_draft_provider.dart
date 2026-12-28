@@ -70,6 +70,7 @@ class InlineDraftStore extends ChangeNotifier {
   /// Whether the last save attempt for [pinKey] failed. Saves run on the
   /// deadline, so this can trail the latest edit by up to [saveWindow].
   bool hasSaveFailure(PinKey pinKey) => _saveFailures.contains(pinKey);
+  bool get hasSaveFailures => _saveFailures.isNotEmpty;
   bool hasLoadFailure(PinKey pinKey) =>
       _loadFailures.contains(pinKey.$1) && !_drafts.containsKey(pinKey);
 

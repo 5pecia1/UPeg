@@ -82,8 +82,10 @@ sealed class LiveOutcomeState {
     CanonicalToolResult lastOutcome,
     String errorMessage,
   ) = LiveOutcomeStale;
-  const factory LiveOutcomeState.failed(String errorMessage) =
-      LiveOutcomeFailed;
+  const factory LiveOutcomeState.failed(
+    String errorMessage, {
+    String? errorCode,
+  }) = LiveOutcomeFailed;
 }
 
 final class LiveOutcomePending extends LiveOutcomeState {
@@ -102,8 +104,9 @@ final class LiveOutcomeStale extends LiveOutcomeState {
 }
 
 final class LiveOutcomeFailed extends LiveOutcomeState {
-  const LiveOutcomeFailed(this.errorMessage);
+  const LiveOutcomeFailed(this.errorMessage, {this.errorCode});
   final String errorMessage;
+  final String? errorCode;
 }
 
 /// Provider family keyed on [`LivePinKey`]. AutoDispose so the timer
@@ -147,12 +150,11 @@ class LiveOutcomeNotifier extends Notifier<LiveOutcomeState> {
     final initialState = saved != null && saved.result.ok
         ? LiveOutcomeState.stale(saved.result, 'saved')
         : const LiveOutcomeState.pending();
-    scheduleMicrotask(() {
-      if (_disposed || !ref.mounted) return;
-      lastOutcomes.ensureHydrated(pinKey.$1);
-      final hydrated = ref.read(pinLastOutcomeProvider(pinKey));
-      if (state is LiveOutcomePending && hydrated?.result.ok == true) {
-        state = LiveOutcomeState.stale(hydrated!.result, 'saved');
+    ref.listen<PinOutcome?>(pinLastOutcomeProvider(pinKey), (_, hydrated) {
+      if (state is LiveOutcomePending &&
+          hydrated is RestoredOutcome &&
+          hydrated.result.ok) {
+        state = LiveOutcomeState.stale(hydrated.result, 'saved');
       }
     });
 
@@ -189,7 +191,9 @@ class LiveOutcomeNotifier extends Notifier<LiveOutcomeState> {
   }
 
   Future<void> _fire(LiveDispatchFn dispatch) async {
-    if (_disposed || _inFlight) return;
+    if (_disposed || _inFlight || (_lastOutcomes?.contextChanging ?? false)) {
+      return;
+    }
     // Nothing is on screen to update; the re-show listener in build() fires
     // the catch-up dispatch.
     if (!ref.read(windowShownProvider)) return;
@@ -239,7 +243,10 @@ class LiveOutcomeNotifier extends Notifier<LiveOutcomeState> {
     if (last == null) {
       // No success to fall back on: surface the failure instead of staying
       // pending until one arrives.
-      state = LiveOutcomeState.failed(errorMessage);
+      state = LiveOutcomeState.failed(
+        errorMessage,
+        errorCode: outcome.error?.code,
+      );
       return;
     }
     state = LiveOutcomeState.stale(last, errorMessage);

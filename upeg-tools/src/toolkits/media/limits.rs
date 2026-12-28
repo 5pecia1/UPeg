@@ -70,7 +70,8 @@ pub(super) const MAX_ARCHIVE_TOTAL_BYTES: u64 = 512 << 20;
 pub(super) const MAX_IMAGE_TO_PDF_RASTER_BYTES: usize = 256 << 20;
 
 /// Upper bound on how many pages one PDF may rasterize into (or one image zip
-/// may become): every page is held in memory until the output zip is packed.
+/// may become). Rendering works one page at a time, while the zip retains
+/// each entry's metadata.
 pub(super) const MAX_PDF_PAGES: usize = 2_000;
 
 /// Decoder limits handed to the `image` crate. Its default limits leave
@@ -151,6 +152,7 @@ pub(super) struct CappedBuffer {
     cursor: Cursor<Vec<u8>>,
     cap: usize,
     label: &'static str,
+    exceeded: bool,
 }
 
 impl CappedBuffer {
@@ -159,7 +161,13 @@ impl CappedBuffer {
             cursor: Cursor::new(Vec::new()),
             cap,
             label,
+            exceeded: false,
         }
+    }
+
+    /// Encoders may write a trailer during Drop and discard its I/O error.
+    pub(super) const fn exceeded(&self) -> bool {
+        self.exceeded
     }
 
     pub(super) fn into_bytes(self) -> Vec<u8> {
@@ -178,6 +186,7 @@ impl Write for CappedBuffer {
         let resulting_len =
             end.max(u64::try_from(self.cursor.get_ref().len()).map_err(std::io::Error::other)?);
         if resulting_len > u64::try_from(self.cap).map_err(std::io::Error::other)? {
+            self.exceeded = true;
             return Err(std::io::Error::other(over_cap_error(self.label, self.cap)));
         }
         self.cursor.write(buffer)

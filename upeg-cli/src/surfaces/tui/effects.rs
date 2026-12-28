@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crossterm::{
     event::{self, DisableMouseCapture, EnableMouseCapture, Event},
     execute,
@@ -6,7 +8,6 @@ use crossterm::{
 use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
 use serde_json::Value;
 use std::io;
-use std::time::SystemTime;
 use upeg_core::ToolMeta;
 use upeg_core::prefs::{Locale, Tweaks};
 use upeg_runtime::persistence::pick_locale_hint;
@@ -22,7 +23,12 @@ use super::msg::{Mouse, Msg, key_stroke_from_crossterm, mouse_kind_from_crosster
 use super::update::update;
 use super::view::{RenderContext, render_with_context_and_pin_colors};
 
+mod external_state;
 mod run;
+
+use external_state::ExternalState;
+#[cfg(test)]
+use external_state::{reload_external_pegboard_if_changed, reload_external_tweaks_if_changed};
 
 use run::{
     IDLE_EVENT_POLL_INTERVAL, QUIT_CANCEL_GRACE, RUNNING_EVENT_POLL_INTERVAL, RunningDispatch,
@@ -41,7 +47,7 @@ pub enum Effect {
     /// chunk from an earlier run out of a later run's pane.
     Dispatch {
         run: RunToken,
-        tool_id: &'static str,
+        tool_id: String,
         args: Value,
     },
     /// Side effect: persist the current `State.tweaks` to the shared
@@ -77,14 +83,14 @@ pub enum Effect {
 /// Snapshot of the shared Pegboard layout. Same board ordering as native
 /// Desktop; tools unavailable on TUI still render as pinned metadata.
 #[cfg(test)]
-pub fn list_tools() -> Vec<&'static ToolMeta> {
+pub fn list_tools() -> Vec<Arc<ToolMeta>> {
     list_tools_for_board(None)
 }
 
 /// Snapshot of the shared Pegboard layout for one Board tab. `None` means the
 /// union of all board layouts.
 #[cfg(test)]
-pub fn list_tools_for_board(board: Option<&str>) -> Vec<&'static ToolMeta> {
+pub fn list_tools_for_board(board: Option<&str>) -> Vec<Arc<ToolMeta>> {
     list_tools_for_board_and_tag(board, None)
 }
 
@@ -94,10 +100,7 @@ pub fn list_tools_for_board(board: Option<&str>) -> Vec<&'static ToolMeta> {
 /// (state-cached) so a freshly-pinned tool surfaces immediately. Tests
 /// keep the disk-loading variant to verify the storage shape.
 #[cfg(test)]
-pub fn list_tools_for_board_and_tag(
-    board: Option<&str>,
-    tag: Option<&str>,
-) -> Vec<&'static ToolMeta> {
+pub fn list_tools_for_board_and_tag(board: Option<&str>, tag: Option<&str>) -> Vec<Arc<ToolMeta>> {
     let board = board.map(str::trim).filter(|v| !v.is_empty());
     let tag = tag.map(str::trim).filter(|v| !v.is_empty());
     upeg_sources::pegboard::tools_for_board_and_tag(board, tag)
@@ -121,8 +124,7 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
     state.layouts = pegboard.layouts;
     state.tool_picker_recent = crate::adapters::execution_log::recent_search_signals().recent;
     state.sync_filter_cursors();
-    let mut seen_pegboard_rev = pegboard::state_change_rev();
-    let mut seen_tweaks_mtime = tweaks_modified_time();
+    let mut external_state = ExternalState::new();
     // At most one dispatch runs at a time, and `update` knows it:
     // `State::active_run` is the model's copy of this very `Option`, so a
     // second Run is refused in the pure layer instead of producing an
@@ -133,8 +135,14 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
             // Fold the worker's output into State before this frame is
             // drawn, so the live tail is at most one poll interval old.
             let finished = in_flight.as_ref().and_then(|run| {
-                run.pump(&mut state)
-                    .map(|outcome| (run.run(), run.presentation_host(), run.tool_id(), outcome))
+                run.pump(&mut state).map(|outcome| {
+                    (
+                        run.run(),
+                        run.presentation_host(),
+                        run.tool_id().to_owned(),
+                        outcome,
+                    )
+                })
             });
             if let Some((run, host, tool_id, outcome)) = finished {
                 let _ = update(
@@ -148,25 +156,16 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
                 );
                 in_flight = None;
             }
-            reload_external_pegboard_if_changed(
-                &mut state,
-                &mut seen_pegboard_rev,
-                pegboard::state_change_rev(),
-                load_current_pegboard_state,
-            );
-            reload_external_tweaks_if_changed(
-                &mut state,
-                &mut seen_tweaks_mtime,
-                tweaks_modified_time(),
-                load_current_tweaks,
-            );
+            external_state.poll(&mut state);
             // Snapshot the cached canonical layout for this frame.
             // `State` owns the live pegboard copy during a TUI session, so
             // freshly-pinned tools are visible before the best-effort disk
             // save round-trips.
             let layout_pairs = state.visible_placements();
-            let tools: Vec<&'static ToolMeta> =
-                layout_pairs.iter().map(|(_, tool)| *tool).collect();
+            let tools: Vec<Arc<ToolMeta>> = layout_pairs
+                .iter()
+                .map(|(_, tool)| Arc::clone(tool))
+                .collect();
             let hints: Vec<Option<PlacementHint>> = layout_pairs
                 .iter()
                 .map(|(placement, _)| {
@@ -261,7 +260,7 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
                         // only place a worker is born and the assert-by-
                         // construction holds: one loop, one dispatch.
                         if in_flight.is_none() {
-                            let scope = dispatch_board_scope(&state, tool_id);
+                            let scope = dispatch_board_scope(&state, &tool_id);
                             in_flight = Some(RunningDispatch::spawn(run, tool_id, args, scope));
                         }
                     }
@@ -280,7 +279,7 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
                         if let Ok(latest) = persist_tweaks(&state) {
                             state.tweaks = latest;
                         }
-                        seen_tweaks_mtime = tweaks_modified_time();
+                        external_state.tweaks_saved();
                     }
                     Effect::SavePegboard => {
                         // Same best-effort policy as SaveTweaks. The
@@ -288,11 +287,11 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
                         // for this session; failing to round-trip just
                         // delays sync with the desktop UI.
                         let _ = persist_pegboard(&state);
-                        seen_pegboard_rev = pegboard::state_change_rev();
+                        external_state.pegboard_saved();
                     }
                     Effect::SavePegboardSelection => {
                         let _ = persist_pegboard_selection(&state);
-                        seen_pegboard_rev = pegboard::state_change_rev();
+                        external_state.pegboard_saved();
                     }
                     Effect::CopyToClipboard(text) => {
                         let ok = write_clipboard_text(&text).is_ok();
@@ -309,59 +308,6 @@ pub fn serve_with_filters(board: Option<&str>, tag: Option<&str>) -> io::Result<
     let _ = execute!(stdout, DisableMouseCapture, LeaveAlternateScreen);
     let _ = disable_raw_mode();
     result
-}
-
-/// Pick up another surface's pegboard edits. Change detection is the
-/// store's write revision ([`pegboard::state_change_rev`]) — under WAL
-/// the database file's mtime does not reliably move on commit, so an
-/// mtime probe here would silently stop seeing desktop edits.
-fn reload_external_pegboard_if_changed(
-    state: &mut State,
-    seen_rev: &mut Option<u64>,
-    current_rev: Option<u64>,
-    load_state: impl FnOnce() -> Option<pegboard::PegboardState>,
-) {
-    if current_rev == *seen_rev || !state.can_reload_external_pegboard() {
-        return;
-    }
-    let Some(next) = load_state() else {
-        return;
-    };
-    state.replace_pegboard_from_external_change(next);
-    *seen_rev = current_rev;
-}
-
-fn load_current_pegboard_state() -> Option<pegboard::PegboardState> {
-    let path = pegboard::state_path_from_env()?;
-    pegboard::load_state_from_path(&path).ok()
-}
-
-fn reload_external_tweaks_if_changed(
-    state: &mut State,
-    seen_mtime: &mut Option<SystemTime>,
-    current_mtime: Option<SystemTime>,
-    load_tweaks: impl FnOnce() -> Option<Tweaks>,
-) {
-    if current_mtime == *seen_mtime || !state.can_reload_external_tweaks() {
-        return;
-    }
-    let Some(next) = load_tweaks() else {
-        return;
-    };
-    state.replace_tweaks(next);
-    *seen_mtime = current_mtime;
-}
-
-fn tweaks_modified_time() -> Option<SystemTime> {
-    upeg_core::paths::tweaks_path()
-        .as_deref()
-        .and_then(upeg_runtime::persistence::modified_time)
-}
-
-fn load_current_tweaks() -> Option<Tweaks> {
-    let path = upeg_core::paths::tweaks_path()?;
-    let hint = read_locale_hint_from_env();
-    Some(upeg_runtime::persistence::bootstrap_tweaks(&path, &hint))
 }
 
 #[derive(Default)]
@@ -414,7 +360,7 @@ fn dispatch_board_scope(state: &State, tool_id: &str) -> DispatchScope {
 /// the active board's execution context (+ pin preset merge) through
 /// the shared runtime synthesis layer.
 fn dispatch_through_host_or_local(
-    tool_id: &'static str,
+    tool_id: &str,
     args: Value,
     scope: DispatchScope,
     attached_host: Option<crate::infrastructure::discovery::DiscoveredHost>,

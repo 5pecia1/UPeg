@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use std::borrow::Cow;
 
 use upeg_core::prefs::Locale;
 use upeg_core::{
     PinColorHex, Surface, ToolMeta,
-    search::{SearchQuery, SearchResult, SearchSignals, search_tools_with_localized_labels},
+    search::{SearchQuery, SearchSignals, ToolSearchResult, search_tools_with_localized_labels},
 };
 
 use super::super::effects::Effect;
@@ -126,7 +128,7 @@ fn set_pin_color_and_close(
     }
 }
 
-pub(super) fn commit_tool_picker(state: &mut State, tools: &[&'static ToolMeta]) -> Effect {
+pub(super) fn commit_tool_picker(state: &mut State, tools: &[Arc<ToolMeta>]) -> Effect {
     let (mode, query, cursor) = match &state.view {
         View::ToolPicker {
             mode,
@@ -146,7 +148,7 @@ fn commit_tool_search(
     state: &mut State,
     query: &str,
     cursor: usize,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
 ) -> Effect {
     let results = tool_picker_results(state, ToolPickerMode::Search, query, tools);
     let Some(tool) = results.get(cursor) else {
@@ -174,7 +176,7 @@ fn commit_tool_pin(state: &mut State, query: &str, cursor: usize) -> Effect {
     let Some(tool) = results.get(cursor) else {
         return Effect::None;
     };
-    let tool_id = tool.id;
+    let tool_id = &tool.id;
     let mut snapshot = state.pegboard_snapshot();
     use upeg_sources::pegboard::PinAction;
     match upeg_sources::pegboard::toggle_pin(&mut snapshot, &board_key, tool_id) {
@@ -191,8 +193,8 @@ pub(crate) fn tool_picker_results(
     state: &State,
     mode: ToolPickerMode,
     query: &str,
-    visible_tools: &[&'static ToolMeta],
-) -> Vec<&'static ToolMeta> {
+    visible_tools: &[Arc<ToolMeta>],
+) -> Vec<Arc<ToolMeta>> {
     tool_picker_search_results_for_mode(
         mode,
         query,
@@ -206,7 +208,10 @@ pub(crate) fn tool_picker_results(
 }
 
 #[cfg(test)]
-pub(crate) fn tool_picker_search_results(state: &State, query: &str) -> Vec<SearchResult<'static>> {
+pub(crate) fn tool_picker_search_results(
+    state: &State,
+    query: &str,
+) -> Vec<ToolSearchResult<Arc<ToolMeta>>> {
     tool_picker_search_results_for_mode(
         ToolPickerMode::Pin,
         query,
@@ -219,9 +224,9 @@ pub(crate) fn tool_picker_search_results(state: &State, query: &str) -> Vec<Sear
 pub(super) fn tool_picker_results_with_signals(
     mode: ToolPickerMode,
     query: &str,
-    visible_tools: &[&'static ToolMeta],
+    visible_tools: &[Arc<ToolMeta>],
     (signals, locale): (SearchSignals, Locale),
-) -> Vec<&'static ToolMeta> {
+) -> Vec<Arc<ToolMeta>> {
     tool_picker_search_results_for_mode(mode, query, visible_tools, signals, locale)
         .into_iter()
         .map(|result| result.tool)
@@ -231,10 +236,10 @@ pub(super) fn tool_picker_results_with_signals(
 fn tool_picker_search_results_for_mode(
     mode: ToolPickerMode,
     query: &str,
-    visible_tools: &[&'static ToolMeta],
+    visible_tools: &[Arc<ToolMeta>],
     signals: SearchSignals,
     locale: Locale,
-) -> Vec<SearchResult<'static>> {
+) -> Vec<ToolSearchResult<Arc<ToolMeta>>> {
     let _catalog = upeg_runtime::project_scope::catalog_read_guard();
     let candidate_tools;
     let tools = match mode {

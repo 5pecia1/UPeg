@@ -44,7 +44,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use upeg_core::{
     ChoiceOption, ChoiceSpec, FieldConstraints, InputSpec, InputSpecError, OutputFieldSpec,
-    OutputKind, OutputSpec, OutputSpecError, ToolIdError, ToolMeta, ToolkitMeta,
+    OutputKind, OutputSpec, OutputSpecError, RuntimeToolkitMeta, ToolIdError, ToolMeta,
     validate_primary_output_id,
 };
 use upeg_plugin_api::{
@@ -320,9 +320,7 @@ fn output_spec_error_from_primary(error: upeg_core::PrimaryOutputIdError) -> Loa
     }
 }
 
-/// Convert a [`PluginToolDecl`] into a [`ToolMeta`]. Strings are
-/// `Box::leak`ed (same pattern as the TOML loader) so the registry
-/// can hold `&'static str`s.
+/// Convert a [`PluginToolDecl`] into owned [`ToolMeta`] for the registry.
 pub(crate) fn decl_to_meta(decl: PluginToolDecl) -> Result<ToolMeta, LoadError> {
     let input_spec = decl
         .input_spec
@@ -373,15 +371,6 @@ fn load_error_for_tool_id(error: ToolIdError, id: &str, toolkit: &str) -> LoadEr
     }
 }
 
-fn leak(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
-}
-
-fn leak_slice(v: Vec<String>) -> &'static [&'static str] {
-    let leaked: Vec<&'static str> = v.into_iter().map(leak).collect();
-    Box::leak(leaked.into_boxed_slice())
-}
-
 /// Read-only summary of a validated plugin manifest, returned by
 /// [`inspect_bytes`]. Carries just enough to drive `upeg plugin
 /// install`/`list` (toolkit id + declared tool ids) without exposing
@@ -399,7 +388,7 @@ pub struct PluginInspection {
 /// toolbox registry.
 struct ValidatedTool {
     meta: ToolMeta,
-    export_name: &'static str,
+    export_name: String,
 }
 
 /// The result of parsing + validating a plugin's `manifest` export,
@@ -408,20 +397,20 @@ struct ValidatedTool {
 /// of [`validate_manifest`] so there is exactly one place that encodes
 /// the plugin manifest contract.
 struct ValidatedManifest {
-    toolkit_id: &'static str,
+    toolkit_id: String,
     toolkit_tags: Vec<String>,
-    toolkit_description: &'static str,
+    toolkit_description: String,
     tools: Vec<ValidatedTool>,
 }
 
 impl From<&ValidatedManifest> for PluginInspection {
     fn from(validated: &ValidatedManifest) -> Self {
         Self {
-            toolkit: validated.toolkit_id.to_string(),
+            toolkit: validated.toolkit_id.clone(),
             tool_ids: validated
                 .tools
                 .iter()
-                .map(|tool| tool.meta.id.to_string())
+                .map(|tool| tool.meta.id.clone())
                 .collect(),
         }
     }
@@ -431,7 +420,7 @@ impl From<&ValidatedManifest> for PluginInspection {
 /// tool list, register each tool's `ToolMeta` and a runtime dispatcher
 /// that re-enters the plugin for execution. Returns the registered ids
 /// on success.
-pub fn load_and_register(path: &Path) -> Result<Vec<&'static str>, LoadError> {
+pub fn load_and_register(path: &Path) -> Result<Vec<String>, LoadError> {
     let bytes = std::fs::read(path).map_err(LoadError::Io)?;
     register_from_bytes(&bytes)
 }
@@ -485,10 +474,10 @@ fn validate_manifest(manifest_json: &str) -> Result<ValidatedManifest, LoadError
         .into_iter()
         .map(|tag| tag.trim().to_string())
         .collect();
-    let toolkit_id: &'static str = leak(toolkit.to_string());
-    let toolkit_description: &'static str = parsed
+    let toolkit_id = toolkit.to_owned();
+    let toolkit_description = parsed
         .description
-        .map_or("", |description| leak(description.trim().to_string()));
+        .map_or_else(String::new, |description| description.trim().to_owned());
 
     let mut tools = Vec::with_capacity(parsed.tools.len());
     for mut decl in parsed.tools {
@@ -514,13 +503,10 @@ fn validate_manifest(manifest_json: &str) -> Result<ValidatedManifest, LoadError
             }
         }
         decl.tags = Some(effective_tags);
-        // `export` defaults to id, leaked alongside other static strings
-        // so a later registration's dispatcher closure can reference it
-        // cheaply.
-        let export_name: &'static str = leak(decl.export.clone().map_or_else(
-            || decl.id.as_str().to_string(),
+        let export_name = decl.export.take().map_or_else(
+            || decl.id.as_str().to_owned(),
             upeg_plugin_api::ExportName::into_string,
-        ));
+        );
         let meta = decl_to_meta(decl)?;
         tools.push(ValidatedTool { meta, export_name });
     }
@@ -544,7 +530,7 @@ pub fn inspect_bytes(bytes: &[u8]) -> Result<PluginInspection, LoadError> {
 
 /// Same as [`load_and_register`] but takes raw bytes — the form tests
 /// reach for via `include_bytes!`.
-pub fn register_from_bytes(bytes: &[u8]) -> Result<Vec<&'static str>, LoadError> {
+pub fn register_from_bytes(bytes: &[u8]) -> Result<Vec<String>, LoadError> {
     let (plugin, validated) = inspect_manifest(bytes)?;
     register_validated(plugin, validated)
 }
@@ -555,17 +541,17 @@ pub fn register_from_bytes(bytes: &[u8]) -> Result<Vec<&'static str>, LoadError>
 fn register_validated(
     plugin: Arc<Mutex<Plugin>>,
     validated: ValidatedManifest,
-) -> Result<Vec<&'static str>, LoadError> {
-    toolbox_add_toolkit(ToolkitMeta {
+) -> Result<Vec<String>, LoadError> {
+    toolbox_add_toolkit(RuntimeToolkitMeta {
         id: validated.toolkit_id,
-        tags: leak_slice(validated.toolkit_tags),
+        tags: validated.toolkit_tags,
         description: validated.toolkit_description,
     });
 
     let mut ids = Vec::with_capacity(validated.tools.len());
     for tool in validated.tools {
-        let id_static: &'static str = tool.meta.id;
-        let export_static = tool.export_name;
+        let id = tool.meta.id.clone();
+        let export_name = tool.export_name;
         let plugin = Arc::clone(&plugin);
         toolbox_add_single_text_tool_with_dispatcher(tool.meta, move |args| {
             let args_str = args.to_string();
@@ -573,10 +559,10 @@ fn register_validated(
                 .lock()
                 .map_err(|_| "plugin mutex poisoned".to_string())?;
             guard
-                .call::<&str, String>(export_static, args_str.as_str())
+                .call::<&str, String>(&export_name, args_str.as_str())
                 .map_err(|e| format!("{e}"))
         });
-        ids.push(id_static);
+        ids.push(id);
     }
     Ok(ids)
 }

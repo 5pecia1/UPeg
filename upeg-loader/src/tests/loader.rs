@@ -389,7 +389,7 @@ embed_url = "https://example.com/iter87-loader""#,
     assert_eq!(outcome.loaded.len(), 1, "{:?}", outcome.failed);
     assert_eq!(
         upeg_runtime::embed_url_for(id),
-        Some("https://example.com/iter87-loader"),
+        Some("https://example.com/iter87-loader".to_owned()),
         "TOML loader must propagate embed_url into the sidecar registry",
     );
     let dispatch = upeg_runtime::try_runtime_dispatch(id, &serde_json::json!({}))
@@ -540,7 +540,7 @@ triggers = [{{ source = "webhook" }}]"##,
     assert_eq!(load_project_toolkit(&path).failed.len(), 0);
     assert_eq!(
         upeg_runtime::embed_url_for(id),
-        Some("https://example.test/old")
+        Some("https://example.test/old".to_owned())
     );
     assert_eq!(upeg_runtime::selector_bindings_for(id).len(), 3);
     assert_eq!(upeg_runtime::trigger_bindings_for(id).len(), 1);

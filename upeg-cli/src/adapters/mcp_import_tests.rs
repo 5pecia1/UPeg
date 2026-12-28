@@ -542,14 +542,15 @@ fn inventory_free_shadow_check_passes_without_collision() {
 fn inventory_free_shadow_check_rejects_runtime_toolkit_collision() {
     let id = "github.com.shadowtest.runtime_conflict";
     upeg_runtime::toolbox_add_tool(ToolMeta {
-        id,
-        toolkit: "github.com",
+        id: id.into(),
+        toolkit: "github.com".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "github.com")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "already registered",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "already registered".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -559,8 +560,8 @@ fn inventory_free_shadow_check_rejects_runtime_toolkit_collision() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::External,
-        surfaces: &[Surface::Mcp],
-        boards: &[],
+        surfaces: vec![Surface::Mcp],
+        boards: Vec::new(),
     });
 
     let decls = vec![RemoteToolDecl {

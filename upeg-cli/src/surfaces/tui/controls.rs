@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ratatui::layout::Rect;
 use upeg_core::{
     KeyStroke, KeyboardCommand, KeyboardContext, KeyboardScope, NavDirection, PageDirection,
@@ -292,7 +294,7 @@ pub(crate) fn handle_focused_control_key(
 /// per-frame setup as one function gives [`super::effects`] a single
 /// call and lets unit tests pin the resize-regression behavior without
 /// spinning a real terminal.
-pub(crate) fn clamp_state_to_area(state: &mut State, tools: &[&'static ToolMeta], area: Rect) {
+pub(crate) fn clamp_state_to_area(state: &mut State, tools: &[Arc<ToolMeta>], area: Rect) {
     let layout = tui_layout(area);
     state.grid_scroll = clamp_grid_scroll(tools, layout.left, state.grid_scroll);
     state.grid_h_scroll = clamp_grid_h_scroll(layout.left, state.grid_h_scroll);

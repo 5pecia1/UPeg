@@ -49,14 +49,14 @@ fn string_form_with_names(names: &[&str]) -> TuiFormState {
     )
 }
 
-fn detail_input_tool() -> &'static ToolMeta {
-    Box::leak(Box::new(ToolMeta {
-        id: "num.hex_to_decimal",
-        toolkit: "convert",
-        local_id: "hex_to_decimal",
-        tags: &[],
-        display_label: "Hex to Dec",
-        description: "Parse a hex string into decimal.",
+fn detail_input_tool() -> std::sync::Arc<ToolMeta> {
+    std::sync::Arc::new(ToolMeta {
+        id: "num.hex_to_decimal".into(),
+        toolkit: "convert".into(),
+        local_id: "hex_to_decimal".into(),
+        tags: Vec::new(),
+        display_label: "Hex to Dec".into(),
+        description: "Parse a hex string into decimal.".into(),
         input_spec: InputSpec::new(vec![input_field("input", InputKind::String, true)])
             .expect("test input spec"),
         output_spec: upeg_core::OutputSpec::empty(),
@@ -67,19 +67,19 @@ fn detail_input_tool() -> &'static ToolMeta {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &["dev"],
-    }))
+        surfaces: vec![Surface::Tui],
+        boards: vec!["dev".into()],
+    })
 }
 
-fn detail_no_input_tool() -> &'static ToolMeta {
-    static TOOL: ToolMeta = ToolMeta {
-        id: "id.uuid_v7",
-        toolkit: "id",
-        local_id: "uuid_v7",
-        tags: &[],
-        display_label: "UUID v7",
-        description: "Generate a UUID v7.",
+fn detail_no_input_tool() -> std::sync::Arc<ToolMeta> {
+    static TOOL: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "id.uuid_v7".into(),
+        toolkit: "id".into(),
+        local_id: "uuid_v7".into(),
+        tags: Vec::new(),
+        display_label: "UUID v7".into(),
+        description: "Generate a UUID v7.".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -89,10 +89,10 @@ fn detail_no_input_tool() -> &'static ToolMeta {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &["dev"],
-    };
-    &TOOL
+        surfaces: vec![Surface::Tui],
+        boards: vec!["dev".into()],
+    });
+    std::sync::Arc::new((*TOOL).clone())
 }
 use upeg_runtime::ToolMetaRuntimeExt;
 

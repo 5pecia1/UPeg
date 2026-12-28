@@ -115,7 +115,7 @@ pub fn dispatch_capability_for(tool_id: String) -> DispatchCapabilityDto {
         meta.invoker,
         host,
         requires_dispatcher(meta.invoker),
-        has_runtime_dispatcher(meta.id),
+        has_runtime_dispatcher(&meta.id),
     );
     capability.into()
 }

@@ -5,14 +5,14 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use upeg_core::{InputFieldSpec, InputKind, InputName, InputSpec};
 
-fn detail_input_tool() -> &'static upeg_core::ToolMeta {
-    Box::leak(Box::new(upeg_core::ToolMeta {
-        id: "num.hex_to_decimal",
-        toolkit: "convert",
-        local_id: "hex_to_decimal",
-        tags: &[],
-        display_label: "Hex to Dec",
-        description: "Parse a hex string into decimal.",
+fn detail_input_tool() -> std::sync::Arc<upeg_core::ToolMeta> {
+    std::sync::Arc::new(upeg_core::ToolMeta {
+        id: "num.hex_to_decimal".into(),
+        toolkit: "convert".into(),
+        local_id: "hex_to_decimal".into(),
+        tags: Vec::new(),
+        display_label: "Hex to Dec".into(),
+        description: "Parse a hex string into decimal.".into(),
         input_spec: InputSpec::new(vec![
             InputFieldSpec::new(
                 InputName::new("input").expect("test input name"),
@@ -32,46 +32,48 @@ fn detail_input_tool() -> &'static upeg_core::ToolMeta {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Tui],
-        boards: &["dev"],
-    }))
+        surfaces: vec![upeg_core::Surface::Tui],
+        boards: vec!["dev".into()],
+    })
 }
 
-fn detail_no_input_tool() -> &'static upeg_core::ToolMeta {
-    static TOOL: upeg_core::ToolMeta = upeg_core::ToolMeta {
-        id: "id.uuid_v7",
-        toolkit: "id",
-        local_id: "uuid_v7",
-        tags: &[],
-        display_label: "UUID v7",
-        description: "Generate a UUID v7.",
-        input_spec: InputSpec::empty(),
-        output_spec: upeg_core::OutputSpec::empty(),
-        primary_output_id: None,
-        effect: upeg_core::ToolEffect::Unknown,
-        presentation: None,
-        source: upeg_core::Source::UserInput,
-        pin: upeg_core::PinKind::Inline,
-        pegboard_units: upeg_core::PegboardUnits::U1,
-        invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Tui],
-        boards: &["dev"],
-    };
-    &TOOL
+fn detail_no_input_tool() -> std::sync::Arc<upeg_core::ToolMeta> {
+    static TOOL: std::sync::LazyLock<upeg_core::ToolMeta> =
+        std::sync::LazyLock::new(|| upeg_core::ToolMeta {
+            id: "id.uuid_v7".into(),
+            toolkit: "id".into(),
+            local_id: "uuid_v7".into(),
+            tags: Vec::new(),
+            display_label: "UUID v7".into(),
+            description: "Generate a UUID v7.".into(),
+            input_spec: InputSpec::empty(),
+            output_spec: upeg_core::OutputSpec::empty(),
+            primary_output_id: None,
+            effect: upeg_core::ToolEffect::Unknown,
+            presentation: None,
+            source: upeg_core::Source::UserInput,
+            pin: upeg_core::PinKind::Inline,
+            pegboard_units: upeg_core::PegboardUnits::U1,
+            invoker: upeg_core::Invoker::Function,
+            surfaces: vec![upeg_core::Surface::Tui],
+            boards: vec!["dev".into()],
+        });
+    std::sync::Arc::new((*TOOL).clone())
 }
 
 #[test]
 fn detail_view_shows_embed_metadata() {
     let id = "test.iter142.tui_embed";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be in canonical form")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "iter 142 test fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "iter 142 test fixture".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -81,8 +83,8 @@ fn detail_view_shows_embed_metadata() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: &[upeg_core::Surface::Tui],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Tui],
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(id, "https://iter142.example/");
     upeg_runtime::set_selector_bindings(

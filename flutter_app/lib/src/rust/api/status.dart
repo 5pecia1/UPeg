@@ -19,7 +19,7 @@ import 'pause.dart';
 /// Native reads process-local runtime state plus any separately
 /// discovered host; Web has no host process, so the wasm implementation
 /// returns a local static snapshot below.
-StatusSnapshotDto statusSnapshot() =>
+Future<StatusSnapshotDto> statusSnapshot() =>
     RustLib.instance.api.crateApiStatusStatusSnapshot();
 
 /// Coarse MCP-import load phase of the process this snapshot came

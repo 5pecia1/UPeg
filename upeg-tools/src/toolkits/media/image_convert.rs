@@ -1,4 +1,6 @@
 //! Single-image entry point; batch conversion shares the same validated engine.
+use std::borrow::Cow;
+
 use upeg_core::{FileContent, FileValue, tool};
 
 use super::image_conversion::{self, IMAGE_CONVERT_MAX_INPUT_BYTES, ImageConversionOptions};
@@ -49,21 +51,32 @@ pub fn image_convert(
         ai_dpi,
         vector_preset,
     )?;
+    let output = image_convert_file(Cow::Borrowed(input), options, max_output_bytes)?;
+    serde_json::to_string(&output).map_err(|error| format!("failed to serialize image: {error}"))
+}
+
+pub(crate) fn image_convert_file(
+    input: Cow<'_, FileValue>,
+    options: ImageConversionOptions,
+    max_output_bytes: usize,
+) -> Result<FileValue, String> {
     let limit = validate_max_output_bytes(max_output_bytes)?;
-    let bytes = file_input_bytes(input)?;
+    let bytes = file_input_bytes(&input)?;
     if bytes.len() > IMAGE_CONVERT_MAX_INPUT_BYTES {
         return Err(over_cap_error("image input", IMAGE_CONVERT_MAX_INPUT_BYTES));
     }
     let raster = image_conversion::decode(&input.name, bytes, options)?;
-    let encoded = image_conversion::encode(&raster, options, limit)?;
-    let output = FileValue {
-        name: format!(
-            "{}.{}",
-            file_stem(&input.name, "image"),
-            options.format.extension()
-        ),
+    let name = format!(
+        "{}.{}",
+        file_stem(&input.name, "image"),
+        options.format.extension()
+    );
+    // Dispatch owns the input, so release its bytes before allocating encoder buffers.
+    drop(input);
+    let encoded = image_conversion::encode(raster, options, limit)?;
+    Ok(FileValue {
+        name,
         mime: Some(options.format.mime_type().into()),
         content: FileContent::Bytes(encoded),
-    };
-    serde_json::to_string(&output).map_err(|error| format!("failed to serialize image: {error}"))
+    })
 }

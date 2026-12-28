@@ -20,8 +20,15 @@ class FocusedPinNotifier extends Notifier<PinId?> {
   @override
   PinId? build() => null;
 
-  /// Set the focused pin to [toolId].
-  void focus(PinId pinId) {
+  /// Set the focused pin to [pinId].
+  ///
+  /// An explicit re-selection can reveal the pin even if it stayed selected
+  /// while the user scrolled away.
+  void focus(PinId pinId, {bool revealAgain = false}) {
+    if (revealAgain && state == pinId) {
+      ref.notifyListeners();
+      return;
+    }
     state = pinId;
   }
 

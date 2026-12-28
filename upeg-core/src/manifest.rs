@@ -59,31 +59,31 @@ pub struct StaticToolMeta {
 #[derive(Clone, Debug)]
 pub struct ToolMeta {
     /// Canonical full identifier: `{toolkit}.{tool}`.
-    pub id: &'static str,
+    pub id: String,
     /// Owning Toolkit identifier. Toolkit is a grouping/distribution unit;
     /// the callable unit is always the Tool identified by [`ToolMeta::id`].
-    pub toolkit: &'static str,
+    pub toolkit: String,
     /// Tool identifier inside its owning Toolkit.
     ///
     /// This is part of the structured toolbox key. It is stored separately
     /// from [`ToolMeta::id`] so code does not infer ownership by splitting the
     /// full id on `.`.
-    pub local_id: &'static str,
+    pub local_id: String,
     /// Effective PRD v2.1 tags for this Tool. Declarative/WASM sources
     /// pre-merge Toolkit-level and Tool-level tags before constructing
     /// `ToolMeta`, so consumers read one canonical tag set.
-    pub tags: &'static [&'static str],
+    pub tags: Vec<String>,
     /// Canonical short human-readable label for presentation surfaces.
-    pub display_label: &'static str,
+    pub display_label: String,
     /// One-line human-readable description. Surfaced by MCP `tools/list`,
     /// HTTP `/v1/tools`, and the TUI detail panel.
-    pub description: &'static str,
+    pub description: String,
     /// Canonical owned typed input metadata.
     pub input_spec: InputSpec,
     /// Canonical owned typed output metadata. Mirror of `input_spec`.
     pub output_spec: OutputSpec,
     /// Canonical output field id rendered as the primary result.
-    pub primary_output_id: Option<&'static str>,
+    pub primary_output_id: Option<String>,
     pub effect: ToolEffect,
     pub presentation: Option<ToolPresentation>,
     /// Trigger source for this Tool.
@@ -91,8 +91,8 @@ pub struct ToolMeta {
     pub pin: PinKind,
     pub pegboard_units: PegboardUnits,
     pub invoker: Invoker,
-    pub surfaces: &'static [Surface],
-    pub boards: &'static [&'static str],
+    pub surfaces: Vec<Surface>,
+    pub boards: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -103,6 +103,44 @@ pub struct ToolkitMeta {
     pub tags: &'static [&'static str],
     /// One-line Toolkit description for discovery surfaces.
     pub description: &'static str,
+}
+
+/// Owned toolkit metadata for runtime registries and declarations.
+#[derive(Clone, Debug)]
+pub struct RuntimeToolkitMeta {
+    pub id: String,
+    pub tags: Vec<String>,
+    pub description: String,
+}
+
+impl From<&ToolkitMeta> for RuntimeToolkitMeta {
+    fn from(meta: &ToolkitMeta) -> Self {
+        Self {
+            id: meta.id.to_owned(),
+            tags: meta.tags.iter().map(|tag| (*tag).to_owned()).collect(),
+            description: meta.description.to_owned(),
+        }
+    }
+}
+
+impl From<ToolkitMeta> for RuntimeToolkitMeta {
+    fn from(meta: ToolkitMeta) -> Self {
+        Self::from(&meta)
+    }
+}
+
+impl RuntimeToolkitMeta {
+    pub fn assert_valid(&self) {
+        canonical_toolkit_id(&self.id);
+        for tag in &self.tags {
+            assert!(!tag.trim().is_empty(), "ToolkitMeta tags must be non-empty");
+            assert_eq!(
+                tag,
+                tag.trim(),
+                "ToolkitMeta tags must be canonical and unpadded"
+            );
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -368,23 +406,27 @@ impl ToolMeta {
         let output_spec = meta.output_spec.to_output_spec()?;
         validate_primary_output_id(&output_spec.fields, meta.primary_output_id)?;
         Ok(Self {
-            id: meta.id,
-            toolkit: meta.toolkit,
-            local_id: meta.local_id,
-            tags: meta.tags,
-            display_label: meta.display_label,
-            description: meta.description,
+            id: meta.id.to_owned(),
+            toolkit: meta.toolkit.to_owned(),
+            local_id: meta.local_id.to_owned(),
+            tags: meta.tags.iter().map(|value| (*value).to_owned()).collect(),
+            display_label: meta.display_label.to_owned(),
+            description: meta.description.to_owned(),
             input_spec: InputSpec::from_static_fields(meta.input_spec.fields)?,
             output_spec,
-            primary_output_id: meta.primary_output_id,
+            primary_output_id: meta.primary_output_id.map(str::to_owned),
             effect: meta.effect,
             presentation: None,
             source: meta.source.to_owned_source(),
             pin: meta.pin,
             pegboard_units: meta.pegboard_units,
             invoker: meta.invoker,
-            surfaces: meta.surfaces,
-            boards: meta.boards,
+            surfaces: meta.surfaces.to_vec(),
+            boards: meta
+                .boards
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect(),
         })
     }
 
@@ -393,18 +435,18 @@ impl ToolMeta {
         reason = "self-validation entry point; panic is the contract on invalid ToolMeta"
     )]
     pub fn assert_valid(&self) {
-        let identity = canonical_tool_id_in_toolkit(self.id, self.toolkit);
+        let identity = canonical_tool_id_in_toolkit(&self.id, &self.toolkit);
         assert_eq!(
             identity.local(),
             self.local_id,
             "ToolMeta.local_id must match the full id's local Tool id"
         );
-        ToolKey::parse_canonical(self.toolkit, self.local_id)
+        ToolKey::parse_canonical(&self.toolkit, &self.local_id)
             .expect("ToolMeta structured key must be canonical and unpadded");
         InputSpec::new(self.input_spec.fields.clone()).expect("ToolMeta.input_spec must be valid");
         OutputSpec::new(self.output_spec.fields.clone())
             .expect("ToolMeta.output_spec must be valid");
-        validate_primary_output_id(&self.output_spec.fields, self.primary_output_id)
+        validate_primary_output_id(&self.output_spec.fields, self.primary_output_id.as_deref())
             .expect("ToolMeta.primary_output_id must reference output_spec.fields");
         assert!(
             !self.display_label.trim().is_empty(),
@@ -415,7 +457,7 @@ impl ToolMeta {
             self.display_label.trim(),
             "ToolMeta.display_label must be canonical and unpadded"
         );
-        for tag in self.tags {
+        for tag in &self.tags {
             assert!(!tag.trim().is_empty(), "ToolMeta tags must be non-empty");
             assert_eq!(
                 *tag,
@@ -423,7 +465,7 @@ impl ToolMeta {
                 "ToolMeta tags must be canonical and unpadded"
             );
         }
-        for board in self.boards {
+        for board in &self.boards {
             assert!(
                 !board.trim().is_empty(),
                 "ToolMeta boards must be non-empty"
@@ -438,12 +480,12 @@ impl ToolMeta {
         // invoker=Static, Controlled (pin=ControlledEmbed) requires
         // invoker=Embed. Binding-shape rules run in the loader after
         // selector_bindings have been parsed.
-        crate::validate_pin_invoker_pairing(self.id, self.pin, self.invoker)
+        crate::validate_pin_invoker_pairing(&self.id, self.pin, self.invoker)
             .expect("ToolMeta embed pairing must be valid");
     }
 
     pub fn identity(&self) -> ToolIdentity<'_> {
-        canonical_tool_id_in_toolkit(self.id, self.toolkit)
+        canonical_tool_id_in_toolkit(&self.id, &self.toolkit)
     }
 
     /// Structured toolbox key for this Tool.
@@ -452,19 +494,19 @@ impl ToolMeta {
         reason = "ToolMeta fields are produced by compile-time-canonical metadata; parse cannot fail at runtime"
     )]
     pub fn key(&self) -> ToolKey<'_> {
-        ToolKey::parse_canonical(self.toolkit, self.local_id)
+        ToolKey::parse_canonical(&self.toolkit, &self.local_id)
             .expect("ToolMeta structured key must be canonical and unpadded")
     }
 
     /// Toolkit id for this Tool.
-    pub const fn toolkit_id(&self) -> &str {
-        self.toolkit
+    pub fn toolkit_id(&self) -> &str {
+        &self.toolkit
     }
 
     /// Tool id within its Toolkit. For `num.hex_to_decimal`, this returns
     /// `hex_to_decimal`.
-    pub const fn tool_id(&self) -> &str {
-        self.local_id
+    pub fn tool_id(&self) -> &str {
+        &self.local_id
     }
 
     /// Format the Surface list for compact UI footers:
@@ -489,7 +531,7 @@ impl ToolMeta {
     }
 
     pub fn is_on_board(&self, board: &str) -> bool {
-        self.boards.contains(&board)
+        self.boards.iter().any(|candidate| candidate == board)
     }
 
     /// `true` when this Tool is meant to appear on (and be dispatchable from)

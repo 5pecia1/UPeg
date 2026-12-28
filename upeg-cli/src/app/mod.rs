@@ -322,7 +322,12 @@ pub fn run(cli: Cli) -> Result<String, CliError> {
     }
     let _storage = if matches!(
         cli.command,
-        Some(Command::Paths { .. } | Command::Storage { .. } | Command::Settings { .. })
+        Some(
+            Command::Paths { .. }
+                | Command::Storage { .. }
+                | Command::Settings { .. }
+                | Command::SelfUpdate { .. }
+        )
     ) {
         None
     } else {
@@ -334,6 +339,7 @@ pub fn run(cli: Cli) -> Result<String, CliError> {
     let active_board = cli.board.as_deref();
     let active_tui_tag = cli.tui_tag.as_deref();
     match cli.command {
+        Some(Command::SelfUpdate { check }) => crate::surfaces::cli::self_update::run(check),
         None => run_no_command(active_board, active_tui_tag),
         Some(Command::Paths { json }) => paths_command::run(cli.project.as_deref(), json),
         Some(Command::Storage { action }) => storage_command::run(action),
@@ -611,7 +617,8 @@ fn run_trigger_action(
             Ok(triggers::run_once(active_board))
         }
         TriggerAction::Fire { id, args, arg } => {
-            let input_spec = toolbox_tool(&id).map(|meta| &meta.input_spec);
+            let metadata = toolbox_tool(&id);
+            let input_spec = metadata.as_deref().map(|meta| &meta.input_spec);
             // Same order as every other call path: the board context is
             // resolved first so its pin preset participates in the merge
             // that validation then judges (see `call_args_for_context`).
@@ -629,7 +636,7 @@ fn run_trigger_action(
             let outcome = dispatch::with_live_output(CallOutputMode::Primary.live_output(), || {
                 dispatch_tool_call(&id, parsed_args, &context, fired.as_deref())
             });
-            run_dispatch_outcome(id.clone(), outcome, CallOutputMode::Primary)
+            run_dispatch_outcome(id, outcome, CallOutputMode::Primary)
         }
     }
 }
@@ -824,11 +831,6 @@ fn run_http_start(
         // `HostOrigin::Embedded` instead.
         origin: discovery::HostOrigin::Explicit,
     };
-    // Long-lived server process: register MCP imports eagerly, before
-    // the listener starts answering `tools/list`. Failures are reported
-    // and non-fatal — a broken upstream must not stop the host from
-    // serving its local Toolbox (`upeg_sources::mcp_import` module docs).
-    crate::infrastructure::mcp_imports::load_and_report_for_host();
     http::serve_with_options(opts).map_err(|e| CliError::tool_failed(format!("http: {e}")))?;
     Ok(String::new())
 }
@@ -841,7 +843,7 @@ fn run_wasm_action(action: WasmAction) -> Result<String, CliError> {
                 .map_err(|e| CliError::tool_failed(format!("wasm `{path}`: {e}")))?;
             let mut out = String::with_capacity(ids.len() * 16);
             for id in ids {
-                out.push_str(id);
+                out.push_str(&id);
                 out.push('\n');
             }
             Ok(out)
@@ -861,7 +863,7 @@ fn run_call_command(
 ) -> Result<String, CliError> {
     let normalized_tool_id = normalize_tool_id_segments(&tool_id);
     let meta = toolbox_tool(&normalized_tool_id);
-    let input_spec = meta.map(|meta| &meta.input_spec);
+    let input_spec = meta.as_deref().map(|meta| &meta.input_spec);
     let reserved = reserved_inputs_for(&normalized_tool_id);
     // Resolve the board scope BEFORE validating: with `--board B` the
     // pin's preset may supply required inputs, exactly as it does for

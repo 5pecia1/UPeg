@@ -13,6 +13,8 @@
 //! write counter), not file mtime: under WAL the main database file's
 //! mtime does not reliably move on commit.
 
+use std::sync::Arc;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -98,15 +100,23 @@ pub fn state_path_from_env() -> Option<PathBuf> {
 /// results, diagnostics, the execution log) do not change it.
 /// Successor of the old file-mtime probe for another surface's edits.
 pub fn state_change_rev_from_path(path: &Path) -> Option<u64> {
-    // Probing must not create the database as a side effect.
-    if !path.exists() {
-        return None;
-    }
-    Store::open_at(path).ok()?.change_rev().ok().flatten()
+    probe_state_change_rev_from_path(path).ok().flatten()
 }
 
 pub fn state_change_rev() -> Option<u64> {
-    state_path_from_env().and_then(|path| state_change_rev_from_path(&path))
+    probe_state_change_rev().ok().flatten()
+}
+
+/// Read the shared revision while distinguishing an unavailable read from
+/// a successful probe of a database with no revision.
+pub fn probe_state_change_rev_from_path(path: &Path) -> Result<Option<u64>, StoreError> {
+    Store::read_change_rev_at(path)
+}
+
+pub fn probe_state_change_rev() -> Result<Option<u64>, StoreError> {
+    state_path_from_env()
+        .as_deref()
+        .map_or(Ok(None), probe_state_change_rev_from_path)
 }
 
 /// The boards a fresh state starts with, read from the shared const
@@ -163,7 +173,7 @@ fn seeded_layout(board_key: &str) -> Vec<Placement> {
     let mut ids: Vec<String> = toolbox_tools()
         .filter(|tool| tool.is_on_surface(Surface::Desktop))
         .filter(|tool| tool.is_on_board(board_key))
-        .map(|tool| tool.id.to_string())
+        .map(|tool| tool.id.clone())
         .collect();
     ids.sort();
     placements_from_ordered_ids(ids.iter().map(String::as_str))
@@ -558,7 +568,7 @@ pub fn set_pin_color_hex(
     Ok(set_pin_color(state, board, id, color))
 }
 
-pub fn tools_for_board_and_tag(board: Option<&str>, tag: Option<&str>) -> Vec<&'static ToolMeta> {
+pub fn tools_for_board_and_tag(board: Option<&str>, tag: Option<&str>) -> Vec<Arc<ToolMeta>> {
     tools_for_board_and_tag_in(&load_state(), board, tag)
 }
 
@@ -570,7 +580,7 @@ pub fn tools_for_board_and_tag_in(
     state: &PegboardState,
     board: Option<&str>,
     tag: Option<&str>,
-) -> Vec<&'static ToolMeta> {
+) -> Vec<Arc<ToolMeta>> {
     placements_for_board_and_tag_in(state, board, tag)
         .into_iter()
         .map(|(_, tool)| tool)
@@ -585,7 +595,7 @@ pub fn tools_for_board_and_tag_in(
 pub fn placements_for_board_and_tag(
     board: Option<&str>,
     tag: Option<&str>,
-) -> Vec<(Placement, &'static ToolMeta)> {
+) -> Vec<(Placement, Arc<ToolMeta>)> {
     placements_for_board_and_tag_in(&load_state(), board, tag)
 }
 
@@ -596,7 +606,7 @@ pub fn placements_for_board_and_tag_in(
     state: &PegboardState,
     board: Option<&str>,
     tag: Option<&str>,
-) -> Vec<(Placement, &'static ToolMeta)> {
+) -> Vec<(Placement, Arc<ToolMeta>)> {
     let _ = upeg_toolkit_native::register_native_toolkits();
     let board_key = board.map(str::trim).filter(|b| !b.is_empty());
     let mut placements: Vec<Placement> = if let Some(key) = board_key {
@@ -656,11 +666,11 @@ pub fn board_entries_on_surface_in(
     board: &str,
     tag: Option<&str>,
     surface: Surface,
-) -> Vec<(Placement, &'static ToolMeta)> {
+) -> Vec<(Placement, Arc<ToolMeta>)> {
     let mut listed_tool_ids = BTreeSet::new();
     placements_for_board_and_tag_in(state, Some(board), tag)
         .into_iter()
-        .filter(|(_, tool)| tool.is_on_surface(surface) && listed_tool_ids.insert(tool.id))
+        .filter(|(_, tool)| tool.is_on_surface(surface) && listed_tool_ids.insert(tool.id.clone()))
         .collect()
 }
 
@@ -723,7 +733,7 @@ pub fn tag_options_for_board_in(state: &PegboardState, board: Option<&str>) -> V
     let mut tags: Vec<String> = placements_for_board_and_tag_in(state, board, None)
         .into_iter()
         .map(|(_, tool)| tool)
-        .flat_map(ToolMetaRuntimeExt::tag_labels)
+        .flat_map(|meta| meta.tag_labels())
         .collect();
     tags.sort();
     tags.dedup();

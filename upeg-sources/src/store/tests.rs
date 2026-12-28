@@ -780,6 +780,47 @@ fn v7_schema_keys_placements_and_last_outcomes_by_pin_id() {
 }
 
 #[test]
+fn load_single_last_outcome_respects_board_and_pin() {
+    let mut store = Store::open_in_memory().expect("store");
+    store
+        .record_last_outcome("dev", &outcome_for_pin("first", "num.hex", true))
+        .expect("first");
+    store
+        .record_last_outcome("dev", &outcome_for_pin("second", "num.hex", false))
+        .expect("second");
+    store
+        .record_last_outcome("other", &outcome_for_pin("first", "num.hex", false))
+        .expect("other");
+    assert!(
+        store
+            .load_last_outcome("dev", "missing")
+            .expect("missing")
+            .is_none()
+    );
+    assert!(
+        store
+            .load_last_outcome("dev", "first")
+            .expect("first")
+            .expect("row")
+            .ok
+    );
+    assert!(
+        !store
+            .load_last_outcome("other", "first")
+            .expect("other")
+            .expect("row")
+            .ok
+    );
+    assert!(
+        !store
+            .load_last_outcome("dev", "second")
+            .expect("second")
+            .expect("row")
+            .ok
+    );
+}
+
+#[test]
 fn last_outcome_round_trips_via_record_load_and_overwrites_same_key() {
     let mut store = Store::open_in_memory().expect("in-memory store");
     store
@@ -935,6 +976,7 @@ fn pin_unpin_cleans_last_outcome_alongside_tombstone() {
     );
 }
 
+mod execution_signals;
 mod pin_instances;
 mod pin_persistence;
 mod rev_contract;

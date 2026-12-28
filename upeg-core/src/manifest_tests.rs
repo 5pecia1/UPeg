@@ -2,22 +2,23 @@
 
 use crate::*;
 
-fn meta(id: &'static str, surfaces: &'static [Surface]) -> ToolMeta {
+fn meta(id: &str, surfaces: &[Surface]) -> ToolMeta {
     let id = if id.contains('.') {
-        id
+        id.to_owned()
     } else {
-        Box::leak(format!("test.{id}").into_boxed_str())
+        format!("test.{id}")
     };
-    let local_id = ToolId::parse_canonical_in_toolkit(id, "test")
+    let local_id = ToolId::parse_canonical_in_toolkit(&id, "test")
         .expect("test ToolMeta ids must be canonical")
-        .local();
+        .local()
+        .to_owned();
     ToolMeta {
         id,
-        toolkit: "test",
+        toolkit: "test".into(),
         local_id,
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec: OutputSpec::empty(),
         primary_output_id: None,
@@ -27,8 +28,8 @@ fn meta(id: &'static str, surfaces: &'static [Surface]) -> ToolMeta {
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces,
-        boards: &[],
+        surfaces: surfaces.to_vec(),
+        boards: Vec::new(),
     }
 }
 
@@ -320,7 +321,7 @@ fn tool_meta_equality_uses_the_structured_key() {
 #[test]
 fn board_membership_check_works() {
     let mut m = meta("t", ALL_SURFACES);
-    m.boards = &["dev", "trading"];
+    m.boards = vec!["dev".into(), "trading".into()];
     assert!(m.is_on_board("dev"));
     assert!(m.is_on_board("trading"));
     assert!(!m.is_on_board("personal"));

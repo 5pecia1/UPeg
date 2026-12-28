@@ -51,12 +51,12 @@ fn file_value_exceeding_node_budget() -> FileValue {
 
 fn file_tool_meta(id: &'static str, local_id: &'static str, invoker: Invoker) -> ToolMeta {
     ToolMeta {
-        id,
-        toolkit: "test",
-        local_id,
-        tags: &[],
-        display_label: "File output budget fixture",
-        description: "",
+        id: id.into(),
+        toolkit: "test".into(),
+        local_id: local_id.into(),
+        tags: Vec::new(),
+        display_label: "File output budget fixture".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec: OutputSpec::new(vec![OutputFieldSpec {
             name: "archive".to_string(),
@@ -66,15 +66,15 @@ fn file_tool_meta(id: &'static str, local_id: &'static str, invoker: Invoker) ->
             constraints: FieldConstraints::default(),
         }])
         .expect("fixture output spec is valid"),
-        primary_output_id: Some("archive"),
+        primary_output_id: Some("archive".into()),
         effect: upeg_core::ToolEffect::Unknown,
         presentation: None,
         source: Source::UserInput,
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     }
 }
 

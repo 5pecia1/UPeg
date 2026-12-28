@@ -36,7 +36,13 @@ fn changed_discovery_returns_mcp_error_without_local_fallback() {
                 0
             );
         });
-        proxy_loop(&mut std::io::Cursor::new(input), &mut output, &host, None);
+        proxy_loop(
+            &mut std::io::Cursor::new(input),
+            &mut output,
+            &host,
+            None,
+            None,
+        );
     });
 
     let response: Value = serde_json::from_slice(&output).unwrap();
@@ -73,7 +79,13 @@ fn changed_discovery_notification_sends_no_reply() {
                 0
             );
         });
-        proxy_loop(&mut std::io::Cursor::new(input), &mut output, &host, None);
+        proxy_loop(
+            &mut std::io::Cursor::new(input),
+            &mut output,
+            &host,
+            None,
+            None,
+        );
     });
 
     assert!(output.is_empty(), "notifications have no response frame");
@@ -107,7 +119,13 @@ fn lost_host_response_never_replays_a_tool_call_locally() {
             let _ = std::io::Read::read(&mut stream, &mut request).unwrap();
             // The host disappears without a response after receiving the call.
         });
-        proxy_loop(&mut std::io::Cursor::new(input), &mut output, &host, None);
+        proxy_loop(
+            &mut std::io::Cursor::new(input),
+            &mut output,
+            &host,
+            None,
+            None,
+        );
     });
 
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -138,10 +156,152 @@ fn lost_host_response_tool_notification_sends_no_reply() {
             let mut request = [0_u8; 512];
             let _ = std::io::Read::read(&mut stream, &mut request).unwrap();
         });
-        proxy_loop(&mut std::io::Cursor::new(input), &mut output, &host, None);
+        proxy_loop(
+            &mut std::io::Cursor::new(input),
+            &mut output,
+            &host,
+            None,
+            None,
+        );
     });
 
     assert!(output.is_empty(), "notifications have no response frame");
+}
+
+fn serve_one(listener: &std::net::TcpListener, status: &str, body: &Value) -> Value {
+    use std::io::{BufRead as _, Read as _, Write as _};
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let socket = loop {
+        match listener.accept() {
+            Ok((socket, _)) => break socket,
+            Err(error) => assert!(
+                error.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline,
+                "waiting for the next proxied request: {error}"
+            ),
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut input = std::io::BufReader::new(socket);
+    let mut length = 0;
+    let mut header = String::new();
+    loop {
+        header.clear();
+        assert_ne!(input.read_line(&mut header).unwrap(), 0);
+        if header == "\r\n" {
+            break;
+        }
+        if let Some(value) = header.strip_prefix("Content-Length: ") {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let mut request = vec![0; length];
+    input.read_exact(&mut request).unwrap();
+    let body = body.to_string();
+    write!(
+        input.get_mut(),
+        "HTTP/1.0 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    serde_json::from_slice(&request).unwrap()
+}
+
+#[test]
+fn host_busy_preserves_the_id_and_keeps_forwarding_without_replaying() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let info = crate::infrastructure::discovery::ServerInfo::new(
+        format!("http://{}", listener.local_addr().unwrap()),
+        "test-token",
+    );
+    let host = crate::infrastructure::discovery::DiscoveredHost::for_test(info);
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":"busy","method":"tools/call","params":{"name":"host.tool"}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"host.tool"}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/list"}"#,
+        "\n",
+    );
+    let mut output = Vec::new();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let refusal = json!({
+                "ok": false,
+                "error": { "code": "host_busy", "message": "the host is busy; retry the request shortly" }
+            });
+            assert_eq!(serve_one(&listener, "503 Service Unavailable", &refusal)["id"], "busy");
+            assert!(serve_one(&listener, "503 Service Unavailable", &refusal).get("id").is_none());
+            let answer = json!({
+                "jsonrpc": "2.0", "id": 7, "result": { "tools": [{ "name": "host.tool" }] }
+            });
+            assert_eq!(serve_one(&listener, "200 OK", &answer)["id"], 7);
+        });
+        proxy_loop(
+            &mut std::io::Cursor::new(input),
+            &mut output,
+            &host,
+            None,
+            None,
+        );
+    });
+
+    let frames = String::from_utf8(output).unwrap();
+    let mut frames = frames
+        .lines()
+        .map(|frame| serde_json::from_str::<Value>(frame).unwrap());
+    let busy = frames.next().unwrap();
+    assert_eq!(busy["id"], "busy");
+    assert_eq!(
+        busy["error"]["message"],
+        "attach: the host is busy; retry the request shortly"
+    );
+    assert_eq!(
+        frames.next().unwrap()["result"]["tools"][0]["name"],
+        "host.tool"
+    );
+    assert!(frames.next().is_none());
+}
+
+#[test]
+fn unrecognized_503_stays_an_ambiguous_tool_call_failure() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let info = crate::infrastructure::discovery::ServerInfo::new(
+        format!("http://{}", listener.local_addr().unwrap()),
+        "test-token",
+    );
+    let host = crate::infrastructure::discovery::DiscoveredHost::for_test(info);
+    let input = b"{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"host.tool\"}}\n";
+    let mut output = Vec::new();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            serve_one(
+                &listener,
+                "503 Service Unavailable",
+                &json!({ "error": "service unavailable" }),
+            );
+        });
+        proxy_loop(
+            &mut std::io::Cursor::new(input),
+            &mut output,
+            &host,
+            None,
+            None,
+        );
+    });
+    let result: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(result["id"], 11);
+    assert!(
+        result["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("may have run")
+    );
 }
 
 /// One Project Manifest fixture id per test. The provenance map is
@@ -160,14 +320,15 @@ const PROJECT_TOOL_OUTPUT: &str = "dispatched in-process";
 /// same way the TOML loader path does.
 fn register_tool(id: &'static str) {
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Proxy fixture",
-        description: "mcp proxy fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Proxy fixture".into(),
+        description: "mcp proxy fixture".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -177,8 +338,8 @@ fn register_tool(id: &'static str) {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
 }
 
@@ -216,10 +377,10 @@ impl Drop for ProjectManifestTool {
 fn scripted_host(
     seen: &mut Option<String>,
     canned: std::io::Result<String>,
-) -> impl FnOnce(&str) -> std::io::Result<String> + '_ {
+) -> impl FnOnce(&str) -> std::io::Result<McpPostResponse> + '_ {
     move |body| {
         *seen = Some(body.to_string());
-        canned
+        canned.map(McpPostResponse::Frame)
     }
 }
 

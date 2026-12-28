@@ -165,10 +165,17 @@ class PegboardDotsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (!showHoles) return;
     final paint = Paint()..color = hole;
-    final minX = ((_holeInset - gridOriginX) / pitchX).ceil();
-    final minY = ((_holeInset - gridOriginY) / pitchY).ceil();
-    final maxX = ((size.width + _holeInset - gridOriginX) / pitchX).floor();
-    final maxY = ((size.height + _holeInset - gridOriginY) / pitchY).floor();
+    final clip = canvas.getLocalClipBounds().intersect(Offset.zero & size);
+    if (clip.isEmpty) return;
+    final minX = ((clip.left + _holeInset - gridOriginX - holeRadius) / pitchX)
+        .ceil();
+    final minY = ((clip.top + _holeInset - gridOriginY - holeRadius) / pitchY)
+        .ceil();
+    final maxX = ((clip.right + _holeInset - gridOriginX + holeRadius) / pitchX)
+        .floor();
+    final maxY =
+        ((clip.bottom + _holeInset - gridOriginY + holeRadius) / pitchY)
+            .floor();
     for (int row = minY; row <= maxY; row++) {
       for (int col = minX; col <= maxX; col++) {
         canvas.drawCircle(

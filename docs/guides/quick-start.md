@@ -354,6 +354,10 @@ lifecycle actions. `upeg http` additionally accepts HTTP-specific options
 (including token/pairing) and `restart`, so the command families are not
 otherwise interchangeable.
 
+The host can answer requests as it loads upstream MCP tools. For a
+complete tool list, wait for `mcpImports.importsPending` to become false
+in `upeg host status --json`.
+
 `upeg http status --pairing` reads the local discovery file
 (`~/.upeg/server.json`, mode `0600`) and prints the running host's endpoint
 and token for pairing a browser/mobile client — no HTTP route exposes it.

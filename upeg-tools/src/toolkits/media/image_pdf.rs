@@ -76,6 +76,14 @@ struct PdfImagePage {
 /// a [`FileValue`] (`<stem>.pdf`). See the module docs for the three accepted
 /// input shapes.
 pub fn image_to_pdf(input: &FileValue, max_output_bytes: usize) -> Result<String, String> {
+    let file = image_to_pdf_file(input, max_output_bytes)?;
+    serde_json::to_string(&file).map_err(|e| format!("failed to serialize output file: {e}"))
+}
+
+pub(crate) fn image_to_pdf_file(
+    input: &FileValue,
+    max_output_bytes: usize,
+) -> Result<FileValue, String> {
     image_to_pdf_with_raster_budget(input, MAX_IMAGE_TO_PDF_RASTER_BYTES, max_output_bytes)
 }
 
@@ -83,7 +91,7 @@ pub(super) fn image_to_pdf_with_raster_budget(
     input: &FileValue,
     raster_budget: usize,
     max_output_bytes: usize,
-) -> Result<String, String> {
+) -> Result<FileValue, String> {
     let max_output_bytes = validate_max_output_bytes(max_output_bytes)?;
     let pages = load_image_pages(input, raster_budget)?;
     if pages.is_empty() {
@@ -94,15 +102,14 @@ pub(super) fn image_to_pdf_with_raster_budget(
         return Err(over_cap_error("output PDF", max_output_bytes));
     }
 
-    let file = FileValue {
+    Ok(FileValue {
         name: format!(
             "{}{PDF_SUFFIX}",
             file_stem(&input.name, IMAGES_DEFAULT_STEM)
         ),
         content: FileContent::Bytes(pdf),
         mime: Some(PDF_MIME.to_string()),
-    };
-    serde_json::to_string(&file).map_err(|e| format!("failed to serialize output file: {e}"))
+    })
 }
 
 /// Extensions that mean "the caller meant this to be an archive". Used ONLY to
@@ -330,7 +337,7 @@ fn decode_image_page(name: &str, bytes: &[u8]) -> Result<PdfImagePage, String> {
     let decoded = decode(name, bytes)?;
     let width = decoded.width();
     let height = decoded.height();
-    let rgba = decoded.to_rgba8();
+    let rgba = decoded.into_rgba8();
 
     Ok(PdfImagePage {
         image: krilla::image::Image::from_rgba8(rgba.into_raw(), width, height),

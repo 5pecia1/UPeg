@@ -71,7 +71,7 @@ Widget _harness(LiveDispatchFn dispatch, _Writer writer) => ProviderScope(
     ...pegboardSelectionOverrides(boardKey: 'dev'),
     ...dispatchOverrides(dispatch),
     inlineDraftProvider.overrideWithValue(InlineDraftStore()),
-    lastOutcomeLoadProvider.overrideWithValue((_) => []),
+    lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
     lastOutcomePersistProvider.overrideWithValue(
       ({
         required boardKey,

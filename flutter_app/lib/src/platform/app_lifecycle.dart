@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart' show windowManager;
 
@@ -11,6 +12,8 @@ import 'package:upeg/src/platform/tray_animation.dart' show stopTrayAnimation;
 import 'package:upeg/src/rust/api/boot.dart' as frb_boot;
 import 'package:upeg/src/state/inline_draft_provider.dart'
     show inlineDraftProvider;
+import 'package:upeg/src/state/last_outcome_provider.dart'
+    show lastOutcomeProvider;
 
 /// Synchronous shutdown hook. Defaults to the FRB `shutdown()` shim
 /// which releases the OS instance lock. Tests pass a recording closure.
@@ -47,14 +50,32 @@ Future<void> runAppQuit({
 
 typedef QuitAppFn = Future<void> Function();
 
+/// Flush existing outcome writes without initializing an unused provider.
+/// Like draft persistence, a failed write is logged but does not block quit.
+Future<void> flushPendingOutcomes(Ref ref) async {
+  if (!ref.exists(lastOutcomeProvider)) return;
+  try {
+    await ref.read(lastOutcomeProvider.notifier).flushAll();
+  } on Object catch (error) {
+    debugPrint('upeg: flush last outcomes before exit failed: $error');
+  }
+}
+
+final flushPendingOutcomesProvider = Provider<Future<void> Function()>(
+  (ref) =>
+      () => flushPendingOutcomes(ref),
+);
+
 /// Writes pending Pin drafts, then quits. Drafts are saved on a short
 /// deadline, so a quit that skipped this would drop the last edits. Both
 /// effects are injected, which keeps the order testable without a store.
 Future<void> runQuitWithDraftFlush({
   required void Function() flushDrafts,
+  Future<void> Function()? flushOutcomes,
   required QuitAppFn quit,
 }) async {
   flushDrafts();
+  if (flushOutcomes != null) await flushOutcomes();
   await quit();
 }
 
@@ -64,6 +85,7 @@ final quitAppProvider = Provider<QuitAppFn>(
   (ref) =>
       () => runQuitWithDraftFlush(
         flushDrafts: ref.read(inlineDraftProvider).flushAll,
+        flushOutcomes: ref.read(flushPendingOutcomesProvider),
         quit: runAppQuit,
       ),
 );

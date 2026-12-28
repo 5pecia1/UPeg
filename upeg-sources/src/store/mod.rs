@@ -172,6 +172,19 @@ impl Store {
         read_meta_u64(&self.conn, META_REV_KEY)
     }
 
+    /// Check the write revision without creating or configuring a database.
+    pub(crate) fn read_change_rev_at(path: &Path) -> Result<Option<u64>, StoreError> {
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let _lease = crate::storage::database_lease(path)?;
+        let connection =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        // This is a poll, so a busy writer must not delay a UI thread.
+        connection.busy_timeout(std::time::Duration::ZERO)?;
+        read_meta_u64(&connection, META_REV_KEY)
+    }
+
     /// Stable per-installation device id, generated (UUIDv7) on first open.
     pub fn device_id(&self) -> Result<String, StoreError> {
         read_meta(&self.conn, META_DEVICE_ID_KEY)?.ok_or_else(|| StoreError::Corrupt {

@@ -26,7 +26,23 @@ pub fn load_shared_state_versions() -> SharedStateVersionsDto {
 /// exists and has seen at least one write.
 #[cfg(not(target_arch = "wasm32"))]
 fn pegboard_change_rev() -> Option<u64> {
-    upeg_sources::pegboard::state_change_rev()
+    use std::path::PathBuf;
+    use std::sync::{Mutex, PoisonError};
+
+    static LAST_REVISION: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
+    let path = upeg_sources::pegboard::state_path_from_env()?;
+    let mut last = LAST_REVISION.lock().unwrap_or_else(PoisonError::into_inner);
+    match upeg_sources::pegboard::probe_state_change_rev_from_path(&path) {
+        Ok(revision) => {
+            *last = revision.map(|revision| (path, revision));
+            revision
+        }
+        // Keep the known revision during a transient SQLite lock or read error.
+        Err(_) => last
+            .as_ref()
+            .filter(|(previous_path, _)| *previous_path == path)
+            .map(|(_, revision)| *revision),
+    }
 }
 
 /// Wasm32 fallback: always "no version". The PWA has no shared `~/.upeg`

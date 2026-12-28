@@ -19,12 +19,12 @@ impl fmt::Display for BoundedPath<'_> {
 }
 
 pub(super) fn encode(
-    raster: &DynamicImage,
+    raster: DynamicImage,
     options: ImageConversionOptions,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
     let (width, height) = raster.dimensions();
-    let mut composited = raster.to_rgba8();
+    let mut composited = raster.into_rgba8();
     for pixel in composited.pixels_mut() {
         let mut background = options.background;
         background.blend(pixel);

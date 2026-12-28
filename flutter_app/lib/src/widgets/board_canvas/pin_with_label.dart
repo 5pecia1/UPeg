@@ -13,6 +13,7 @@ import 'package:upeg/src/features/host_attach/host_attach_config_provider.dart';
 import 'package:upeg/src/features/host_attach/host_attach_dispatch_provider.dart';
 import 'package:upeg/src/features/memos/memo_pin_body.dart';
 import 'package:upeg/src/features/memos/memo_roles.dart';
+import 'package:upeg/src/features/toolkits/toolkit_loader_contract.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
@@ -113,8 +114,10 @@ class PinWithLabel extends ConsumerStatefulWidget {
     this.onEditColor,
     this.onOpenModal,
     this.onDragRowUpdate,
+    this.onDragStarted,
     this.highlightKey,
     this.verticalScrollController,
+    this.compact = false,
     super.key,
   });
 
@@ -130,6 +133,7 @@ class PinWithLabel extends ConsumerStatefulWidget {
   final PinTapCallback? onOpenModal;
   final GlobalKey gridKey;
   final VoidCallback onDragFinished;
+  final VoidCallback? onDragStarted;
 
   /// Called on each pointer move during drag. Receives the computed grid
   /// row under the dragged pointer so the parent can trigger dynamic
@@ -147,6 +151,12 @@ class PinWithLabel extends ConsumerStatefulWidget {
   /// the drag pointer approaches the viewport edge, autoscroll is triggered
   /// so newly-expanded drop targets become reachable without lifting.
   final ScrollController? verticalScrollController;
+
+  /// Mobile/list presentation. Compact pins keep the same live body, tap
+  /// routing, modal affordance, output rendering, and semantics as the
+  /// desktop pin, but deliberately do not expose desktop-only move/resize
+  /// gestures. The persisted placement is still passed through unchanged.
+  final bool compact;
 
   @override
   ConsumerState<PinWithLabel> createState() => _PinWithLabelState();
@@ -201,7 +211,7 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     // last user-driven dispatch outcome (inline-first activation, issue 7).
     CanonicalToolResult? outputResult;
     var stale = false;
-    var liveFailed = false;
+    LiveOutcomeFailed? liveFailure;
     DateTime? restoredAt;
     var outputTruncated = false;
     if (tool != null &&
@@ -218,8 +228,8 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
           stale = true;
         case LiveOutcomePending():
           break;
-        case LiveOutcomeFailed():
-          liveFailed = true;
+        case final LiveOutcomeFailed failure:
+          liveFailure = failure;
       }
     } else if (tool != null) {
       // Inline rendering keeps its ok-only contract; restored entries
@@ -294,6 +304,7 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
           bodyOverride = switch (tool.pinKind) {
             PinKindDto.embed => WebViewPanel(
               resolution: resolution,
+              transformToolsEmbed: tool.id == 'embed.transform_tools',
               userAgent: kMobileUserAgent,
             ),
             PinKindDto.controlledEmbed => ControlledEmbedTile(
@@ -371,9 +382,9 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     // A Live pin that has never succeeded shows the same safe failure line as
     // an Inline pin instead of looking idle. Every specialised body above
     // wins; this one stays a plain tap-to-run pin (no gesture ownership).
-    final showsLiveFailure = bodyOverride == null && liveFailed;
+    final showsLiveFailure = bodyOverride == null && liveFailure != null;
     if (showsLiveFailure) {
-      bodyOverride = const _LiveFailureBody();
+      bodyOverride = _LiveFailureBody(errorCode: liveFailure.errorCode);
     }
 
     // Gesture-owning bodyOverride pins don't activate on tap — the inline
@@ -416,7 +427,8 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
       outputTruncated: outputTruncated,
       stale: stale,
       focused: focused,
-      showMoveHandle: true,
+      showMoveHandle: !widget.compact,
+      allowResize: !widget.compact,
       pinColorOverride: placement.color,
     );
 
@@ -437,14 +449,17 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
       stale: stale,
       running: ref.watch(pinIsRunningProvider(pinKey)),
       focused: focused,
-      showMoveHandle: true,
+      showMoveHandle: !widget.compact,
+      allowResize: !widget.compact,
       // Gesture-owning bodies drag only from the injected handle; the pin
       // surface itself stays a plain click target so the webview/text
       // field keeps its pointer events.
-      moveHandle: bodyOwnsGesture
+      moveHandle: !widget.compact && bodyOwnsGesture
           ? _buildDragHandle(payload, feedbackPin, tokens)
           : null,
-      cursor: bodyOwnsGesture
+      cursor: widget.compact
+          ? SystemMouseCursors.click
+          : bodyOwnsGesture
           ? SystemMouseCursors.click
           : SystemMouseCursors.grab,
       pinColorOverride: placement.color,
@@ -461,7 +476,11 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     );
 
     final Widget interactive;
-    if (bodyOwnsGesture) {
+    if (widget.compact) {
+      // Mobile cards are a vertically scrollable reading/execution list.
+      // Keep live body gestures intact, but leave move/resize to desktop.
+      interactive = pin;
+    } else if (bodyOwnsGesture) {
       // Embed/memo pin: the pin body is NOT a drag source; only the
       // handle (built above) is. Use the pin as-is.
       interactive = pin;
@@ -473,6 +492,7 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
         // commit later cannot race a UI-driven state reset (see
         // feedback_dragend_race.md — the retired Dioxus surface hit the
         // same race).
+        onDragStarted: widget.onDragStarted,
         onDragCompleted: widget.onDragFinished,
         onDraggableCanceled: (_, _) => widget.onDragFinished(),
         onDragUpdate: _onDragUpdate,
@@ -539,17 +559,18 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
                   compact: true,
                 ),
               ),
-            Positioned(
-              right: resizeHandleInset,
-              bottom: resizeHandleInset,
-              child: ResizeHandle(
-                placement: placement,
-                boardKey: boardKey,
-                maxCols: columns,
-                manifestCols: manifest.cols,
-                manifestRows: manifest.rows,
+            if (!widget.compact)
+              Positioned(
+                right: resizeHandleInset,
+                bottom: resizeHandleInset,
+                child: ResizeHandle(
+                  placement: placement,
+                  boardKey: boardKey,
+                  maxCols: columns,
+                  manifestCols: manifest.cols,
+                  manifestRows: manifest.rows,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -566,6 +587,7 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
   ) {
     return Draggable<PinDragPayload>(
       data: payload,
+      onDragStarted: widget.onDragStarted,
       onDragCompleted: widget.onDragFinished,
       onDraggableCanceled: (_, _) => widget.onDragFinished(),
       onDragUpdate: _onDragUpdate,
@@ -668,11 +690,11 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
 
 /// Body of a Live pin whose polling has failed without ever succeeding.
 ///
-/// The copy is the localized Inline failure line. The raw error message is
-/// never rendered: it can carry paths or URLs. The Tool label is not drawn
-/// either, since the pin header already shows it.
+/// Known toolkit error codes select localized copy beside the tool label.
 class _LiveFailureBody extends ConsumerWidget {
-  const _LiveFailureBody();
+  const _LiveFailureBody({this.errorCode});
+
+  final String? errorCode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -680,7 +702,11 @@ class _LiveFailureBody extends ConsumerWidget {
     return Padding(
       padding: UpegSizing.pinBodyPadding,
       child: Text(
-        t(ref, _liveFailureCopyKey),
+        t(
+          ref,
+          ToolkitFailureKind.messageKeyForCanonicalCode(errorCode) ??
+              _liveFailureCopyKey,
+        ),
         maxLines: _liveFailureMaxLines,
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(

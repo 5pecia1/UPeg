@@ -473,12 +473,25 @@ class _BoardPageState extends ConsumerState<BoardPage> {
   }
 
   void _onPaletteHit(PaletteHit hit, PinKey? pinKey) {
-    // Share pin activation policy: embeds open their page, launchers fire,
-    // modal-kind tools open their expanded view.
+    final activation = ref.read(pinActivationProvider)(
+      toolId: ToolId.parse(hit.id),
+      argsJson: ToolArgs.emptyJson,
+    );
     if (pinKey != null) {
-      ref.read(focusedPinProvider.notifier).focus(pinKey.$2);
+      // Route-opening choices keep the invoking control as their return
+      // focus. A pin that stays on this board is itself the destination.
+      final staysOnBoard =
+          activation is! PinActivationDto_OpenModal &&
+          pinKey.$1 == ref.read(currentBoardKeyProvider) &&
+          visiblePlacementsForKeyboard(
+            ref,
+          ).any((placement) => placement.pinId == pinKey.$2.value);
+      if (staysOnBoard) _gridFocus.requestFocus();
+      ref
+          .read(focusedPinProvider.notifier)
+          .focus(pinKey.$2, revealAgain: staysOnBoard);
     }
-    _activateToolId(ToolId.parse(hit.id), pinKey: pinKey);
+    unawaited(_dispatchActivation(activation, pinKey: pinKey));
   }
 
   Future<void> _openPalette() async {

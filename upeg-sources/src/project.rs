@@ -24,8 +24,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use upeg_core::{BoardExecutionContext, ProjectRoot, ProjectToolChoice};
+use upeg_core::{BoardExecutionContext, ProjectToolChoice};
 use upeg_runtime::board_context;
+
+mod open;
+mod prepare;
+
+pub use open::{ProjectOpenResult, open_project, set_project_tool_choice};
+pub use prepare::validate_project_root;
+use prepare::{PreparedProject, prepare_project, project_conflicts};
 
 pub const PROJECT_MANIFEST_FILE: &str = upeg_core::PROJECT_MARKER_DIR;
 
@@ -360,7 +367,7 @@ pub struct ProjectDefinition {
 pub struct ProjectActivation {
     pub root: PathBuf,
     pub name: String,
-    pub loaded_tool_ids: Vec<&'static str>,
+    pub loaded_tool_ids: Vec<String>,
     pub failed: Vec<(PathBuf, String)>,
     pub conflicts: Vec<ProjectConflict>,
 }
@@ -387,6 +394,8 @@ pub enum ProjectError {
     BuiltinTool(String),
     #[error("tool choice `{0}` does not name a project Tool")]
     UnknownChoice(String),
+    #[error("tool choice `{0}` is supplied more than once")]
+    DuplicateChoice(String),
     #[error("tool choice `{0}` requires a duplicate global Tool id")]
     NotAConflict(String),
     #[error("project registration failed: {0}")]
@@ -399,13 +408,24 @@ pub enum ProjectError {
 struct ActiveProject {
     definition: ProjectDefinition,
     tool_snapshots: Vec<upeg_runtime::project_scope::ProjectToolSnapshot>,
-    global_sources: HashMap<String, String>,
+}
+
+fn active_global_sources(project: &ActiveProject) -> HashMap<String, String> {
+    project
+        .tool_snapshots
+        .iter()
+        .filter_map(|snapshot| {
+            snapshot
+                .previous_source_label()
+                .map(|source| (snapshot.id().to_owned(), source))
+        })
+        .collect()
 }
 
 struct RollbackCatalog {
     previous: Option<ActiveProject>,
     current_tools: Vec<upeg_runtime::project_scope::ProjectToolSnapshot>,
-    project_toolkits: HashMap<String, &'static upeg_core::ToolkitMeta>,
+    project_toolkits: HashMap<String, std::sync::Arc<upeg_core::RuntimeToolkitMeta>>,
     scope: Option<upeg_runtime::pegboard_project::ProjectBoardScope>,
     blocked: HashSet<String>,
     root: Option<PathBuf>,
@@ -494,136 +514,33 @@ pub fn current_project_definition() -> Option<ProjectDefinition> {
         .map(|active| active.definition.clone())
 }
 
-pub fn validate_project_root(root: &Path) -> Result<ProjectDefinition, ProjectError> {
-    let project =
-        ProjectRoot::new(root).ok_or_else(|| ProjectError::MissingMarker(root.to_path_buf()))?;
-    let config_path = project.config_path();
-    let config = if config_path.exists() {
-        let content = std::fs::read_to_string(&config_path).map_err(|source| ProjectError::Io {
-            path: config_path.clone(),
-            source,
-        })?;
-        upeg_loader::parse_project_config(&content).map_err(|error| ProjectError::Config {
-            path: config_path.clone(),
-            reason: error.to_string(),
-        })?
-    } else {
-        upeg_loader::ProjectConfig::default()
-    };
-    let mut files = Vec::new();
-    let toolkits_dir = project.toolkits_dir();
-    if toolkits_dir.exists() {
-        let entries = std::fs::read_dir(&toolkits_dir).map_err(|source| ProjectError::Io {
-            path: toolkits_dir.clone(),
-            source,
-        })?;
-        for entry in entries {
-            let entry = entry.map_err(|source| ProjectError::Io {
-                path: toolkits_dir.clone(),
-                source,
-            })?;
-            let path = entry.path();
-            if path
-                .extension()
-                .is_some_and(|extension| extension == "toml")
-            {
-                files.push(path);
-            }
-        }
-    }
-    files.sort();
-    let mut toolkits = Vec::new();
-    let mut toolkit_ids = HashSet::new();
-    let mut tool_ids = HashSet::new();
-    for path in files {
-        let inspected =
-            upeg_loader::inspect_project_toolkit(&path).map_err(|error| ProjectError::Toolkit {
-                path: path.clone(),
-                reason: error.to_string(),
-            })?;
-        if !toolkit_ids.insert(inspected.toolkit_id.clone()) {
-            return Err(ProjectError::DuplicateToolkit(inspected.toolkit_id));
-        }
-        for id in &inspected.tool_ids {
-            if !tool_ids.insert(id.clone()) {
-                return Err(ProjectError::DuplicateTool(id.clone()));
-            }
-            if upeg_runtime::toolbox_is_builtin(id) {
-                return Err(ProjectError::BuiltinTool(id.clone()));
-            }
-        }
-        toolkits.push(ProjectToolkitDefinition {
-            path,
-            id: inspected.toolkit_id,
-            tool_ids: inspected.tool_ids,
-            skipped: inspected
-                .skipped
-                .into_iter()
-                .map(|entry| format!("{}: {}", entry.id, entry.reason))
-                .collect(),
-        });
-    }
-    for id in config.tool_choices.keys() {
-        if !tool_ids.contains(id) {
-            return Err(ProjectError::UnknownChoice(id.clone()));
-        }
-    }
-    let active_global_sources = active_project()
-        .lock()
-        .ok()
-        .and_then(|guard| guard.as_ref().map(|active| active.global_sources.clone()))
-        .unwrap_or_default();
-    let mut conflicts = Vec::new();
-    for toolkit in &toolkits {
-        for id in &toolkit.tool_ids {
-            let provenance = upeg_runtime::tool_provenance(id);
-            let is_global = active_global_sources.contains_key(id)
-                || (upeg_runtime::toolbox_registered_tool(id).is_some()
-                    && !provenance.is_project_manifest());
-            if is_global {
-                conflicts.push(ProjectConflict {
-                    tool_id: id.clone(),
-                    global_source: active_global_sources
-                        .get(id)
-                        .cloned()
-                        .unwrap_or_else(|| provenance.label()),
-                    project_source: toolkit.path.clone(),
-                    choice: config.tool_choices.get(id).copied(),
-                });
-            }
-        }
-    }
-    let name = config.name.unwrap_or_else(|| {
-        project
-            .as_path()
-            .file_name()
-            .map(|part| part.to_string_lossy().into_owned())
-            .unwrap_or_else(|| project.as_path().display().to_string())
-    });
-    Ok(ProjectDefinition {
-        root: project.as_path().to_path_buf(),
-        name,
-        boards: config.boards,
-        toolkits,
-        conflicts,
-        tool_choices: config.tool_choices,
-    })
-}
-
 pub fn activate_project(root: &Path) -> Result<ProjectActivation, ProjectError> {
-    let definition = validate_project_root(root)?;
+    let prepared = prepare_project(root, true)?;
     let _transition = upeg_runtime::project_scope::begin_project_transition()
         .map_err(ProjectError::Transition)?;
-    activate_project_under_transition(definition)
+    activate_project_under_transition(prepared)
 }
 
 fn activate_project_under_transition(
-    definition: ProjectDefinition,
+    prepared: PreparedProject,
 ) -> Result<ProjectActivation, ProjectError> {
+    let PreparedProject {
+        mut definition,
+        config_path,
+        config_content,
+        toolkits,
+        toolkit_fingerprints,
+    } = prepared;
     let mut active = active_project()
         .lock()
         .map_err(|_| ProjectError::Transition("project context poisoned"))?;
     let rollback = RollbackCatalog::capture(active.take());
+    // A deferred MCP import could have registered since the files were prepared.
+    definition.conflicts = project_conflicts(
+        &definition.toolkits,
+        &definition.tool_choices,
+        &HashMap::new(),
+    );
     let conflict_ids: HashSet<&str> = definition
         .conflicts
         .iter()
@@ -648,7 +565,6 @@ fn activate_project_under_transition(
         }
     }
     let mut tool_snapshots = Vec::new();
-    let mut global_sources = HashMap::new();
     let mut loaded_tool_ids = Vec::new();
     let mut failed = Vec::new();
     for toolkit in &definition.toolkits {
@@ -668,29 +584,36 @@ fn activate_project_under_transition(
         rollback.restore(&mut active);
         return Err(ProjectError::Activation(reason));
     }
-    for toolkit in &definition.toolkits {
+    for (toolkit, prepared) in definition.toolkits.iter().zip(toolkits) {
         let Some(ids) = selections.get(&toolkit.path) else {
             continue;
         };
         if ids.is_empty() {
             continue;
         }
+        if !prepared.source_is_current(&toolkit.path) {
+            failed.push((
+                toolkit.path.clone(),
+                "source changed during activation".to_owned(),
+            ));
+            continue;
+        }
         let mut sorted_ids: Vec<_> = ids.iter().collect();
         sorted_ids.sort();
         for id in sorted_ids {
-            let static_id: &'static str = Box::leak(id.clone().into_boxed_str());
-            let snapshot = upeg_runtime::project_scope::ProjectToolSnapshot::take(static_id);
-            if let Some(source) = snapshot.previous_source_label() {
-                global_sources.insert(id.clone(), source);
-            }
+            let snapshot = upeg_runtime::project_scope::ProjectToolSnapshot::take(id);
             tool_snapshots.push(snapshot);
         }
-        let outcome =
-            upeg_loader::load_project_toolkit_file_verbose(&toolkit.path, &definition.root, ids);
+        let outcome = upeg_loader::register_project_toolkit(
+            &toolkit.path,
+            &definition.root,
+            ids,
+            prepared.parsed,
+        );
         let loaded_count = outcome.loaded.len();
         for id in outcome.loaded {
             upeg_runtime::register_tool_provenance(
-                id,
+                &id,
                 upeg_runtime::ToolProvenance::ProjectManifest {
                     path: toolkit.path.display().to_string(),
                 },
@@ -722,19 +645,20 @@ fn activate_project_under_transition(
         restore_project(ActiveProject {
             definition,
             tool_snapshots,
-            global_sources,
         });
         rollback.restore(&mut active);
         return Err(ProjectError::Activation(reason));
     }
     upeg_runtime::project_scope::set_blocked_project_tools(blocked);
-    let config_path = definition.root.join(".upeg/project.toml");
+    let config_fingerprint = config_content
+        .as_deref()
+        .map(|bytes| crate::source_freshness::fingerprint(bytes.as_bytes()));
     let mut scope = upeg_runtime::pegboard_project::ProjectBoardScope::for_project(
         &definition.root,
         &config_path,
         definition.boards.clone(),
     );
-    if let Ok(content) = std::fs::read_to_string(&config_path) {
+    if let Some(content) = config_content {
         scope = scope.with_loaded_content(content);
     }
     upeg_runtime::pegboard_project::set_project_board_scope(scope);
@@ -749,11 +673,15 @@ fn activate_project_under_transition(
     *active = Some(ActiveProject {
         definition,
         tool_snapshots,
-        global_sources,
     });
     EXPLICIT_GLOBAL.store(false, Ordering::Release);
     drop(active);
-    crate::source_freshness::record_loaded_sources(&crate::RuntimeSourceConfig::from_env());
+    crate::source_freshness::record_project_sources(
+        &crate::RuntimeSourceConfig::from_env(),
+        &config_path,
+        config_fingerprint,
+        &toolkit_fingerprints,
+    );
     Ok(result)
 }
 
@@ -780,96 +708,6 @@ pub fn close_project() -> Result<(), ProjectError> {
     drop(active);
     crate::source_freshness::record_loaded_sources(&crate::RuntimeSourceConfig::from_env());
     Ok(())
-}
-
-pub fn set_project_tool_choice(
-    root: &Path,
-    id: &str,
-    choice: ProjectToolChoice,
-) -> Result<ProjectActivation, ProjectError> {
-    let definition = validate_project_root(root)?;
-    if !definition
-        .toolkits
-        .iter()
-        .any(|toolkit| toolkit.tool_ids.iter().any(|candidate| candidate == id))
-    {
-        return Err(ProjectError::UnknownChoice(id.to_string()));
-    }
-    if !definition
-        .conflicts
-        .iter()
-        .any(|conflict| conflict.tool_id == id)
-    {
-        return Err(ProjectError::NotAConflict(id.to_string()));
-    }
-    let _transition = upeg_runtime::project_scope::begin_project_transition()
-        .map_err(ProjectError::Transition)?;
-    let path = definition.root.join(".upeg/project.toml");
-    let original = if path.is_file() {
-        Some(std::fs::read(&path).map_err(|source| ProjectError::Io {
-            path: path.clone(),
-            source,
-        })?)
-    } else {
-        None
-    };
-    let mut value: toml::Value = if let Some(content) = &original {
-        let content = std::str::from_utf8(content).map_err(|error| ProjectError::Config {
-            path: path.clone(),
-            reason: error.to_string(),
-        })?;
-        toml::from_str(content).map_err(|error| ProjectError::Config {
-            path: path.clone(),
-            reason: error.to_string(),
-        })?
-    } else {
-        toml::Value::Table(toml::map::Map::new())
-    };
-    let table = value.as_table_mut().ok_or_else(|| ProjectError::Config {
-        path: path.clone(),
-        reason: "expected a TOML table".into(),
-    })?;
-    table.insert("schema_version".into(), toml::Value::Integer(1));
-    let choices = table
-        .entry("tool_choices")
-        .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
-    let choices = choices.as_table_mut().ok_or_else(|| ProjectError::Config {
-        path: path.clone(),
-        reason: "tool_choices must be a table".into(),
-    })?;
-    choices.insert(
-        id.to_string(),
-        toml::Value::String(
-            match choice {
-                ProjectToolChoice::Global => "global",
-                ProjectToolChoice::Project => "project",
-            }
-            .into(),
-        ),
-    );
-    let serialized = toml::to_string_pretty(&value).map_err(|error| ProjectError::Config {
-        path: path.clone(),
-        reason: error.to_string(),
-    })?;
-    let temporary = path.with_extension(format!("toml.{}.tmp", std::process::id()));
-    std::fs::write(&temporary, serialized).map_err(|source| ProjectError::Io {
-        path: temporary.clone(),
-        source,
-    })?;
-    std::fs::rename(&temporary, &path).map_err(|source| ProjectError::Io {
-        path: path.clone(),
-        source,
-    })?;
-    let result =
-        validate_project_root(&definition.root).and_then(activate_project_under_transition);
-    if result.is_err() {
-        match original {
-            Some(bytes) => std::fs::write(&path, bytes),
-            None => std::fs::remove_file(&path),
-        }
-        .map_err(|source| ProjectError::Io { path, source })?;
-    }
-    result
 }
 
 pub fn board_context_with_project(board: &str) -> BoardExecutionContext {

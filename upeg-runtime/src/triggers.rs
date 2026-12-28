@@ -185,7 +185,7 @@ pub fn trigger_source_diagnostic(source: &str) -> &'static str {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TriggerBinding {
-    pub tool_id: &'static str,
+    pub tool_id: String,
     pub source: String,
     pub condition: Option<String>,
 }
@@ -267,10 +267,10 @@ fn canonical_tool_id(id: &str) {
     ToolId::parse_canonical(id).expect("tool id must be canonical and unpadded");
 }
 
-pub fn set_trigger_bindings(tool_id: &'static str, triggers: Vec<TriggerBinding>) {
+pub fn set_trigger_bindings(tool_id: &str, triggers: Vec<TriggerBinding>) {
     canonical_tool_id(tool_id);
     for trigger in &triggers {
-        canonical_tool_id(trigger.tool_id);
+        canonical_tool_id(&trigger.tool_id);
         assert_eq!(
             trigger.tool_id, tool_id,
             "trigger binding tool_id must match the toolbox key"
@@ -331,7 +331,7 @@ pub fn registered_trigger_bindings() -> Vec<TriggerBinding> {
         .clone();
     triggers.sort_by(|a, b| {
         a.tool_id
-            .cmp(b.tool_id)
+            .cmp(&b.tool_id)
             .then_with(|| a.source.cmp(&b.source))
             .then_with(|| a.condition.cmp(&b.condition))
     });
@@ -424,12 +424,12 @@ mod tests {
         // The tool id alone could not tell these apart — the whole point of the
         // label carrying the condition.
         let first = TriggerBinding {
-            tool_id: "demo.tool",
+            tool_id: "demo.tool".to_owned(),
             source: TriggerSource::File.as_str().to_string(),
             condition: Some("/tmp/one.txt".into()),
         };
         let second = TriggerBinding {
-            tool_id: "demo.tool",
+            tool_id: "demo.tool".to_owned(),
             source: TriggerSource::File.as_str().to_string(),
             condition: Some("/tmp/two.txt".into()),
         };
@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn binding_with_unknown_source_cannot_make_a_label() {
         let binding = TriggerBinding {
-            tool_id: "demo.tool",
+            tool_id: "demo.tool".to_owned(),
             source: "typing".to_string(),
             condition: None,
         };
@@ -500,12 +500,12 @@ mod tests {
             TOOL_ID,
             vec![
                 TriggerBinding {
-                    tool_id: TOOL_ID,
+                    tool_id: TOOL_ID.to_owned(),
                     source: TriggerSource::Schedule.as_str().to_string(),
                     condition: Some("every:30s".into()),
                 },
                 TriggerBinding {
-                    tool_id: TOOL_ID,
+                    tool_id: TOOL_ID.to_owned(),
                     source: TriggerSource::Clipboard.as_str().to_string(),
                     condition: None,
                 },

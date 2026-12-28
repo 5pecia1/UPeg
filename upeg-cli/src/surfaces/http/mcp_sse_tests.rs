@@ -214,23 +214,27 @@ async fn notification_without_response_does_not_open_a_stream() {
 }
 
 #[tokio::test]
-async fn initialize_returns_logging_capability_and_session_id() {
-    let request = json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize" }).to_string();
-    let response = mcp_post(None, request).await;
+async fn initialize_returns_push_capabilities_and_session_id_in_both_lanes() {
+    for accept in [None, Some(SSE_CONTENT_TYPE)] {
+        let request = json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize" }).to_string();
+        let response = mcp_post(accept, request).await;
 
-    let session = response
-        .headers()
-        .get(MCP_SESSION_HEADER)
-        .map(|value| value.to_str().unwrap().to_string())
-        .expect("initialize issues a session id");
-    assert!(!session.is_empty());
+        let session = response
+            .headers()
+            .get(MCP_SESSION_HEADER)
+            .expect("initialize issues a session id");
+        assert!(!session.is_empty());
 
-    let body: Value =
-        serde_json::from_str(&body_string(response.into_body()).await).expect("single JSON");
-    assert!(
-        body["result"]["capabilities"][LOGGING_CAPABILITY].is_object(),
-        "a lane that can push declares logging: {body}"
-    );
+        let wire = body_string(response.into_body()).await;
+        let body: Value = if accept.is_some() {
+            sse_frames(&wire).pop().expect("initialize event")
+        } else {
+            serde_json::from_str(&wire).expect("single JSON")
+        };
+        assert!(body["result"]["capabilities"][LOGGING_CAPABILITY].is_object());
+        assert_eq!(body["result"]["capabilities"]["tools"]["listChanged"], true);
+        assert!(body["result"]["_meta"]["upeg/importsPending"].is_boolean());
+    }
 }
 
 #[tokio::test]

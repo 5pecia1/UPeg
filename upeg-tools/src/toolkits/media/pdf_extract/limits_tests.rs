@@ -91,11 +91,11 @@ fn pdf_extract_enforces_cumulative_encoded_image_bytes_cap() {
 #[test]
 fn pdf_extract_enforces_final_zip_total_bytes_cap() {
     // Given
-    let images = vec![("image.png".to_string(), vec![0_u8; 8])];
+    let images = [Ok(("image.png".to_string(), vec![0_u8; 8]))];
 
     // When
     let error = super::super::pack_named_images_zip_capped(
-        &images,
+        images,
         Some("notes"),
         1,
         "PDF extraction output zip",

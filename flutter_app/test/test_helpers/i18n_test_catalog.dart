@@ -211,6 +211,10 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
   // Board tab bar.
   'directory.title': {LocaleDto.en: 'All tools', LocaleDto.ko: '모든 도구'},
   'desktop.tab.add_board': {LocaleDto.en: '+ board', LocaleDto.ko: '+ 보드'},
+  'board.mobile.back_to_list': {
+    LocaleDto.en: 'Back to list',
+    LocaleDto.ko: '목록으로 돌아가기',
+  },
   'desktop.tab.add_tool': {LocaleDto.en: '+ pin', LocaleDto.ko: '+ 핀'},
   'palette.browse_directory': {
     LocaleDto.en: 'Browse all tools',

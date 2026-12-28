@@ -1,5 +1,51 @@
 library;
 
+enum ToolkitFailureKind {
+  offline('offline_download_required', 'offline'),
+  catalog('toolkit_catalog_failed', 'catalog_failed'),
+  offlineCatalog('offline_catalog_required', 'catalog_failed'),
+  download('toolkit_load_failed', 'failed'),
+  initialization('toolkit_initialization_failed', 'initialization_failed'),
+  execution('toolkit_execution_failed', 'execution_failed'),
+  unavailable('toolkit_unavailable', 'unavailable');
+
+  const ToolkitFailureKind(this.code, this.status);
+
+  final String code;
+  final String status;
+  String get messageKey => 'desktop.status.toolkit_$status';
+
+  bool get canRetryDownload => this == offline || this == download;
+
+  static String? messageKeyForCanonicalCode(String? code) {
+    for (final kind in values) {
+      if (kind.code == code) return kind.messageKey;
+    }
+    return null;
+  }
+
+  static ToolkitFailureKind fromWorkerCode(String? code) => switch (code) {
+    'offline_catalog_required' => offlineCatalog,
+    'offline_download_required' => offline,
+    'catalog_failed' ||
+    'catalog_not_loaded' ||
+    'invalid_catalog' ||
+    'incompatible_catalog' => catalog,
+    'download_failed' ||
+    'integrity_failed' ||
+    'toolkit_load_failed' => download,
+    'invalid_toolkit' || 'toolkit_initialization_failed' => initialization,
+    'toolkit_execution_failed' || 'invalid_toolkit_result' => execution,
+    _ => unavailable,
+  };
+}
+
+final class ToolkitWorkerFailure implements Exception {
+  const ToolkitWorkerFailure(this.kind);
+
+  final ToolkitFailureKind kind;
+}
+
 typedef ToolkitLoadProgress = void Function(ToolkitLoadUpdate update);
 
 final class ToolkitLoadUpdate {

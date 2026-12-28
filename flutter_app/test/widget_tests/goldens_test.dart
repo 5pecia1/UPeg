@@ -76,6 +76,12 @@ class _GoldenProjectApi implements ProjectContextApi {
   const _GoldenProjectApi();
 
   @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  ) => throw UnimplementedError();
+
+  @override
   Future<ProjectDefinition?> current() async => null;
 
   @override

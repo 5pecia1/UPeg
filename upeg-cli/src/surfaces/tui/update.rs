@@ -11,6 +11,8 @@
 //! direct call from this module. This keeps `update` trivially unit-
 //! testable: feed a `Msg`, assert on `State` and `Effect`.
 
+use std::sync::Arc;
+
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
 use upeg_core::{
@@ -41,7 +43,7 @@ use super::scroll::ScrollOffset;
 /// cursor move. The canvas is fixed at BOARD_COLS columns, so narrow
 /// terminals rely on horizontal scroll to reach right-edge cells; doing
 /// both together keeps the v/h pair coherent at every transition.
-fn sync_grid_scroll_to_cursor(state: &mut State, tools: &[&'static ToolMeta], area: Rect) {
+fn sync_grid_scroll_to_cursor(state: &mut State, tools: &[Arc<ToolMeta>], area: Rect) {
     state.grid_scroll = ensure_grid_cursor_visible(tools, area, state.cursor, state.grid_scroll);
     state.grid_h_scroll =
         ensure_grid_cursor_visible_h(tools, area, state.cursor, state.grid_h_scroll);
@@ -96,7 +98,7 @@ pub fn update(state: &mut State, msg: Msg<'_>) -> Effect {
             outcome,
         } => {
             if state.is_active_run(run) {
-                apply_outcome_with_host(state, tool_id, outcome, host)
+                apply_outcome_with_host(state, &tool_id, outcome, host)
             } else {
                 Effect::None
             }
@@ -125,11 +127,11 @@ const APPROVAL_SURFACE_LABEL_SEPARATOR: &str = "/";
 /// Both entry points (a zero-input Tool's Run and the Form's Run) route
 /// through here, so no keyboard or mouse path can start a gated run
 /// without a human having said yes first.
-pub(super) fn dispatch_or_confirm(state: &mut State, tool_id: &'static str, args: Value) -> Effect {
+pub(super) fn dispatch_or_confirm(state: &mut State, tool_id: &str, args: Value) -> Effect {
     // Before the approval barrier, not after: collecting a "yes" for a
     // run that cannot start would be asking a question whose answer is
     // then thrown away.
-    if let Some(active) = state.active_run {
+    if let Some(active) = state.active_run.clone() {
         return refuse_second_run(state, active);
     }
     let policy = upeg_runtime::tool_approval_policy(tool_id);
@@ -137,7 +139,10 @@ pub(super) fn dispatch_or_confirm(state: &mut State, tool_id: &'static str, args
         return start_run(state, tool_id, args);
     }
     if policy.honors(TUI_APPROVAL_SURFACE) {
-        state.view = View::ConfirmApproval { tool_id, args };
+        state.view = View::ConfirmApproval {
+            tool_id: tool_id.to_owned(),
+            args,
+        };
         return Effect::None;
     }
     // The Tool has a barrier this surface may not lift. Prompting anyway
@@ -147,7 +152,7 @@ pub(super) fn dispatch_or_confirm(state: &mut State, tool_id: &'static str, args
     state.right_scroll = ScrollOffset::ZERO;
     state.focus = FocusArea::RightPane;
     state.view = View::Result {
-        tool_id,
+        tool_id: tool_id.to_owned(),
         outputs: Vec::new(),
         text: crate::i18n::t_args(
             state.tweaks.locale,
@@ -171,7 +176,7 @@ fn approval_surface_labels(policy: &ToolApprovalPolicy) -> String {
 /// Hand the run to the event loop and switch the right pane to its live
 /// view. Every dispatch the TUI starts goes through here, so
 /// `View::Running` and the in-flight worker are created together.
-pub(super) fn start_run(state: &mut State, tool_id: &'static str, args: Value) -> Effect {
+pub(super) fn start_run(state: &mut State, tool_id: &str, args: Value) -> Effect {
     state.result_inputs = args.clone();
     state.result_row = 0;
     state.result_action = 0;
@@ -180,17 +185,21 @@ pub(super) fn start_run(state: &mut State, tool_id: &'static str, args: Value) -
     state.result_host = None;
     let run = state.start_active_run(tool_id);
     open_running_pane(state, tool_id);
-    Effect::Dispatch { run, tool_id, args }
+    Effect::Dispatch {
+        run,
+        tool_id: tool_id.to_owned(),
+        args,
+    }
 }
 
 /// Put the right pane on `tool_id`'s live view. Split out so both a
 /// fresh run and a return to an already-running one produce exactly the
 /// same pane.
-fn open_running_pane(state: &mut State, tool_id: &'static str) {
+fn open_running_pane(state: &mut State, tool_id: &str) {
     state.right_scroll = ScrollOffset::ZERO;
     state.focus = FocusArea::RightPane;
     state.view = View::Running {
-        tool_id,
+        tool_id: tool_id.to_owned(),
         tail: LiveTail::default(),
         cancelling: false,
     };
@@ -206,11 +215,11 @@ fn open_running_pane(state: &mut State, tool_id: &'static str) {
 /// empty: leaving the pane dropped it, and inventing the missing lines
 /// would be worse than admitting they are gone.
 fn refuse_second_run(state: &mut State, active: ActiveRun) -> Effect {
-    open_running_pane(state, active.tool_id);
+    open_running_pane(state, &active.tool_id);
     state.status_message = Some(crate::i18n::t_args(
         state.tweaks.locale,
         "tui.run.already_running",
-        &[("tool_id", &crate::display_id(active.tool_id))],
+        &[("tool_id", &crate::display_id(&active.tool_id))],
     ));
     Effect::None
 }
@@ -244,7 +253,7 @@ pub fn apply_progress(state: &mut State, run: RunToken, event: ProgressEvent) {
     }
 }
 
-pub(super) fn run_selected_tool(state: &mut State, tools: &[&'static ToolMeta]) -> Effect {
+pub(super) fn run_selected_tool(state: &mut State, tools: &[Arc<ToolMeta>]) -> Effect {
     let Some(tool) = tools.get(state.cursor) else {
         return Effect::None;
     };
@@ -253,7 +262,7 @@ pub(super) fn run_selected_tool(state: &mut State, tools: &[&'static ToolMeta]) 
         state.focus = FocusArea::RightPane;
         let surfaces_label = tool.surfaces_label();
         state.view = View::Result {
-            tool_id: tool.id,
+            tool_id: tool.id.clone(),
             outputs: Vec::new(),
             text: crate::i18n::t_args(
                 state.tweaks.locale,
@@ -265,7 +274,7 @@ pub(super) fn run_selected_tool(state: &mut State, tools: &[&'static ToolMeta]) 
         return Effect::None;
     }
     if tool.input_spec.fields.is_empty() {
-        return dispatch_or_confirm(state, tool.id, json!({}));
+        return dispatch_or_confirm(state, &tool.id, json!({}));
     }
     state.right_scroll = ScrollOffset::ZERO;
     let spec = tool.input_spec.clone();
@@ -278,7 +287,7 @@ pub(super) fn run_selected_tool(state: &mut State, tools: &[&'static ToolMeta]) 
         None => TuiFormState::new(spec),
     };
     state.view = View::Form {
-        tool_id: tool.id,
+        tool_id: tool.id.clone(),
         form,
     };
     Effect::None
@@ -287,14 +296,14 @@ pub(super) fn run_selected_tool(state: &mut State, tools: &[&'static ToolMeta]) 
 /// Pure state transition for one key event. `num_tools` is needed to clamp
 /// the cursor at the bottom of the list. `tools` lets us read the current
 /// tool's typed inputs when entering Form view.
-pub fn handle_key(state: &mut State, key: Key, tools: &[&'static ToolMeta]) -> Effect {
+pub fn handle_key(state: &mut State, key: Key, tools: &[Arc<ToolMeta>]) -> Effect {
     handle_key_stroke_with_area(state, key.into(), tools, None)
 }
 
 fn handle_key_stroke_with_area(
     state: &mut State,
     stroke: KeyStroke,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Option<Rect>,
 ) -> Effect {
     if state.help_open {
@@ -496,9 +505,9 @@ fn handle_key_stroke_with_area(
                     Effect::None
                 }
                 KeyboardCommand::Run => {
-                    let current_tool_id = *tool_id;
+                    let current_tool_id = tool_id.clone();
                     match form.args() {
-                        Ok(args) => dispatch_or_confirm(state, current_tool_id, args),
+                        Ok(args) => dispatch_or_confirm(state, &current_tool_id, args),
                         Err(text) => {
                             state.right_scroll = ScrollOffset::ZERO;
                             state.focus = FocusArea::RightPane;
@@ -529,9 +538,9 @@ fn handle_key_stroke_with_area(
         // drops both the args and the prompt.
         View::ConfirmApproval { tool_id, args } => match command {
             KeyboardCommand::Confirm => {
-                let tool_id = *tool_id;
+                let tool_id = tool_id.clone();
                 let args = with_chain_approval(std::mem::take(args));
-                start_run(state, tool_id, args)
+                start_run(state, &tool_id, args)
             }
             KeyboardCommand::Cancel => back_one_level(state),
             _ => Effect::None,
@@ -705,7 +714,7 @@ const fn keyboard_scope_for_view(view: &View) -> KeyboardScope {
 fn handle_list_command(
     state: &mut State,
     command: KeyboardCommand,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Option<Rect>,
 ) -> Effect {
     match command {
@@ -747,7 +756,7 @@ fn handle_list_command(
 fn handle_detail_command(
     state: &mut State,
     command: KeyboardCommand,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
 ) -> Effect {
     match command {
         KeyboardCommand::Run => run_selected_tool(state, tools),
@@ -771,7 +780,7 @@ fn handle_detail_command(
 fn handle_result_view_command(
     state: &mut State,
     command: KeyboardCommand,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
 ) -> Option<Effect> {
     match command {
         // Enter/F1/Space all resolve to Run in Board scope; re-running
@@ -831,11 +840,11 @@ fn handle_running_view_command(state: &mut State, command: KeyboardCommand) -> O
 /// user is likely to want on the clipboard (e.g. to paste into a CLI
 /// invocation or a bug report) before ever running the tool. There is
 /// no "output" to copy yet at this point, unlike Result.
-fn copy_detail_tool_id(state: &State, tools: &[&'static ToolMeta]) -> Effect {
+fn copy_detail_tool_id(state: &State, tools: &[Arc<ToolMeta>]) -> Effect {
     let Some(tool) = tools.get(state.cursor) else {
         return Effect::None;
     };
-    Effect::CopyToClipboard(tool.id.to_string())
+    Effect::CopyToClipboard(tool.id.clone())
 }
 
 /// F2 in Result copies the same precedence GUI's copy affordance uses
@@ -873,7 +882,8 @@ fn primary_output_text(tool_id: &str, outputs: &[OutputEntry]) -> Option<String>
     if outputs.is_empty() {
         return None;
     }
-    let primary_id = upeg_runtime::toolbox_tool(tool_id).and_then(|meta| meta.primary_output_id);
+    let primary_id =
+        upeg_runtime::toolbox_tool(tool_id).and_then(|meta| meta.primary_output_id.clone());
     let entry = primary_id
         .and_then(|id| outputs.iter().find(|entry| entry.id == id))
         .or_else(|| outputs.first())?;
@@ -890,7 +900,7 @@ fn canonical_outputs_json(outputs: &[OutputEntry]) -> Option<String> {
 fn move_list_cursor(
     state: &mut State,
     direction: NavDirection,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Option<Rect>,
 ) {
     let num_tools = tools.len();
@@ -979,19 +989,8 @@ fn back_one_level(state: &mut State) -> Effect {
     Effect::None
 }
 
-/// Apply a dispatch `Outcome` (computed by the event loop) to the state.
-/// Pure — separated from the loop so tests can simulate dispatch effects.
-///
-/// The final envelope is the end of the run by definition, so this is
-/// also where [`State::active_run`] is released. Unconditionally: the
-/// TUI runs one dispatch at a time (see [`refuse_second_run`]), and
-/// leaving the flag set on an envelope that somehow did not match would
-/// wedge the surface into "already running" for the rest of the session.
-pub fn apply_outcome(state: &mut State, tool_id: &'static str, outcome: Outcome) -> Effect {
-    apply_outcome_with_host(
-        state,
-        tool_id,
-        outcome,
-        super::model::PresentationHost::LocalTui,
-    )
+/// Apply a local result and release the active run.
+pub fn apply_outcome(state: &mut State, tool_id: &str, outcome: Outcome) -> Effect {
+    use super::model::PresentationHost::LocalTui;
+    apply_outcome_with_host(state, tool_id, outcome, LocalTui)
 }

@@ -11,8 +11,11 @@
 //! forever, independent of whatever eventually calls this module.
 
 use std::time::Duration;
+use tokio::sync::watch;
 
-use super::{ImportError, ParsedToolsList, UpstreamConfig, UpstreamServer, is_subprocess_dead};
+use super::{
+    ImportError, McpTimeouts, ParsedToolsList, UpstreamConfig, UpstreamServer, is_subprocess_dead,
+};
 
 /// Attempts a permanently failing upstream gets before
 /// `register_server` gives up. `3` — enough to ride out a slow process
@@ -31,10 +34,17 @@ pub(crate) const MCP_IMPORT_SPAWN_RETRY_BACKOFF: Duration = Duration::from_milli
 pub(crate) fn spawn_and_list_with_bounded_retry(
     name: &str,
     config: &UpstreamConfig,
+    shutdown: Option<&watch::Receiver<bool>>,
 ) -> Result<(UpstreamServer, ParsedToolsList), ImportError> {
     let mut last_err: Option<ImportError> = None;
     for attempt in 1..=MCP_IMPORT_MAX_SPAWN_ATTEMPTS {
-        let outcome = UpstreamServer::spawn(name, config).and_then(|mut server| {
+        let outcome = UpstreamServer::spawn_until_shutdown(
+            name,
+            config,
+            McpTimeouts::default(),
+            shutdown.cloned(),
+        )
+        .and_then(|mut server| {
             let parsed = server.tools_list()?;
             Ok((server, parsed))
         });

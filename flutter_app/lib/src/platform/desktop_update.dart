@@ -8,12 +8,28 @@ import 'package:url_launcher/url_launcher.dart';
 /// The native installer may terminate the process before returning.
 enum DesktopUpdateAction { installed, openedDownloads }
 
+enum UpdateCheckStatus { available, upToDate, failed }
+
+class UpdateCheckResult {
+  const UpdateCheckResult(this.status, [this.version]);
+  final UpdateCheckStatus status;
+  final String? version;
+}
+
 class DesktopUpdateException implements Exception {
   const DesktopUpdateException(this.message);
   final String message;
   @override
   String toString() => message;
 }
+
+bool get supportsDesktopUpdates =>
+    !kIsWeb &&
+    {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }.contains(defaultTargetPlatform);
 
 /// Checks for releases without downloading anything. Call [perform] only
 /// after the user has chosen to update.
@@ -40,10 +56,11 @@ class DesktopUpdateService {
     r'^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$',
   );
 
-  /// Returns the newer stable version, or null if no update can be established.
-  Future<String?> check(String currentVersion) async {
+  Future<UpdateCheckResult> check(String currentVersion) async {
     final current = _parts(currentVersion);
-    if (current == null) return null;
+    if (current == null) {
+      return const UpdateCheckResult(UpdateCheckStatus.failed);
+    }
     try {
       final uri = await _resolveLatest();
       if (uri == null ||
@@ -53,21 +70,27 @@ class DesktopUpdateService {
           uri.userInfo.isNotEmpty ||
           uri.hasQuery ||
           uri.hasFragment) {
-        return null;
+        return const UpdateCheckResult(UpdateCheckStatus.failed);
       }
       final match = RegExp(
         r'^/5pecia1/UPeg/releases/tag/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$',
       ).firstMatch(uri.path);
-      if (match == null) return null;
+      if (match == null) {
+        return const UpdateCheckResult(UpdateCheckStatus.failed);
+      }
       final version = '${match[1]}.${match[2]}.${match[3]}';
       final latest = _parts(version)!;
       for (var i = 0; i < 3; i++) {
-        if (latest[i] > current[i]) return version;
-        if (latest[i] < current[i]) return null;
+        if (latest[i] > current[i]) {
+          return UpdateCheckResult(UpdateCheckStatus.available, version);
+        }
+        if (latest[i] < current[i]) {
+          return const UpdateCheckResult(UpdateCheckStatus.upToDate);
+        }
       }
-      return null;
+      return const UpdateCheckResult(UpdateCheckStatus.upToDate);
     } on Exception {
-      return null;
+      return const UpdateCheckResult(UpdateCheckStatus.failed);
     }
   }
 

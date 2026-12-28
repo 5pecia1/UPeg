@@ -108,6 +108,15 @@ class PegboardMutations {
   }
 
   Future<void> remove(PinKey pinKey) async {
+    final outcomes = ref.read(lastOutcomeProvider.notifier);
+    if (outcomes.contextChanging) return;
+    final epoch = outcomes.contextEpoch;
+    await outcomes.flushPin(pinKey);
+    if (!ref.mounted ||
+        outcomes.contextChanging ||
+        outcomes.contextEpoch != epoch) {
+      return;
+    }
     final mutate = ref.read(removePinMutatorProvider);
     if (_runMutation(
       'removePin',

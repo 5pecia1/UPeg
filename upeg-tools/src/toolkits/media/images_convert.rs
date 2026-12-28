@@ -110,6 +110,16 @@ pub fn images_convert_configured(
     options: ImageConversionOptions,
     max_output_bytes: usize,
 ) -> Result<String, String> {
+    let output = images_convert_file(images, options, max_output_bytes)?;
+    serde_json::to_string(&output)
+        .map_err(|error| format!("failed to serialize output file: {error}"))
+}
+
+pub(crate) fn images_convert_file(
+    images: &FileValue,
+    options: ImageConversionOptions,
+    max_output_bytes: usize,
+) -> Result<FileValue, String> {
     let max_output_bytes = validate_max_output_bytes(max_output_bytes)?;
     convert_with_options_and_limits(
         images,
@@ -128,18 +138,19 @@ pub(super) fn images_convert_with_limits(
     output_format: &str,
     limits: BatchMemoryLimits,
 ) -> Result<String, String> {
-    convert_with_options_and_limits(
+    let output = convert_with_options_and_limits(
         images,
         ImageConversionOptions::defaults(output_format)?,
         limits,
-    )
+    )?;
+    serde_json::to_string(&output).map_err(|error| error.to_string())
 }
 
 fn convert_with_options_and_limits(
     images: &FileValue,
     options: ImageConversionOptions,
     limits: BatchMemoryLimits,
-) -> Result<String, String> {
+) -> Result<FileValue, String> {
     let output_format = options.format;
     let entries = match &images.content {
         FileContent::Bytes(_) => return Err("images input must be a directory".to_string()),
@@ -169,13 +180,11 @@ fn convert_with_options_and_limits(
     }
 
     let zip = stream_images_zip(entries, options, input_working_bytes, limits)?;
-    let output = FileValue {
+    Ok(FileValue {
         name: images_zip_name(&images.name, IMAGES_DEFAULT_STEM),
         content: FileContent::Bytes(zip),
         mime: Some(IMAGES_ZIP_MIME.to_string()),
-    };
-    serde_json::to_string(&output)
-        .map_err(|error| format!("failed to serialize output file: {error}"))
+    })
 }
 
 fn stream_images_zip(
@@ -202,7 +211,7 @@ fn stream_images_zip(
             is_ai(&entry.name),
         )?;
         let raster = decode(&entry.name, bytes, options)?;
-        let encoded = encode(&raster, options, remaining_encoded_bytes)?;
+        let encoded = encode(raster, options, remaining_encoded_bytes)?;
         remaining_encoded_bytes = remaining_encoded_bytes
             .checked_sub(encoded.len())
             .ok_or_else(|| "encoded image byte accounting underflowed".to_string())?;

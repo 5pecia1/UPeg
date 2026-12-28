@@ -40,6 +40,9 @@ abstract class IframeFactory {
   /// the DOM directly. Re-registering with a fresh `onLoad` callback
   /// (e.g. after a reload-nonce bump) replaces the previous binding.
   String register(String url, {void Function()? onLoad});
+
+  String registerCredentialless(String url, {void Function()? onLoad}) =>
+      register(url, onLoad: onLoad);
 }
 
 /// Production factory — registers a real `<iframe>` element via
@@ -58,6 +61,18 @@ class DartUiWebIframeFactory extends IframeFactory {
   String register(String url, {void Function()? onLoad}) {
     final viewType = '$_kEmbedIframeViewTypePrefix-${_nextId++}';
     registerView(viewType, url, onLoad: onLoad);
+    return viewType;
+  }
+
+  @override
+  String registerCredentialless(String url, {void Function()? onLoad}) {
+    final viewType = '$_kEmbedIframeViewTypePrefix-${_nextId++}';
+    IframePlatformView.registerIframeView(
+      viewType,
+      url,
+      onLoad: onLoad,
+      credentialless: true,
+    );
     return viewType;
   }
 

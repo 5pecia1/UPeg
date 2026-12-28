@@ -374,12 +374,12 @@ fn tool_id_suggestions_do_not_overmatch_short_candidates() {
     //
     // Register a short canonical tool id to exercise the short-candidate path.
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "y.z",
-        toolkit: "y",
-        local_id: "z",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "y.z".into(),
+        toolkit: "y".into(),
+        local_id: "z".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -389,8 +389,8 @@ fn tool_id_suggestions_do_not_overmatch_short_candidates() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     // `random_query_far_off` has Levenshtein distance > 2 from `y.z`.
     // length-aware threshold for a short candidate remains tight.
@@ -408,12 +408,12 @@ fn tool_id_suggestions_filter_candidates_by_surface() {
     // candidate set. Register an off-surface tool and confirm it
     // doesn't appear in suggestions for a different surface.
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "test.iter132.cli_only_pin",
-        toolkit: "test",
-        local_id: "iter132.cli_only_pin",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "test.iter132.cli_only_pin".into(),
+        toolkit: "test".into(),
+        local_id: "iter132.cli_only_pin".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -424,8 +424,8 @@ fn tool_id_suggestions_filter_candidates_by_surface() {
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
         // Only on the CLI surface.
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
 
     // Querying with surface=Http: must NOT find the CLI-only tool.

@@ -1,5 +1,6 @@
 use super::*;
 use http::HeaderValue;
+use upeg_core::Surface;
 
 async fn tools_body() -> Value {
     get_ok_json(router(), "/v1/tools").await
@@ -80,15 +81,13 @@ macos = ["install-fixture-command"]
 #[tokio::test]
 async fn readiness_returns_null_for_registered_external_without_requirements() {
     let id = format!("num.imported_readiness_{}", std::process::id());
-    let mut meta = upeg_runtime::toolbox_tool("num.hex_to_decimal")
-        .expect("baseline tool")
-        .clone();
-    meta.id = Box::leak(id.clone().into_boxed_str());
-    meta.local_id =
-        Box::leak(format!("imported_readiness_{}", std::process::id()).into_boxed_str());
+    let mut meta =
+        (*upeg_runtime::toolbox_tool("num.hex_to_decimal").expect("baseline tool")).clone();
+    meta.id = id.clone();
+    meta.local_id = format!("imported_readiness_{}", std::process::id());
     meta.invoker = upeg_core::Invoker::External;
-    meta.surfaces = &[Surface::Http];
-    meta.boards = &[];
+    meta.surfaces = vec![Surface::Http];
+    meta.boards = Vec::new();
     assert!(
         !meta.surfaces.contains(&Surface::Desktop) && meta.boards.is_empty(),
         "fixture must not affect default desktop Board layouts"
@@ -245,7 +244,9 @@ fn ensure_controlled_embed_http_fixture_loaded() {
         outcome.failed
     );
     assert!(
-        outcome.loaded.contains(&CONTROLLED_EMBED_HTTP_TOOL_ID),
+        outcome
+            .loaded
+            .contains(&CONTROLLED_EMBED_HTTP_TOOL_ID.to_owned()),
         "Controlled Embed HTTP fixture tool must be loaded: {:?}",
         outcome.loaded
     );
@@ -318,12 +319,12 @@ async fn tool_list_exposes_the_registered_embed_url() {
     const ID: &str = "test.http_embed_with_url";
 
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: ID,
-        toolkit: "test",
-        local_id: "http_embed_with_url",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: ID.into(),
+        toolkit: "test".into(),
+        local_id: "http_embed_with_url".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -333,8 +334,8 @@ async fn tool_list_exposes_the_registered_embed_url() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(ID, "https://example.test/http-embed");
 
@@ -526,12 +527,12 @@ async fn tool_call_supports_a_base64_round_trip() {
 async fn tool_list_includes_runtime_tools() {
     const ID: &str = "test.http_visible";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: ID,
-        toolkit: "test",
-        local_id: "http_visible",
-        tags: &[],
-        display_label: "Test tool",
-        description: "http visibility",
+        id: ID.into(),
+        toolkit: "test".into(),
+        local_id: "http_visible".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "http visibility".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -541,8 +542,8 @@ async fn tool_list_includes_runtime_tools() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
 
     let body = tools_body().await;
@@ -559,12 +560,12 @@ async fn tool_list_includes_runtime_tools() {
 async fn tool_call_is_routed_to_the_runtime_dispatcher() {
     const ID: &str = "test.http_dispatch";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: ID,
-        toolkit: "test",
-        local_id: "http_dispatch",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: ID.into(),
+        toolkit: "test".into(),
+        local_id: "http_dispatch".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -574,8 +575,8 @@ async fn tool_call_is_routed_to_the_runtime_dispatcher() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(ID, |args| {
         let s = args
@@ -595,12 +596,12 @@ async fn tool_call_is_routed_to_the_runtime_dispatcher() {
 async fn tool_call_runtime_dispatcher_error_returns_422() {
     const ID: &str = "test.http_dispatch_err";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: ID,
-        toolkit: "test",
-        local_id: "http_dispatch_err",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: ID.into(),
+        toolkit: "test".into(),
+        local_id: "http_dispatch_err".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -610,8 +611,8 @@ async fn tool_call_runtime_dispatcher_error_returns_422() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(ID, |_| Err("nope".into()));
 
@@ -664,12 +665,12 @@ async fn controlled_embed_http_wait_timeout_returns_422_and_a_canonical_failure_
 async fn tool_list_excludes_tools_without_the_http_surface() {
     const ID: &str = "test.http_excluded_from_list";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: ID,
-        toolkit: "test",
-        local_id: "http_excluded_from_list",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: ID.into(),
+        toolkit: "test".into(),
+        local_id: "http_excluded_from_list".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -679,8 +680,8 @@ async fn tool_list_excludes_tools_without_the_http_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
 
     let body = tools_body().await;
@@ -697,12 +698,12 @@ async fn tool_call_404_does_not_distinguish_surface_gate_from_absence() {
     const ABSENT_ID: &str = "test.totally_missing";
 
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: GATED_ID,
-        toolkit: "test",
-        local_id: "surface_gated",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: GATED_ID.into(),
+        toolkit: "test".into(),
+        local_id: "surface_gated".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -712,8 +713,8 @@ async fn tool_call_404_does_not_distinguish_surface_gate_from_absence() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
 
     let gated_resp = post_tool(GATED_ID, "{}").await;

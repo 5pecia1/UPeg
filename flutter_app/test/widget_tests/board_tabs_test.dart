@@ -6,6 +6,8 @@
 /// the test `WidgetRef`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,7 @@ import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/platform/keyboard_label.dart';
 import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
 import 'package:upeg/src/rust/api/pegboard.dart';
+import 'package:upeg/src/rust/api/tools.dart' show CanonicalToolResult;
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/state/last_outcome_provider.dart';
@@ -81,13 +84,16 @@ ProviderContainer _container(
   void Function(String boardKey, String newTitle)? boardRenamer,
   void Function(String boardKey)? boardDeleter,
   BoardDetailsLoader? boardDetailsLoader,
+  LastOutcomePersist? outcomePersist,
 }) {
   final container = ProviderContainer(
     overrides: [
       ...pegboardSelectionOverrides(),
       if (boardDetailsLoader != null)
         boardDetailsLoaderProvider.overrideWithValue(boardDetailsLoader),
-      lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+      lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
+      if (outcomePersist != null)
+        lastOutcomePersistProvider.overrideWithValue(outcomePersist),
       boardsLoaderProvider.overrideWith(
         (ref) =>
             () => boards,
@@ -488,6 +494,67 @@ void main() {
       expect(renamed, <(String, String)>[('dev', 'Development')]);
       expect(find.byKey(const Key('rename-board-dialog-dev')), findsNothing);
     });
+
+    testWidgets(
+      'board removal cannot cross a transition while waiting for storage',
+      (tester) async {
+        final pending = Completer<void>();
+        final deleted = <String>[];
+        const boards = <BoardDto>[BoardDto(key: 'dev', title: 'Dev')];
+        final container = _container(
+          boards,
+          boardDeleter: deleted.add,
+          outcomePersist:
+              ({
+                required boardKey,
+                required pinId,
+                required toolId,
+                required result,
+                argsJson,
+              }) => pending.future,
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(_harness(boards: boards, container: container));
+        await tester.pumpAndSettle();
+        final outcomes = container.read(lastOutcomeProvider.notifier);
+        outcomes.record(
+          (BoardKey.parse('dev'), PinId.parse('pin')),
+          ToolId.parse('tool.test'),
+          const CanonicalToolResult(ok: true, outputs: []),
+        );
+        await _openBoardMenu(tester, 'dev');
+        await tester.tap(find.byKey(const Key('board-menu-delete-dev')));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyY);
+        await tester.pump();
+        outcomes.beginContextChange();
+        outcomes.endContextChange(committed: true);
+        pending.complete();
+        await tester.pumpAndSettle();
+        expect(deleted, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'board confirmation cannot delete across a project transition',
+      (tester) async {
+        final deleted = <String>[];
+        const boards = <BoardDto>[BoardDto(key: 'dev', title: 'Dev')];
+        final container = _container(boards, boardDeleter: deleted.add);
+        addTearDown(container.dispose);
+        await tester.pumpWidget(_harness(boards: boards, container: container));
+        await tester.pumpAndSettle();
+        await _openBoardMenu(tester, 'dev');
+        await tester.tap(find.byKey(const Key('board-menu-delete-dev')));
+        await tester.pumpAndSettle();
+        final outcomes = container.read(lastOutcomeProvider.notifier);
+        outcomes.beginContextChange();
+        outcomes.endContextChange(committed: true);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyY);
+        await tester.pumpAndSettle();
+        expect(deleted, isEmpty);
+      },
+    );
 
     testWidgets('BoardTabs_ConfirmDelete_confirms_on_y_and_Enter', (
       tester,

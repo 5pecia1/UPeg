@@ -17,7 +17,9 @@ class DesktopUpdateButton extends ConsumerWidget {
     if (update.version == null) return const SizedBox.shrink();
     return IconButton(
       tooltip: t(ref, 'desktop.update.available'),
-      onPressed: () => showDesktopUpdateDialog(context),
+      onPressed: update.checking
+          ? null
+          : () => showDesktopUpdateDialog(context),
       icon: const Icon(Icons.system_update_alt, size: 16),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -30,7 +32,12 @@ bool _showingUpdate = false;
 
 Future<void> showDesktopUpdateDialog([BuildContext? context]) async {
   context ??= notificationResultsNavigatorKey.currentContext;
-  if (_showingUpdate || context == null) return;
+  if (_showingUpdate || context == null || !context.mounted) return;
+  final update = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(desktopUpdateProvider);
+  if (update.version == null || update.checking) return;
   _showingUpdate = true;
   try {
     await showDialog<void>(
@@ -50,6 +57,17 @@ class _DesktopUpdateDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final update = ref.watch(desktopUpdateProvider);
     final windows = defaultTargetPlatform == TargetPlatform.windows;
+    if (update.version == null) {
+      return AlertDialog(
+        content: Text(t(ref, 'desktop.update.up_to_date')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(t(ref, 'settings.close')),
+          ),
+        ],
+      );
+    }
     return PopScope(
       canPop: !update.busy,
       child: AlertDialog(
@@ -61,6 +79,8 @@ class _DesktopUpdateDialog extends ConsumerWidget {
                 ref,
                 update.busy
                     ? 'desktop.update.busy'
+                    : update.checking
+                    ? 'desktop.update.checking'
                     : update.failed
                     ? 'desktop.update.failed'
                     : windows
@@ -82,7 +102,7 @@ class _DesktopUpdateDialog extends ConsumerWidget {
             child: Text(t(ref, 'desktop.update.later')),
           ),
           FilledButton(
-            onPressed: update.busy
+            onPressed: update.busy || update.checking || update.version == null
                 ? null
                 : () async {
                     final quit = ref.read(quitAppProvider);

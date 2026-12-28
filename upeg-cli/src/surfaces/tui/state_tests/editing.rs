@@ -216,7 +216,7 @@ fn form_view_absorbs_all_destructive_edit_keys_as_text() {
     for (ch, expected) in destructive_keys {
         let mut s = State {
             view: View::Form {
-                tool_id: "test.with_input",
+                tool_id: "test.with_input".to_owned(),
                 form: string_form("input", "", true),
             },
             ..fresh()
@@ -246,7 +246,7 @@ fn e_inside_form_view_is_a_character_not_a_command() {
     // No board command may intercept it.
     let mut s = State {
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: string_form("input", "", true),
         },
         ..fresh()

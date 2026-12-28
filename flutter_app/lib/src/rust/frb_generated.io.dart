@@ -50,6 +50,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  Map<String, ProjectToolChoiceDto>
+  dco_decode_Map_String_project_tool_choice_dto_None(dynamic raw);
+
+  @protected
   Map<String, ToolFieldTranslationDto>
   dco_decode_Map_String_tool_field_translation_dto_None(dynamic raw);
 
@@ -190,6 +194,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   KeyboardScopeDto dco_decode_box_autoadd_keyboard_scope_dto(dynamic raw);
 
   @protected
+  LastOutcomeDto dco_decode_box_autoadd_last_outcome_dto(dynamic raw);
+
+  @protected
   LaunchIntentDto dco_decode_box_autoadd_launch_intent_dto(dynamic raw);
 
   @protected
@@ -209,6 +216,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PresentationStatusDto dco_decode_box_autoadd_presentation_status_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ProjectActivationDto dco_decode_box_autoadd_project_activation_dto(
     dynamic raw,
   );
 
@@ -504,6 +516,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ProjectToolkitDto> dco_decode_list_project_toolkit_dto(dynamic raw);
 
   @protected
+  List<(String, ProjectToolChoiceDto)>
+  dco_decode_list_record_string_project_tool_choice_dto(dynamic raw);
+
+  @protected
   List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
@@ -600,6 +616,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KeyboardScopeDto? dco_decode_opt_box_autoadd_keyboard_scope_dto(dynamic raw);
+
+  @protected
+  LastOutcomeDto? dco_decode_opt_box_autoadd_last_outcome_dto(dynamic raw);
 
   @protected
   LaunchIntentDto? dco_decode_opt_box_autoadd_launch_intent_dto(dynamic raw);
@@ -744,10 +763,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProjectDefinitionDto dco_decode_project_definition_dto(dynamic raw);
 
   @protected
+  ProjectOpenDto dco_decode_project_open_dto(dynamic raw);
+
+  @protected
   ProjectToolChoiceDto dco_decode_project_tool_choice_dto(dynamic raw);
 
   @protected
   ProjectToolkitDto dco_decode_project_toolkit_dto(dynamic raw);
+
+  @protected
+  (String, ProjectToolChoiceDto)
+  dco_decode_record_string_project_tool_choice_dto(dynamic raw);
 
   @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
@@ -836,6 +862,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  Map<String, ProjectToolChoiceDto>
+  sse_decode_Map_String_project_tool_choice_dto_None(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Map<String, ToolFieldTranslationDto>
@@ -1028,6 +1060,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LastOutcomeDto sse_decode_box_autoadd_last_outcome_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LaunchIntentDto sse_decode_box_autoadd_launch_intent_dto(
     SseDeserializer deserializer,
   );
@@ -1049,6 +1086,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PresentationStatusDto sse_decode_box_autoadd_presentation_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProjectActivationDto sse_decode_box_autoadd_project_activation_dto(
     SseDeserializer deserializer,
   );
 
@@ -1418,6 +1460,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<(String, ProjectToolChoiceDto)>
+  sse_decode_list_record_string_project_tool_choice_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, String)> sse_decode_list_record_string_string(
     SseDeserializer deserializer,
   );
@@ -1538,6 +1586,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KeyboardScopeDto? sse_decode_opt_box_autoadd_keyboard_scope_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LastOutcomeDto? sse_decode_opt_box_autoadd_last_outcome_dto(
     SseDeserializer deserializer,
   );
 
@@ -1722,12 +1775,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ProjectOpenDto sse_decode_project_open_dto(SseDeserializer deserializer);
+
+  @protected
   ProjectToolChoiceDto sse_decode_project_tool_choice_dto(
     SseDeserializer deserializer,
   );
 
   @protected
   ProjectToolkitDto sse_decode_project_toolkit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, ProjectToolChoiceDto)
+  sse_decode_record_string_project_tool_choice_dto(
     SseDeserializer deserializer,
   );
 
@@ -1843,6 +1905,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_project_tool_choice_dto_None(
+    Map<String, ProjectToolChoiceDto> self,
     SseSerializer serializer,
   );
 
@@ -2084,6 +2152,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_last_outcome_dto(
+    LastOutcomeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_launch_intent_dto(
     LaunchIntentDto self,
     SseSerializer serializer,
@@ -2110,6 +2184,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_presentation_status_dto(
     PresentationStatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_project_activation_dto(
+    ProjectActivationDto self,
     SseSerializer serializer,
   );
 
@@ -2576,6 +2656,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_project_tool_choice_dto(
+    List<(String, ProjectToolChoiceDto)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_string(
     List<(String, String)> self,
     SseSerializer serializer,
@@ -2719,6 +2805,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_keyboard_scope_dto(
     KeyboardScopeDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_last_outcome_dto(
+    LastOutcomeDto? self,
     SseSerializer serializer,
   );
 
@@ -2951,6 +3043,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_project_open_dto(
+    ProjectOpenDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_project_tool_choice_dto(
     ProjectToolChoiceDto self,
     SseSerializer serializer,
@@ -2959,6 +3057,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_project_toolkit_dto(
     ProjectToolkitDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_project_tool_choice_dto(
+    (String, ProjectToolChoiceDto) self,
     SseSerializer serializer,
   );
 

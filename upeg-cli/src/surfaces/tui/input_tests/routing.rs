@@ -45,7 +45,7 @@ fn q_inside_form_does_not_quit_so_user_can_type() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: string_form("input", "", false),
         },
         ..State::default()
@@ -70,7 +70,7 @@ fn filter_shortcut_chars_inside_form_remain_literal_text() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: string_form("input", "", false),
         },
         ..State::default()
@@ -97,7 +97,7 @@ fn tab_advances_focused_field_cyclically() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: string_form_with_names(&["a", "b", "c"]),
         },
         ..State::default()
@@ -123,7 +123,7 @@ fn apply_outcome_transitions_to_result_view() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             form: TuiFormState::new(InputSpec::empty()),
         },
         ..State::default()
@@ -179,7 +179,7 @@ fn unconsumed_key_in_result_view_keeps_result() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             outputs: Vec::new(),
             text: "ok".into(),
             is_error: false,
@@ -189,7 +189,7 @@ fn unconsumed_key_in_result_view_keeps_result() {
     let t = fixture_tools();
     let t = t.as_slice();
     handle_key(&mut s, Key::Char('z'), t);
-    assert!(matches!(&s.view, View::Result { tool_id: "x", .. }));
+    assert!(matches!(&s.view, View::Result { tool_id, .. } if tool_id == "x"));
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn esc_in_result_view_returns_to_list() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             outputs: Vec::new(),
             text: "ok".into(),
             is_error: false,

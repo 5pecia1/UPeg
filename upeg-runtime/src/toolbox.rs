@@ -76,39 +76,64 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use upeg_core::{
-    BoardExecutionContext, StaticToolMeta, Surface, ToolKey, ToolMeta, ToolResult, ToolkitMeta,
+    BoardExecutionContext, RuntimeToolkitMeta, StaticToolMeta, Surface, ToolKey, ToolMeta,
+    ToolResult, ToolkitMeta,
 };
 
 use crate::manifest::{CollisionError, validate_tool_identity};
 
 use crate::ToolTranslations;
 
+mod mcp;
+
+pub use mcp::{McpToolConflict, McpToolRegistration, register_mcp_tools, validate_mcp_tool_id};
+
 #[derive(Clone)]
 pub(crate) struct RuntimeToolEntry {
-    pub(crate) meta: &'static ToolMeta,
+    pub(crate) meta: Arc<ToolMeta>,
     generation: u64,
     pub(crate) translations: Option<Arc<ToolTranslations>>,
+    mcp: Option<mcp::McpTool>,
 }
 
-static TOOLBOX_TOOLS: std::sync::OnceLock<std::sync::Mutex<Vec<RuntimeToolEntry>>> =
+impl RuntimeToolEntry {
+    pub(crate) fn is_registered(&self) -> bool {
+        self.mcp.as_ref().is_none_or(mcp::McpTool::is_registered)
+    }
+
+    pub(crate) const fn is_mcp(&self) -> bool {
+        self.mcp.is_some()
+    }
+
+    pub(crate) fn mcp_provenance(&self) -> Option<crate::ToolProvenance> {
+        self.mcp.as_ref().map(|mcp| mcp.provenance.clone())
+    }
+}
+
+type ToolEntries = indexmap::IndexMap<String, RuntimeToolEntry>;
+type BuiltinTools = indexmap::IndexMap<String, Arc<ToolMeta>>;
+type Toolkits = indexmap::IndexMap<String, Arc<RuntimeToolkitMeta>>;
+
+static TOOLBOX_TOOLS: std::sync::OnceLock<std::sync::Mutex<ToolEntries>> =
     std::sync::OnceLock::new();
-static INVENTORY_TOOLS: std::sync::OnceLock<Vec<ToolMeta>> = std::sync::OnceLock::new();
-static CATALOG_BUILTIN_TOOLS: std::sync::OnceLock<std::sync::Mutex<Vec<&'static ToolMeta>>> =
+static INVENTORY_TOOLS: std::sync::OnceLock<BuiltinTools> = std::sync::OnceLock::new();
+static CATALOG_BUILTIN_TOOLS: std::sync::OnceLock<std::sync::Mutex<BuiltinTools>> =
     std::sync::OnceLock::new();
-static TOOLBOX_TOOLKITS: std::sync::OnceLock<std::sync::Mutex<Vec<&'static ToolkitMeta>>> =
+static TOOLBOX_TOOLKITS: std::sync::OnceLock<std::sync::Mutex<Toolkits>> =
     std::sync::OnceLock::new();
+static INVENTORY_TOOLKITS: std::sync::OnceLock<Toolkits> = std::sync::OnceLock::new();
 static BOARD_CONTEXTS: std::sync::OnceLock<
     std::sync::Mutex<std::collections::HashMap<String, BoardExecutionContext>>,
 > = std::sync::OnceLock::new();
 
 static NEXT_RUNTIME_TOOL_GENERATION: AtomicU64 = AtomicU64::new(1);
 
-fn runtime_tools_lock() -> &'static std::sync::Mutex<Vec<RuntimeToolEntry>> {
-    TOOLBOX_TOOLS.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+fn runtime_tools_lock() -> &'static std::sync::Mutex<ToolEntries> {
+    TOOLBOX_TOOLS.get_or_init(|| std::sync::Mutex::new(ToolEntries::new()))
 }
 
-fn catalog_builtin_tools_lock() -> &'static std::sync::Mutex<Vec<&'static ToolMeta>> {
-    CATALOG_BUILTIN_TOOLS.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+fn catalog_builtin_tools_lock() -> &'static std::sync::Mutex<BuiltinTools> {
+    CATALOG_BUILTIN_TOOLS.get_or_init(|| std::sync::Mutex::new(BuiltinTools::new()))
 }
 
 /// Register trusted generated built-in metadata without treating it as a
@@ -116,33 +141,43 @@ fn catalog_builtin_tools_lock() -> &'static std::sync::Mutex<Vec<&'static ToolMe
 /// same built-in tier as link-time inventory entries.
 pub fn toolbox_add_builtin_catalog_tool(meta: ToolMeta) {
     meta.assert_valid();
-    if inventory_tools().iter().any(|entry| entry.id == meta.id) {
+    if inventory_tools().contains_key(&meta.id) {
         return;
     }
-    let mut guard = catalog_builtin_tools_lock()
+    catalog_builtin_tools_lock()
         .lock()
-        .expect("catalog builtin toolbox poisoned");
-    if !guard.iter().any(|entry| entry.id == meta.id) {
-        guard.push(Box::leak(Box::new(meta)));
-    }
+        .expect("catalog builtin toolbox poisoned")
+        .entry(meta.id.clone())
+        .or_insert_with(|| Arc::new(meta));
 }
 
-fn inventory_tools() -> &'static [ToolMeta] {
-    INVENTORY_TOOLS
-        .get_or_init(|| {
-            upeg_core::inventory::iter::<StaticToolMeta>()
-                .map(|meta| {
-                    meta.assert_valid();
-                    ToolMeta::from_static(meta).expect("inventory StaticToolMeta must materialize")
-                })
-                .inspect(upeg_core::ToolMeta::assert_valid)
-                .collect()
-        })
-        .as_slice()
+fn inventory_tools() -> &'static BuiltinTools {
+    INVENTORY_TOOLS.get_or_init(|| {
+        upeg_core::inventory::iter::<StaticToolMeta>()
+            .map(|meta| {
+                let owned =
+                    ToolMeta::from_static(meta).expect("inventory StaticToolMeta must materialize");
+                owned.assert_valid();
+                (owned.id.clone(), Arc::new(owned))
+            })
+            .collect()
+    })
 }
 
-fn runtime_toolkits_lock() -> &'static std::sync::Mutex<Vec<&'static ToolkitMeta>> {
-    TOOLBOX_TOOLKITS.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+fn runtime_toolkits_lock() -> &'static std::sync::Mutex<Toolkits> {
+    TOOLBOX_TOOLKITS.get_or_init(|| std::sync::Mutex::new(Toolkits::new()))
+}
+
+fn inventory_toolkits() -> &'static Toolkits {
+    INVENTORY_TOOLKITS.get_or_init(|| {
+        upeg_core::inventory::iter::<ToolkitMeta>()
+            .map(|meta| {
+                let owned = RuntimeToolkitMeta::from(meta);
+                owned.assert_valid();
+                (owned.id.clone(), Arc::new(owned))
+            })
+            .collect()
+    })
 }
 
 fn board_contexts_lock()
@@ -181,7 +216,7 @@ pub fn tool_json_entries_for_surface(surface: Surface, id_key: &str) -> Vec<serd
     let mut tools: Vec<_> = toolbox_tools()
         .filter(|tool| tool.is_on_surface(surface))
         .collect();
-    tools.sort_by_key(|tool| tool.id);
+    tools.sort_unstable_by(|left, right| left.id.cmp(&right.id));
     tools
         .iter()
         .map(|tool| tool.to_json_object(id_key))
@@ -194,28 +229,28 @@ pub fn tools_list_json_for_surface(surface: Surface, id_key: &str) -> serde_json
 
 impl ToolMetaRuntimeExt for ToolMeta {
     fn requires_approval(&self) -> bool {
-        crate::tool_approval_policy(self.id).requires_approval()
+        crate::tool_approval_policy(&self.id).requires_approval()
     }
 
     fn approval_surfaces(&self) -> Vec<Surface> {
-        crate::tool_approval_policy(self.id).surfaces().to_vec()
+        crate::tool_approval_policy(&self.id).surfaces().to_vec()
     }
 
     fn tag_labels(&self) -> Vec<String> {
         let mut tags = Vec::new();
-        let toolkit = match crate::tool_provenance(self.id) {
+        let toolkit = match crate::tool_provenance(&self.id) {
             crate::ToolProvenance::ProjectManifest { .. } => {
                 crate::project_scope::project_toolkit_meta(self.toolkit_id())
             }
             _ => toolbox_toolkit(self.toolkit_id()),
         };
         if let Some(toolkit) = toolkit {
-            for tag in toolkit.tags {
+            for tag in &toolkit.tags {
                 push_tag(&mut tags, tag);
             }
         }
         push_tag(&mut tags, self.toolkit_id());
-        for tag in self.tags {
+        for tag in &self.tags {
             push_tag(&mut tags, tag);
         }
         for tag in default_invoker_tags(self) {
@@ -234,15 +269,15 @@ impl ToolMetaRuntimeExt for ToolMeta {
 
     fn to_json_object(&self, id_key: &str) -> serde_json::Value {
         let mut obj = serde_json::Map::new();
-        obj.insert(id_key.into(), self.id.into());
+        obj.insert(id_key.into(), self.id.as_str().into());
         obj.insert("toolkit".into(), self.toolkit_id().into());
         obj.insert("tool".into(), self.tool_id().into());
         obj.insert(
             "tags".into(),
             serde_json::Value::Array(self.tag_labels().into_iter().map(Into::into).collect()),
         );
-        obj.insert("displayLabel".into(), self.display_label.into());
-        obj.insert("description".into(), self.description.into());
+        obj.insert("displayLabel".into(), self.display_label.as_str().into());
+        obj.insert("description".into(), self.description.as_str().into());
         obj.insert("inputSchema".into(), self.input_spec.to_json_schema_value());
         obj.insert(
             "outputSchema".into(),
@@ -262,26 +297,31 @@ impl ToolMetaRuntimeExt for ToolMeta {
         );
         obj.insert(
             "boards".into(),
-            serde_json::Value::Array(self.boards.iter().map(|b| (*b).into()).collect()),
+            serde_json::Value::Array(
+                self.boards
+                    .iter()
+                    .map(|board| board.as_str().into())
+                    .collect(),
+            ),
         );
         obj.insert(
             "source".into(),
-            crate::tool_provenance(self.id).label().into(),
+            crate::tool_provenance(&self.id).label().into(),
         );
         obj.insert(
             "embedUrl".into(),
-            match crate::embed_url_for(self.id) {
+            match crate::embed_url_for(&self.id) {
                 Some(u) => u.into(),
                 None => serde_json::Value::Null,
             },
         );
         obj.insert(
             "selectorBindings".into(),
-            serde_json::Value::Array(crate::selector_bindings_json_for(self.id)),
+            serde_json::Value::Array(crate::selector_bindings_json_for(&self.id)),
         );
         obj.insert(
             "triggers".into(),
-            serde_json::Value::Array(crate::trigger_bindings_json_for(self.id)),
+            serde_json::Value::Array(crate::trigger_bindings_json_for(&self.id)),
         );
         serde_json::Value::Object(obj)
     }
@@ -313,46 +353,43 @@ const fn default_pin_tags(meta: &ToolMeta) -> &'static [&'static str] {
     }
 }
 
-pub fn toolbox_add_toolkit(meta: ToolkitMeta) {
+pub fn toolbox_add_toolkit(meta: impl Into<RuntimeToolkitMeta>) {
+    let meta = meta.into();
     meta.assert_valid();
-    let leaked: &'static ToolkitMeta = Box::leak(Box::new(meta));
-    let mut guard = runtime_toolkits_lock().lock().expect("toolbox poisoned");
-    if let Some(pos) = guard.iter().position(|t| t.id == leaked.id) {
-        guard[pos] = leaked;
-    } else {
-        guard.push(leaked);
-    }
+    runtime_toolkits_lock()
+        .lock()
+        .expect("toolbox poisoned")
+        .insert(meta.id.clone(), Arc::new(meta));
 }
 
-pub fn toolbox_toolkits() -> impl Iterator<Item = &'static ToolkitMeta> {
+pub fn toolbox_toolkits() -> impl Iterator<Item = Arc<RuntimeToolkitMeta>> {
     let catalog = crate::project_scope::catalog_read_guard();
-    let runtime_snapshot: Vec<&'static ToolkitMeta> = runtime_toolkits_lock()
+    let mut toolkits = runtime_toolkits_lock()
         .lock()
         .map(|guard| guard.clone())
         .unwrap_or_default();
-    let runtime_ids: std::collections::HashSet<&'static str> =
-        runtime_snapshot.iter().map(|toolkit| toolkit.id).collect();
-    let mut toolkits = runtime_snapshot;
-    toolkits.extend(
-        upeg_core::inventory::iter::<ToolkitMeta>()
-            .inspect(|meta| meta.assert_valid())
-            .filter(|meta| !runtime_ids.contains(meta.id)),
-    );
-    let existing_ids: std::collections::HashSet<_> =
-        toolkits.iter().map(|toolkit| toolkit.id).collect();
-    toolkits.extend(
-        crate::project_scope::project_toolkit_metas()
-            .into_iter()
-            .filter(|toolkit| !existing_ids.contains(toolkit.id)),
-    );
-    toolkits.into_iter().inspect(move |meta| {
+    for (id, meta) in inventory_toolkits() {
+        if !toolkits.contains_key(id) {
+            toolkits.insert(id.clone(), Arc::clone(meta));
+        }
+    }
+    for toolkit in crate::project_scope::project_toolkit_metas() {
+        toolkits.entry(toolkit.id.clone()).or_insert(toolkit);
+    }
+    toolkits.into_values().inspect(move |_| {
         let _keep_catalog = &catalog;
-        meta.assert_valid();
     })
 }
 
-pub fn toolbox_toolkit(id: &str) -> Option<&'static ToolkitMeta> {
-    toolbox_toolkits().find(|t| t.id == id)
+pub fn toolbox_toolkit(id: &str) -> Option<Arc<RuntimeToolkitMeta>> {
+    let _catalog = crate::project_scope::catalog_read_guard();
+    runtime_toolkits_lock()
+        .lock()
+        .ok()?
+        .get(id)
+        .cloned()
+        .or_else(|| inventory_toolkits().get(id).cloned())
+        .or_else(|| crate::project_scope::project_toolkit_meta(id))
 }
 
 pub fn register_board_context(context: BoardExecutionContext) {
@@ -384,20 +421,25 @@ pub fn toolbox_add_tool_with_translations(
 }
 
 pub(crate) fn take_runtime_tool(id: &str) -> Option<RuntimeToolEntry> {
-    let mut guard = runtime_tools_lock().lock().ok()?;
-    let position = guard.iter().position(|entry| entry.meta.id == id)?;
-    Some(guard.remove(position))
+    runtime_tools_lock().lock().ok()?.shift_remove(id)
+}
+
+pub(crate) fn restore_runtime_tool(id: String, entry: RuntimeToolEntry) {
+    runtime_tools_lock()
+        .lock()
+        .expect("toolbox poisoned")
+        .insert(id, entry);
 }
 
 #[derive(Debug)]
 pub struct ToolboxRegistration {
-    id: &'static str,
+    id: String,
     generation: u64,
 }
 
 impl ToolboxRegistration {
-    pub const fn id(&self) -> &'static str {
-        self.id
+    pub fn id(&self) -> &str {
+        &self.id
     }
 }
 
@@ -406,23 +448,23 @@ impl Drop for ToolboxRegistration {
         let Ok(mut guard) = runtime_tools_lock().lock() else {
             return;
         };
-        let before = guard.len();
-        guard.retain(|entry| !(entry.meta.id == self.id && entry.generation == self.generation));
-        if guard.len() != before {
-            crate::execution_requirements::set_tool_execution_requirements(self.id, None);
+        if guard
+            .get(&self.id)
+            .is_some_and(|entry| entry.generation == self.generation)
+        {
+            guard.shift_remove(&self.id);
+            crate::execution_requirements::set_tool_execution_requirements(&self.id, None);
         }
     }
 }
 
 pub fn toolbox_add_tool_managed(meta: ToolMeta) -> ToolboxRegistration {
-    let (id, generation) = insert_runtime_tool(meta, None);
+    let id = meta.id.clone();
+    let generation = insert_runtime_tool(meta, None);
     ToolboxRegistration { id, generation }
 }
 
-fn insert_runtime_tool(
-    meta: ToolMeta,
-    translations: Option<Arc<ToolTranslations>>,
-) -> (&'static str, u64) {
+fn insert_runtime_tool(meta: ToolMeta, translations: Option<Arc<ToolTranslations>>) -> u64 {
     meta.assert_valid();
     let key = meta.key();
     if let Err(error) = validate_tool_identity(&key, &[]) {
@@ -430,47 +472,47 @@ fn insert_runtime_tool(
     }
 
     let mut guard = runtime_tools_lock().lock().expect("toolbox poisoned");
-    let colliding_runtime_tools: Vec<ToolMeta> = guard
-        .iter()
-        .filter(|entry| entry.meta.key() != key)
-        .map(|entry| entry.meta.clone())
-        .collect();
-    if let Err(error) = validate_tool_identity(&key, &colliding_runtime_tools) {
+    // Distinct toolkit/local splits can spell the same full ID.
+    if let Err(error) = validate_runtime_key(&key, &guard) {
         drop(guard);
         panic_collision(error);
     }
-
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
+    let id = meta.id.clone();
     let generation = NEXT_RUNTIME_TOOL_GENERATION.fetch_add(1, Ordering::Relaxed);
     let entry = RuntimeToolEntry {
-        meta: leaked,
+        meta: Arc::new(meta),
         generation,
         translations,
+        mcp: None,
     };
-    if let Some(pos) = guard
-        .iter()
-        .position(|entry| entry.meta.key() == leaked.key())
-    {
-        guard[pos] = entry;
-    } else {
-        guard.push(entry);
-    }
-    // A replacement may come from any source or invoker. The registering
-    // loader attaches fresh requirements after this insertion succeeds.
-    crate::execution_requirements::set_tool_execution_requirements(leaked.id, None);
-    (leaked.id, generation)
+    let replaced = guard.insert(id.clone(), entry);
+    crate::execution_requirements::set_tool_execution_requirements(&id, None);
+    drop(guard);
+    drop(replaced);
+    generation
 }
 
 /// Validate whether a runtime Tool key can be registered without colliding
-/// with built-in inventory or existing runtime tools.
+/// with existing Tools. Runtime registrations for the same key replace it.
 pub fn validate_toolbox_addition(key: &ToolKey<'_>) -> Result<(), CollisionError> {
+    validate_tool_identity(key, &[])?;
     let guard = runtime_tools_lock().lock().expect("toolbox poisoned");
-    let colliding_runtime_tools: Vec<ToolMeta> = guard
-        .iter()
-        .filter(|entry| entry.meta.key() != *key)
-        .map(|entry| entry.meta.clone())
-        .collect();
-    validate_tool_identity(key, &colliding_runtime_tools)
+    validate_runtime_key(key, &guard)
+}
+
+fn validate_runtime_key(key: &ToolKey<'_>, entries: &ToolEntries) -> Result<(), CollisionError> {
+    let id = format!("{}.{}", key.toolkit(), key.local());
+    if entries
+        .get(&id)
+        .is_some_and(|entry| entry.meta.key() != *key)
+    {
+        return Err(CollisionError::DuplicateTool {
+            id,
+            toolkit: key.toolkit().to_owned(),
+            local_id: key.local().to_owned(),
+        });
+    }
+    Ok(())
 }
 
 #[track_caller]
@@ -485,23 +527,23 @@ fn panic_collision(error: CollisionError) -> ! {
     }
 }
 
-pub fn toolbox_add_tool_with_dispatcher<F>(meta: ToolMeta, f: F) -> &'static str
+pub fn toolbox_add_tool_with_dispatcher<F>(meta: ToolMeta, f: F) -> String
 where
     F: for<'a> Fn(crate::DispatchArgs<'a>) -> ToolResult + Send + Sync + 'static,
 {
-    let id = meta.id;
+    let id = meta.id.clone();
     toolbox_add_tool(meta);
-    crate::register_runtime_dispatcher(id, f);
+    crate::register_runtime_dispatcher(&id, f);
     id
 }
 
-pub fn toolbox_add_single_text_tool_with_dispatcher<F>(meta: ToolMeta, f: F) -> &'static str
+pub fn toolbox_add_single_text_tool_with_dispatcher<F>(meta: ToolMeta, f: F) -> String
 where
     F: for<'a> Fn(crate::DispatchArgs<'a>) -> Result<String, String> + Send + Sync + 'static,
 {
-    let id = meta.id;
+    let id = meta.id.clone();
     toolbox_add_tool(meta);
-    crate::register_single_text_runtime_dispatcher(id, f);
+    crate::register_single_text_runtime_dispatcher(&id, f);
     id
 }
 
@@ -520,7 +562,7 @@ impl ToolboxRegistrationGroup {
         self.dispatchers.push(guard);
     }
 
-    pub fn ids(&self) -> impl Iterator<Item = &'static str> + '_ {
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.tools.iter().map(ToolboxRegistration::id)
     }
 }
@@ -529,10 +571,10 @@ pub fn toolbox_add_tool_with_dispatcher_managed<F>(meta: ToolMeta, f: F) -> Tool
 where
     F: for<'a> Fn(crate::DispatchArgs<'a>) -> ToolResult + Send + Sync + 'static,
 {
-    let id = meta.id;
+    let id = meta.id.clone();
     let mut group = ToolboxRegistrationGroup::default();
     group.push_tool(toolbox_add_tool_managed(meta));
-    group.push_dispatcher(crate::register_runtime_dispatcher_managed(id, f));
+    group.push_dispatcher(crate::register_runtime_dispatcher_managed(&id, f));
     group
 }
 
@@ -543,109 +585,157 @@ pub fn toolbox_add_single_text_tool_with_dispatcher_managed<F>(
 where
     F: for<'a> Fn(crate::DispatchArgs<'a>) -> Result<String, String> + Send + Sync + 'static,
 {
-    let id = meta.id;
+    let id = meta.id.clone();
     let mut group = ToolboxRegistrationGroup::default();
     group.push_tool(toolbox_add_tool_managed(meta));
     group.push_dispatcher(crate::register_single_text_runtime_dispatcher_managed(
-        id, f,
+        &id, f,
     ));
     group
 }
 
-pub fn toolbox_tools() -> impl Iterator<Item = &'static ToolMeta> {
+pub fn toolbox_tools() -> impl Iterator<Item = Arc<ToolMeta>> {
     let catalog = crate::project_scope::catalog_read_guard();
-    let runtime_snapshot: Vec<&'static ToolMeta> = runtime_tools_lock()
+    let runtime_snapshot: Vec<_> = runtime_tools_lock()
         .lock()
-        .map(|guard| guard.iter().map(|entry| entry.meta).collect())
+        .map(|guard| {
+            guard
+                .values()
+                .map(|entry| Arc::clone(&entry.meta))
+                .collect()
+        })
         .unwrap_or_default();
-    let builtin_snapshot: Vec<&'static ToolMeta> = catalog_builtin_tools_lock()
+    let builtin_snapshot: Vec<_> = catalog_builtin_tools_lock()
         .lock()
-        .map(|guard| guard.clone())
+        .map(|guard| guard.values().cloned().collect())
         .unwrap_or_default();
     inventory_tools()
-        .iter()
+        .values()
+        .cloned()
         .chain(builtin_snapshot)
         .chain(runtime_snapshot)
-        .filter(|meta| !crate::project_scope::is_project_tool_blocked(meta.id))
-        .inspect(move |meta| {
+        .filter(|meta| !crate::project_scope::is_project_tool_blocked(&meta.id))
+        .inspect(move |_| {
             let _keep_catalog = &catalog;
-            meta.assert_valid();
         })
 }
 
-pub fn toolbox_tool(id: &str) -> Option<&'static ToolMeta> {
-    toolbox_tools().find(|t| t.id == id)
+pub fn toolbox_tool(id: &str) -> Option<Arc<ToolMeta>> {
+    let _catalog = crate::project_scope::catalog_read_guard();
+    if crate::project_scope::is_project_tool_blocked(id) {
+        return None;
+    }
+    toolbox_registered_tool(id)
 }
 
 /// Look up authored display text for a currently visible registered metadata reference.
 pub fn toolbox_tool_translations(meta: &ToolMeta) -> Option<Arc<ToolTranslations>> {
     let _catalog = crate::project_scope::catalog_read_guard();
-    if crate::project_scope::is_project_tool_blocked(meta.id) {
+    if crate::project_scope::is_project_tool_blocked(&meta.id) {
         return None;
     }
     runtime_tools_lock()
         .lock()
         .ok()?
-        .iter()
-        .find(|entry| std::ptr::eq(entry.meta, meta))?
+        .get(&meta.id)
+        .filter(|entry| std::ptr::eq(entry.meta.as_ref(), meta))?
         .translations
         .clone()
 }
 
-pub fn toolbox_registered_tool(id: &str) -> Option<&'static ToolMeta> {
+pub fn toolbox_registered_tool(id: &str) -> Option<Arc<ToolMeta>> {
     inventory_tools()
-        .iter()
-        .find(|tool| tool.id == id)
-        .or_else(|| {
-            catalog_builtin_tools_lock()
-                .lock()
-                .ok()?
-                .iter()
-                .find(|tool| tool.id == id)
-                .copied()
-        })
+        .get(id)
+        .cloned()
+        .or_else(|| catalog_builtin_tools_lock().lock().ok()?.get(id).cloned())
         .or_else(|| {
             runtime_tools_lock()
                 .lock()
                 .ok()?
-                .iter()
-                .find(|entry| entry.meta.id == id)
-                .map(|entry| entry.meta)
+                .get(id)
+                .map(|entry| Arc::clone(&entry.meta))
         })
 }
 
+/// Snapshot the dispatcher and metadata together. No registry lock is held
+/// while validating inputs or invoking the tool.
+pub(crate) fn dispatch_target(
+    id: &str,
+) -> Option<(
+    Option<Arc<ToolMeta>>,
+    Option<crate::dispatch::ToolDispatcher>,
+)> {
+    let tools = runtime_tools_lock().lock().ok()?;
+    let entry = tools.get(id);
+    if let Some(entry) = entry
+        && let Some(mcp) = &entry.mcp
+    {
+        return Some((
+            Some(Arc::clone(&entry.meta)),
+            Some(Arc::clone(&mcp.dispatcher)),
+        ));
+    }
+
+    let dispatcher = crate::dispatch::runtime_dispatcher(id);
+    let meta = inventory_tools()
+        .get(id)
+        .cloned()
+        .or_else(|| catalog_builtin_tools_lock().lock().ok()?.get(id).cloned())
+        .or_else(|| entry.map(|entry| Arc::clone(&entry.meta)));
+    Some((meta, dispatcher))
+}
+
+pub(crate) fn has_mcp_dispatcher(id: &str) -> bool {
+    runtime_tools_lock()
+        .lock()
+        .ok()
+        .and_then(|tools| tools.get(id).map(RuntimeToolEntry::is_mcp))
+        .unwrap_or(false)
+}
+
+pub(crate) fn mcp_tool_provenance(id: &str) -> Option<crate::ToolProvenance> {
+    runtime_tools_lock().lock().ok()?.get(id)?.mcp_provenance()
+}
+
+pub(crate) fn mcp_tool_count() -> usize {
+    runtime_tools_lock().lock().map_or(0, |tools| {
+        tools.values().filter(|entry| entry.is_mcp()).count()
+    })
+}
+
 pub fn toolbox_is_builtin(id: &str) -> bool {
-    inventory_tools().iter().any(|tool| tool.id == id)
+    inventory_tools().contains_key(id)
         || catalog_builtin_tools_lock()
             .lock()
-            .is_ok_and(|guard| guard.iter().any(|tool| tool.id == id))
+            .is_ok_and(|guard| guard.contains_key(id))
 }
 
-pub fn toolbox_tool_in_toolkit(toolkit: &str, local: &str) -> Option<&'static ToolMeta> {
+pub fn toolbox_tool_in_toolkit(toolkit: &str, local: &str) -> Option<Arc<ToolMeta>> {
     let key = ToolKey::parse_canonical(toolkit, local).ok()?;
-    toolbox_tools().find(|t| t.key() == key)
+    let id = format!("{}.{}", key.toolkit(), key.local());
+    toolbox_tool(&id).filter(|tool| tool.key() == key)
 }
 
-fn sorted_tools_for_surface(surface: Surface) -> Vec<&'static ToolMeta> {
+fn sorted_tools_for_surface(surface: Surface) -> Vec<Arc<ToolMeta>> {
     let mut tools: Vec<_> = toolbox_tools()
         .filter(|t| t.is_on_surface(surface))
         .collect();
-    tools.sort_by_key(|t| t.id);
+    tools.sort_unstable_by(|left, right| left.id.cmp(&right.id));
     tools
 }
 
-pub fn toolkits_for_surface(surface: Surface) -> Vec<&'static str> {
+pub fn toolkits_for_surface(surface: Surface) -> Vec<String> {
     let _catalog = crate::project_scope::catalog_read_guard();
     let mut ids: Vec<_> = sorted_tools_for_surface(surface)
         .into_iter()
-        .map(|t| t.toolkit)
+        .map(|t| t.toolkit.clone())
         .collect();
     ids.sort_unstable();
     ids.dedup();
     ids
 }
 
-pub fn tools_for_toolkit_on_surface(toolkit: &str, surface: Surface) -> Vec<&'static ToolMeta> {
+pub fn tools_for_toolkit_on_surface(toolkit: &str, surface: Surface) -> Vec<Arc<ToolMeta>> {
     let _catalog = crate::project_scope::catalog_read_guard();
     sorted_tools_for_surface(surface)
         .into_iter()
@@ -664,7 +754,7 @@ pub fn tags_for_surface(surface: Surface) -> Vec<String> {
     tags
 }
 
-pub fn tools_with_tag_on_surface(tag: &str, surface: Surface) -> Vec<&'static ToolMeta> {
+pub fn tools_with_tag_on_surface(tag: &str, surface: Surface) -> Vec<Arc<ToolMeta>> {
     let _catalog = crate::project_scope::catalog_read_guard();
     sorted_tools_for_surface(surface)
         .into_iter()
@@ -672,18 +762,18 @@ pub fn tools_with_tag_on_surface(tag: &str, surface: Surface) -> Vec<&'static To
         .collect()
 }
 
-pub fn boards_for_surface(surface: Surface) -> Vec<&'static str> {
+pub fn boards_for_surface(surface: Surface) -> Vec<String> {
     let _catalog = crate::project_scope::catalog_read_guard();
     let mut boards: Vec<_> = sorted_tools_for_surface(surface)
-        .into_iter()
-        .flat_map(|t| t.boards.iter().copied())
+        .iter()
+        .flat_map(|t| t.boards.iter().cloned())
         .collect();
     boards.sort_unstable();
     boards.dedup();
     boards
 }
 
-pub fn tools_on_board_for_surface(board: &str, surface: Surface) -> Vec<&'static ToolMeta> {
+pub fn tools_on_board_for_surface(board: &str, surface: Surface) -> Vec<Arc<ToolMeta>> {
     let _catalog = crate::project_scope::catalog_read_guard();
     sorted_tools_for_surface(surface)
         .into_iter()
@@ -693,18 +783,14 @@ pub fn tools_on_board_for_surface(board: &str, surface: Surface) -> Vec<&'static
 
 pub fn toolbox_has_id(id: &str) -> bool {
     toolbox_is_builtin(id)
-        || upeg_core::inventory::iter::<StaticToolMeta>().any(|t| {
-            t.assert_valid();
-            t.id == id
-        })
 }
 
 pub fn toolbox_has_tool_key(key: ToolKey<'_>) -> bool {
-    catalog_builtin_tools_lock()
-        .lock()
-        .is_ok_and(|guard| guard.iter().any(|tool| tool.key() == key))
-        || upeg_core::inventory::iter::<StaticToolMeta>().any(|t| {
-            t.assert_valid();
-            t.key() == key
-        })
+    let id = format!("{}.{}", key.toolkit(), key.local());
+    inventory_tools()
+        .get(&id)
+        .is_some_and(|tool| tool.key() == key)
+        || catalog_builtin_tools_lock()
+            .lock()
+            .is_ok_and(|guard| guard.get(&id).is_some_and(|tool| tool.key() == key))
 }

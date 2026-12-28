@@ -51,6 +51,8 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use crate::domain::execution::dispatch::dispatch_failure;
+use crate::infrastructure::{auth, discovery, mcp_imports};
 use axum::{
     Json, Router,
     body::Bytes,
@@ -61,16 +63,8 @@ use axum::{
     routing::get,
 };
 use serde_json::{Value, json};
-use upeg_core::Surface;
-use upeg_runtime::{
-    ExecutionContext, ToolMetaRuntimeExt, tags_for_surface, toolbox_tool_in_toolkit,
-    toolkits_for_surface, tools_for_toolkit_on_surface, tools_with_tag_on_surface,
-};
-
-use crate::adapters::credentials;
-use crate::app;
-use crate::domain::execution::dispatch::{Outcome, dispatch_failure};
-use crate::infrastructure::{auth, discovery, mcp_imports, notify};
+use tokio::sync::watch;
+use upeg_runtime::ExecutionContext;
 /// Default loopback bind. Used when no `--addr` flag is passed; ephemeral
 /// port discovered via `local_addr()` and written to `server.json`.
 pub const DEFAULT_BIND: &str = "127.0.0.1:0";
@@ -95,10 +89,8 @@ pub struct ServerOptions {
     /// skipped only when the listener actually binds off loopback.
     pub allow_non_loopback: bool,
     /// PRD §5.9 — fire OS notifications on tool dispatch outcomes.
-    /// False by default so `upeg http --daemon` stays silent; desktop
-    /// tray hosts pass `true`. The fire-vs-skip branch lives inside
-    /// [`crate::notify::fire_if`], which is the only public path to
-    /// `notify_rust`; the dispatch handler simply hands its bool over.
+    /// The desktop tray enables this option. The host only formats
+    /// notification text when enabled.
     pub notifications_enabled: bool,
     /// Extra web origins (`--cors-origin`, exact match, no wildcard)
     /// allowed to call the REST data plane from a browser. Loopback
@@ -150,16 +142,43 @@ struct HttpState {
     /// deployment opted in via env var).
     skip_origin_guard: bool,
     /// Materialized from [`ServerOptions::notifications_enabled`].
-    /// Handed to [`notify::fire_if`] on every dispatch outcome — that
-    /// function owns the fire-vs-skip branch.
     notifications_enabled: bool,
     /// Single source of truth for "which browser Origins may reach
     /// this surface" — read by both the CORS layer and [`origin_guard`]
     /// so the two can never disagree. See [`cors`] module doc.
     origin_policy: Arc<cors::OriginPolicy>,
+    dispatch: work::WorkPool,
+    queries: work::WorkPool,
+    shutdown: Option<watch::Receiver<bool>>,
+}
+
+impl HttpState {
+    fn new(
+        tokens: auth::HostTokens,
+        skip_origin_guard: bool,
+        notifications_enabled: bool,
+        origin_policy: cors::OriginPolicy,
+    ) -> Self {
+        let parallelism =
+            std::thread::available_parallelism().map_or(MIN_DISPATCH_SLOTS, usize::from);
+        Self {
+            tokens: Arc::new(tokens),
+            skip_origin_guard,
+            notifications_enabled,
+            origin_policy: Arc::new(origin_policy),
+            dispatch: work::WorkPool::new(
+                parallelism.clamp(MIN_DISPATCH_SLOTS, MAX_DISPATCH_SLOTS),
+            ),
+            queries: work::WorkPool::new(QUERY_SLOTS),
+            shutdown: None,
+        }
+    }
 }
 
 const BEARER_PREFIX: &str = "Bearer ";
+const MIN_DISPATCH_SLOTS: usize = 4;
+const MAX_DISPATCH_SLOTS: usize = 16;
+const QUERY_SLOTS: usize = 4;
 
 /// Request header carrying an optional board scope on `/mcp` JSON-RPC
 /// requests. Set by the `upeg mcp --board <b>` proxy so the host-side
@@ -172,15 +191,22 @@ pub(crate) const READINESS_CWD_HEADER: &str = "x-upeg-readiness-cwd";
 
 mod bind_policy;
 mod cancel_on_drop;
+mod catalog;
 mod cors;
+mod dispatch;
 mod interface_inventory;
 mod origin_surface;
 mod pairing;
 mod readiness;
+mod work;
+#[cfg(test)]
+use catalog::{credentials_list_response, logs_list_response};
+use dispatch::{buffered_tool_response, parse_tool_call_body};
 pub(crate) use interface_inventory::interface_inventory_entries;
 pub(crate) use origin_surface::ORIGIN_SURFACE_HEADER;
 use origin_surface::{origin_surface_from_headers, principal_from_headers, principal_on_surface};
 pub(crate) use pairing::pairing_status_block;
+pub(crate) use work::{HOST_BUSY_CODE, HOST_BUSY_MESSAGE};
 
 /// Build the canonical router. A [`auth::HostTokens`] holding no tokens
 /// at all means "no bearer required" — used only by the legacy
@@ -215,12 +241,12 @@ fn router_with_state(state: HttpState) -> Router {
 /// Iter-pre-tray-era entrypoint kept for tests and the no-auth bring-up
 /// path. Production must call [`serve_with_options`].
 pub fn router() -> Router {
-    router_with_state(HttpState {
-        tokens: Arc::new(auth::HostTokens::with_agents("", Vec::new())),
-        skip_origin_guard: true,
-        notifications_enabled: false,
-        origin_policy: Arc::new(cors::OriginPolicy::default()),
-    })
+    router_with_state(HttpState::new(
+        auth::HostTokens::with_agents("", Vec::new()),
+        true,
+        false,
+        cors::OriginPolicy::default(),
+    ))
 }
 
 /// Bearer-guarded twin of [`router`], for tests outside this module that
@@ -236,12 +262,12 @@ pub(crate) fn router_with_token(token: &str) -> Router {
 /// the host an agent token as well as the operator one.
 #[cfg(test)]
 pub(crate) fn router_with_tokens(tokens: auth::HostTokens) -> Router {
-    router_with_state(HttpState {
-        tokens: Arc::new(tokens),
-        skip_origin_guard: true,
-        notifications_enabled: false,
-        origin_policy: Arc::new(cors::OriginPolicy::default()),
-    })
+    router_with_state(HttpState::new(
+        tokens,
+        true,
+        false,
+        cors::OriginPolicy::default(),
+    ))
 }
 
 #[derive(serde::Deserialize)]
@@ -404,9 +430,8 @@ const PRODUCT_NAME: &str = "upeg";
 /// `/v1/*`. Starting the host process IS the explicit activation
 /// (FR-16); loopback-first binding is unchanged.
 ///
-/// It also carries `importsPending` (+ a counts block): the
-/// desktop-embedded host registers MCP imports on a background thread
-/// AFTER it starts answering, so for a few seconds `/v1/tools` and
+/// It also carries `importsPending` and import counts. The host registers
+/// MCP imports in the background, so during startup `/v1/tools` and
 /// `/mcp`'s `tools/list` are short of the imported tools. This is the
 /// channel for clients that poll; one that holds a `GET /mcp` stream is
 /// *told* when the window closes instead
@@ -429,51 +454,6 @@ fn healthz_body(phase: mcp_imports::McpImportPhase) -> Value {
     body
 }
 
-async fn tools_list() -> Json<Value> {
-    Json(app::tools_list_json_for_surface(Surface::Http))
-}
-
-async fn toolkits_list() -> Json<Value> {
-    Json(json!({
-        "toolkits": toolkits_for_surface(Surface::Http)
-            .into_iter()
-            .map(toolkit_json)
-            .collect::<Vec<_>>()
-    }))
-}
-
-async fn toolkit_show(Path(toolkit): Path<String>) -> impl IntoResponse {
-    let tools = tools_for_toolkit_on_surface(&toolkit, Surface::Http);
-    if tools.is_empty() {
-        return not_found_response("toolkit", &toolkit);
-    }
-    (StatusCode::OK, Json(toolkit_json(&toolkit)))
-}
-
-async fn toolkit_tool_show(Path((toolkit, tool)): Path<(String, String)>) -> impl IntoResponse {
-    match toolbox_tool_in_toolkit(&toolkit, &tool).filter(|t| t.is_on_surface(Surface::Http)) {
-        Some(t) => (StatusCode::OK, Json(t.to_json_object("name"))),
-        None => not_found_response("tool", &format!("{toolkit}/{tool}")),
-    }
-}
-
-async fn tags_list() -> Json<Value> {
-    Json(json!({
-        "tags": tags_for_surface(Surface::Http)
-            .into_iter()
-            .map(|tag| tag_json(&tag))
-            .collect::<Vec<_>>()
-    }))
-}
-
-async fn tag_show(Path(tag): Path<String>) -> impl IntoResponse {
-    let tools = tools_with_tag_on_surface(&tag, Surface::Http);
-    if tools.is_empty() {
-        return not_found_response("tag", &tag);
-    }
-    (StatusCode::OK, Json(tag_json(&tag)))
-}
-
 use boards::{board_show, board_tools_call, boards_list};
 
 async fn tools_call(
@@ -481,15 +461,24 @@ async fn tools_call(
     Path(id): Path<String>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Response {
     let surface = origin_surface_from_headers(&state, &headers);
-    dispatch_http_tool_with_context(
-        state.notifications_enabled,
-        id,
-        body,
-        ExecutionContext::global(surface).with_principal(principal_from_headers(&state, &headers)),
-        None,
-    )
+    let context =
+        ExecutionContext::global(surface).with_principal(principal_from_headers(&state, &headers));
+    let notifications = state.notifications_enabled;
+    state
+        .dispatch
+        .respond(move |cancel| {
+            buffered_tool_response(
+                cancel,
+                notifications,
+                &id,
+                parse_tool_call_body(&body),
+                &context,
+                None,
+            )
+        })
+        .await
 }
 
 /// `POST /v1/trigger/{id}`
@@ -505,42 +494,38 @@ async fn trigger_call(
     Path(id): Path<String>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
-    if !has_webhook_trigger(&id) {
-        return (
-            StatusCode::NOT_FOUND,
-            Json(
-                dispatch_failure(
-                    "unknown_trigger",
-                    format!("unknown webhook trigger `{}`", crate::display_id(&id)),
-                )
-                .to_canonical_json(),
-            ),
-        );
-    }
+) -> Response {
     let surface = origin_surface_from_headers(&state, &headers);
-    dispatch_http_tool_with_context(
-        state.notifications_enabled,
-        id.clone(),
-        body,
-        ExecutionContext::global(surface).with_principal(principal_from_headers(&state, &headers)),
-        upeg_runtime::webhook_trigger_label(&id),
-    )
-}
-
-async fn triggers_list() -> Json<Value> {
-    Json(json!({
-        "triggers": upeg_runtime::registered_trigger_bindings()
-            .into_iter()
-            .map(|trigger| json!({
-                "toolId": trigger.tool_id,
-                "source": trigger.source,
-                "condition": trigger.condition,
-                "runtimeSupported": upeg_runtime::trigger_source_has_builtin_runtime(&trigger.source),
-                "diagnostic": upeg_runtime::trigger_source_diagnostic(&trigger.source),
-            }))
-            .collect::<Vec<_>>()
-    }))
+    let context =
+        ExecutionContext::global(surface).with_principal(principal_from_headers(&state, &headers));
+    let notifications = state.notifications_enabled;
+    state
+        .dispatch
+        .respond(move |cancel| {
+            if !has_webhook_trigger(&id) {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(
+                        dispatch_failure(
+                            "unknown_trigger",
+                            format!("unknown webhook trigger `{}`", crate::display_id(&id)),
+                        )
+                        .to_canonical_json(),
+                    ),
+                )
+                    .into_response();
+            }
+            let trigger = upeg_runtime::webhook_trigger_label(&id);
+            buffered_tool_response(
+                cancel,
+                notifications,
+                &id,
+                parse_tool_call_body(&body),
+                &context,
+                trigger.as_deref(),
+            )
+        })
+        .await
 }
 
 fn has_webhook_trigger(id: &str) -> bool {
@@ -549,175 +534,11 @@ fn has_webhook_trigger(id: &str) -> bool {
         .any(|trigger| trigger.source.trim() == "webhook")
 }
 
-async fn credentials_list() -> impl IntoResponse {
-    credentials_list_response(app::list_credentials())
-}
-
-pub(crate) fn credentials_list_response(
-    credentials: std::io::Result<Vec<credentials::CredentialRecord>>,
-) -> (StatusCode, Json<Value>) {
-    let credentials = match credentials {
-        Ok(credentials) => credentials,
-        Err(err) => return storage_error_response("read credential registry", err),
-    };
-    (
-        StatusCode::OK,
-        Json(json!({
-        "credentials": credentials
-            .iter()
-            .map(|record| json!({
-                "name": record.name,
-                "type": record.value_type,
-                "store": record.store,
-                "env": record.env,
-                "keychainService": record.keychain_service,
-                "keychainAccount": record.keychain_account,
-                "target": record.target,
-            "status": credentials::credential_status(record),
-            }))
-            .collect::<Vec<_>>()
-        })),
-    )
-}
-
-async fn logs_list() -> impl IntoResponse {
-    logs_list_response(crate::adapters::execution_log::read_records(
-        &crate::adapters::execution_log::LogFilter {
-            limit: Some(100),
-            ..crate::adapters::execution_log::LogFilter::default()
-        },
-    ))
-}
-
-pub(crate) fn logs_list_response(
-    records: std::io::Result<Vec<crate::adapters::execution_log::ExecutionLogRecord>>,
-) -> (StatusCode, Json<Value>) {
-    let records = match records {
-        Ok(records) => records,
-        Err(err) => return storage_error_response("read execution log", err),
-    };
-    (StatusCode::OK, Json(json!({ "events": records })))
-}
-
-fn storage_error_response(context: &str, err: std::io::Error) -> (StatusCode, Json<Value>) {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": format!("{context}: {err}") })),
-    )
-}
-
-/// Build the standard `404 NOT_FOUND` body used by every `*_show` and
-/// `*_call` handler when a path parameter doesn't resolve to anything
-/// the HTTP surface exposes. Centralizes the `"unknown {kind} \`{id}\`"`
-/// error-message shape so it stays consistent across resources.
 fn not_found_response(kind: &str, id: &str) -> (StatusCode, Json<Value>) {
     (
         StatusCode::NOT_FOUND,
         Json(json!({ "error": format!("unknown {kind} `{id}`") })),
     )
-}
-
-fn toolkit_json(toolkit: &str) -> Value {
-    let tools = tools_for_toolkit_on_surface(toolkit, Surface::Http);
-    let mut tags: Vec<String> = tools
-        .iter()
-        .flat_map(|t| t.tag_labels().into_iter())
-        .collect();
-    tags.sort();
-    tags.dedup();
-    json!({
-        "id": toolkit,
-        "tags": tags,
-        "toolCount": tools.len(),
-        "tools": tools.iter().map(|t| t.to_json_object("name")).collect::<Vec<_>>(),
-    })
-}
-
-fn tag_json(tag: &str) -> Value {
-    json!({
-        "tag": tag,
-        "tools": tools_with_tag_on_surface(tag, Surface::Http)
-            .iter()
-            .map(|t| t.to_json_object("name"))
-            .collect::<Vec<_>>(),
-    })
-}
-
-/// Decode a tool-call request body into dispatch arguments.
-///
-/// Shared by the buffered routes and the streaming ones so the two
-/// cannot disagree about what an acceptable body is: an empty body and
-/// an explicit `null` both mean "no arguments" (zero-arg tools), an
-/// object is the arguments, and anything else is a `400` naming which of
-/// the two mistakes was made.
-pub(super) fn parse_tool_call_body(body: &Bytes) -> Result<Value, (StatusCode, Json<Value>)> {
-    if body.is_empty() {
-        return Ok(Value::Null);
-    }
-    match serde_json::from_slice::<Value>(body) {
-        Ok(value) if value.is_null() || value.is_object() => Ok(value),
-        Ok(_) => Err((
-            StatusCode::BAD_REQUEST,
-            Json(dispatch_failure(
-                "invalid_request",
-                "request body must be a JSON object or null (zero-arg tools may also post an empty body)",
-            )
-            .to_canonical_json()),
-        )),
-        Err(e) => Err((
-            StatusCode::BAD_REQUEST,
-            Json(
-                dispatch_failure("invalid_json", format!("invalid JSON body: {e}"))
-                    .to_canonical_json(),
-            ),
-        )),
-    }
-}
-
-fn dispatch_http_tool_with_context(
-    notifications_enabled: bool,
-    id: String,
-    body: Bytes,
-    context: ExecutionContext,
-    trigger: Option<String>,
-) -> (StatusCode, Json<Value>) {
-    let args = match parse_tool_call_body(&body) {
-        Ok(args) => args,
-        Err(response) => return response,
-    };
-    let surface = context.surface();
-    match app::dispatch_tool_call(&id, args, &context, trigger.as_deref()) {
-        Outcome::Success(success) => {
-            let text = crate::domain::execution::dispatch::success_primary_text(&success);
-            notify::fire_if(notifications_enabled, &id, true, &text);
-            (StatusCode::OK, Json(success.to_canonical_json()))
-        }
-        Outcome::Failure(failure) => {
-            let msg = failure.error.message.clone();
-            notify::fire_if(notifications_enabled, &id, false, &msg);
-            (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                Json(failure.to_canonical_json()),
-            )
-        }
-        Outcome::NotFound => {
-            // The hint enumerates what the *caller* can see, so it reads
-            // the context's surface rather than the transport's — an
-            // attached `cli` must not be told about a tool list it does
-            // not have, nor kept from one it does.
-            let hint = crate::unknown_tool_hint(&id, Some(surface));
-            (
-                StatusCode::NOT_FOUND,
-                Json(
-                    dispatch_failure(
-                        "unknown_tool",
-                        format!("unknown tool `{}`{hint}", crate::display_id(&id)),
-                    )
-                    .to_canonical_json(),
-                ),
-            )
-        }
-    }
 }
 
 // === Bind & serve ===
@@ -773,12 +594,12 @@ where
         }
     };
 
-    let state = HttpState {
-        tokens: Arc::new(auth::HostTokens::new(opts.token.token.as_str())),
-        skip_origin_guard: non_loopback,
-        notifications_enabled: opts.notifications_enabled,
-        origin_policy: Arc::new(origin_policy),
-    };
+    let mut state = HttpState::new(
+        auth::HostTokens::new(opts.token.token.as_str()),
+        non_loopback,
+        opts.notifications_enabled,
+        origin_policy,
+    );
     let publish = effective_publish(&opts, non_loopback);
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -795,6 +616,15 @@ where
         };
         let bound: SocketAddr = listener.local_addr()?;
         let endpoint = format!("http://{bound}");
+        let signal = match shutdown_signal() {
+            Ok(signal) => signal,
+            Err(e) => {
+                on_ready(Err(std::io::Error::new(e.kind(), e.to_string())));
+                return Err(e);
+            }
+        };
+        let (shutdown, stopped) = watch::channel(false);
+        state.shutdown = Some(stopped.clone());
 
         // Discovery: best-effort UNLESS a live owner already holds the
         // `create_new` mutex while this lane intended to be discoverable
@@ -836,12 +666,26 @@ where
         };
 
         let _status_guard = upeg_runtime::mark_http_active();
+        let imports = if opts.origin == discovery::HostOrigin::Explicit {
+            mcp_imports::spawn_scoped_load(stopped)
+        } else {
+            None
+        };
         let _ = startup_log(&mut std::io::stderr().lock(), &opts, &endpoint, publish);
         on_ready(Ok(&endpoint));
 
-        axum::serve(listener, router_with_state(state))
-            .with_graceful_shutdown(shutdown_signal())
-            .await
+        let signal_shutdown = shutdown.clone();
+        let result = axum::serve(listener, router_with_state(state))
+            .with_graceful_shutdown(async move {
+                signal.await;
+                signal_shutdown.send_replace(true);
+            })
+            .await;
+        shutdown.send_replace(true);
+        if let Some(imports) = imports {
+            let _ = imports.await;
+        }
+        result
     })
 }
 
@@ -914,27 +758,36 @@ fn startup_log<W: std::io::Write>(
     Ok(())
 }
 
-/// PRD §5.5: SIGTERM/SIGINT/Ctrl-Break grace shutdown. Returns when
-/// either signal fires; `axum::serve.with_graceful_shutdown` then
-/// drains in-flight requests before exiting. RAII Drop of the
-/// discovery guard cleans up `server.json`.
-async fn shutdown_signal() {
+/// Install signal handlers before discovery publishes the listener. The
+/// returned future resolves when the host should stop accepting requests.
+fn shutdown_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        let Ok(mut sigterm) = signal(SignalKind::terminate()) else {
-            let _ = tokio::signal::ctrl_c().await;
-            return;
-        };
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = sigterm.recv() => {}
-        }
+        let mut interrupt = signal(SignalKind::interrupt())?;
+        let mut terminate = signal(SignalKind::terminate())?;
+        Ok(async move {
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = terminate.recv() => {}
+            }
+        })
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = tokio::signal::ctrl_c().await;
+        let mut interrupt = tokio::signal::windows::ctrl_c()?;
+        let mut terminate = tokio::signal::windows::ctrl_break()?;
+        Ok(async move {
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = terminate.recv() => {}
+            }
+        })
     }
+    #[cfg(not(any(unix, windows)))]
+    Ok(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
 }
 
 /// Discovery publish is auto-disabled on non-loopback binds unless
@@ -967,3 +820,5 @@ mod serve_guard_tests;
 mod surface_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod work_tests;

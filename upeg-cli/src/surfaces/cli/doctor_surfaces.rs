@@ -129,12 +129,12 @@ mod tests {
 
     fn make_tool(id: &'static str, invoker: Invoker, surfaces: &'static [Surface]) -> ToolMeta {
         ToolMeta {
-            id,
-            toolkit: "test",
-            local_id: id,
-            tags: &[],
-            display_label: "Test",
-            description: "",
+            id: id.into(),
+            toolkit: "test".into(),
+            local_id: id.into(),
+            tags: Vec::new(),
+            display_label: "Test".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -144,8 +144,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker,
-            surfaces,
-            boards: &[],
+            surfaces: surfaces.to_vec(),
+            boards: Vec::new(),
         }
     }
 

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ratatui::{Terminal, backend::TestBackend};
 use upeg_core::prefs::Locale;
 use upeg_core::{Placement, ToolMeta, ToolResult};
@@ -12,7 +14,7 @@ use super::fresh;
 const ID: &str = "tui_authored.echo.text";
 const OTHER_ID: &str = "tui_authored.other";
 
-fn render_text(state: &State, tools: &[&'static ToolMeta]) -> String {
+fn render_text(state: &State, tools: &[Arc<ToolMeta>]) -> String {
     let mut terminal = Terminal::new(TestBackend::new(160, 45)).unwrap();
     terminal.draw(|frame| render(frame, state, tools)).unwrap();
     format!("{:?}", terminal.backend().buffer())
@@ -94,7 +96,7 @@ display_label = "에코 도구"
     let ids = |mode, query| {
         tool_picker_results(&state, mode, query, &tools)
             .into_iter()
-            .map(|tool| tool.id)
+            .map(|tool| tool.id.clone())
             .collect::<Vec<_>>()
     };
     assert_eq!(
@@ -138,14 +140,14 @@ display_label = "에코 도구"
     };
     assert_eq!(tool_id, ID);
     assert_eq!(args, serde_json::json!({"input.text": "x"}));
-    let ToolResult::Success(result) = upeg_runtime::try_runtime_dispatch(tool_id, &args).unwrap()
+    let ToolResult::Success(result) = upeg_runtime::try_runtime_dispatch(&tool_id, &args).unwrap()
     else {
         panic!("echo dispatcher failed");
     };
     assert_eq!(result.outputs[0].id, "result.text");
     assert_eq!(result.outputs[0].label.as_deref(), Some("Output source"));
     state.view = View::Result {
-        tool_id: ID,
+        tool_id: ID.to_owned(),
         outputs: result.outputs,
         text: String::new(),
         is_error: false,

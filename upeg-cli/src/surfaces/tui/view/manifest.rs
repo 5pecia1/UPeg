@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use upeg_core::{ToolMeta, prefs::Locale};
 use upeg_runtime::ToolMetaRuntimeExt;
 
@@ -7,7 +9,7 @@ use super::super::tool_text::ToolText;
 use super::input_kind_summary;
 
 pub(super) fn selected_tool_manifest(
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     cursor: usize,
     locale: Locale,
 ) -> Option<String> {
@@ -23,7 +25,7 @@ pub(super) fn selected_tool_manifest(
     })
 }
 
-fn manifest_text(tool: &'static ToolMeta, text: &ToolText, locale: Locale) -> String {
+fn manifest_text(tool: &ToolMeta, text: &ToolText, locale: Locale) -> String {
     let description = text.description(tool);
     let mut s = format!(
         "id            {}\ntoolkit       {}\ntags          {}\npin   {}\ninvoker       {}\nsurfaces      {}\nboards {}\n\n{}",
@@ -44,8 +46,8 @@ fn manifest_text(tool: &'static ToolMeta, text: &ToolText, locale: Locale) -> St
             description
         },
     );
-    if let Some(url) = upeg_runtime::embed_url_for(tool.id) {
-        s.push_str(&t_args(locale, "tui.manifest.embed_url", &[("url", url)]));
+    if let Some(url) = upeg_runtime::embed_url_for(&tool.id) {
+        s.push_str(&t_args(locale, "tui.manifest.embed_url", &[("url", &url)]));
     }
     let fields = &tool.input_spec.fields;
     if fields.is_empty() {
@@ -82,7 +84,7 @@ fn manifest_text(tool: &'static ToolMeta, text: &ToolText, locale: Locale) -> St
             }
         }
     }
-    let bindings = upeg_runtime::selector_bindings_for(tool.id);
+    let bindings = upeg_runtime::selector_bindings_for(&tool.id);
     if !bindings.is_empty() {
         let count_str = bindings.len().to_string();
         s.push_str(&t_args(

@@ -60,12 +60,12 @@ fn render_marks_keyboard_focused_filter_option() {
 
     static TAGS: &[&str] = &["zz-focus-render"];
     upeg_runtime::toolbox_add_tool(ToolMeta {
-        id: "test.tui_focus_render",
-        toolkit: "test",
-        local_id: "tui_focus_render",
-        tags: TAGS,
-        display_label: "Focus render",
-        description: "Forces a tag option for focus rendering",
+        id: "test.tui_focus_render".into(),
+        toolkit: "test".into(),
+        local_id: "tui_focus_render".into(),
+        tags: TAGS.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: "Focus render".into(),
+        description: "Forces a tag option for focus rendering".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -75,8 +75,8 @@ fn render_marks_keyboard_focused_filter_option() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
     });
 
     let area = Rect::new(0, 0, 100, 24);
@@ -113,12 +113,12 @@ fn wide_board_list_renders_board_scrollbar() {
         "zz-tui-overflow-03",
     ];
     upeg_runtime::toolbox_add_tool(ToolMeta {
-        id: "test.tui_board_scrollbar",
-        toolkit: "test",
-        local_id: "tui_board_scrollbar",
-        tags: &[],
-        display_label: "Board scrollbar",
-        description: "Forces the board filter bar to overflow",
+        id: "test.tui_board_scrollbar".into(),
+        toolkit: "test".into(),
+        local_id: "tui_board_scrollbar".into(),
+        tags: Vec::new(),
+        display_label: "Board scrollbar".into(),
+        description: "Forces the board filter bar to overflow".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -128,8 +128,8 @@ fn wide_board_list_renders_board_scrollbar() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: BOARDS,
+        surfaces: vec![Surface::Tui],
+        boards: BOARDS.iter().map(|value| (*value).to_owned()).collect(),
     });
 
     let backend = TestBackend::new(36, 20);
@@ -170,13 +170,13 @@ fn filtered_render_shows_active_board_and_tag() {
 fn render_uses_shared_display_labels_and_result_status() {
     use ratatui::backend::TestBackend;
 
-    let hex: &'static ToolMeta = Box::leak(Box::new(ToolMeta {
-        id: "num.hex_to_decimal",
-        toolkit: "convert",
-        local_id: "hex_to_decimal",
-        tags: &[],
-        display_label: "Hex → Dec",
-        description: "Convert hexadecimal to decimal",
+    let hex: std::sync::Arc<ToolMeta> = std::sync::Arc::new(ToolMeta {
+        id: "num.hex_to_decimal".into(),
+        toolkit: "convert".into(),
+        local_id: "hex_to_decimal".into(),
+        tags: Vec::new(),
+        display_label: "Hex → Dec".into(),
+        description: "Convert hexadecimal to decimal".into(),
         input_spec: InputSpec::new(vec![
             InputFieldSpec::new(
                 InputName::new("input").expect("test input name"),
@@ -196,9 +196,9 @@ fn render_uses_shared_display_labels_and_result_status() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    }));
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
     let tools = [hex];
 
     let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
@@ -230,7 +230,7 @@ fn render_uses_shared_display_labels_and_result_status() {
     let ok_state = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "num.hex_to_decimal",
+            tool_id: "num.hex_to_decimal".to_owned(),
             outputs: Vec::new(),
             text: "255".into(),
             is_error: false,
@@ -247,7 +247,7 @@ fn render_uses_shared_display_labels_and_result_status() {
     let err_state = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "num.hex_to_decimal",
+            tool_id: "num.hex_to_decimal".to_owned(),
             outputs: Vec::new(),
             text: "bad input".into(),
             is_error: true,
@@ -332,7 +332,7 @@ fn form_view_title_and_body_use_consistent_back_verb() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "test.iter160",
+            tool_id: "test.iter160".to_owned(),
             form: TuiFormState::new(
                 InputSpec::new(vec![
                     InputFieldSpec::new(
@@ -560,12 +560,12 @@ fn tool_picker_draws_pinned_tools_above_search_results() {
 
     const TAGS: &[&str] = &["zz-tui-render-pinned-rank-tag"];
     let _unpinned = upeg_runtime::toolbox_add_tool_managed(ToolMeta {
-        id: "zz_tui_render_rank.first",
-        toolkit: "zz_tui_render_rank",
-        local_id: "first",
-        tags: TAGS,
-        display_label: "Render rank first",
-        description: "Render shared search rank fixture",
+        id: "zz_tui_render_rank.first".into(),
+        toolkit: "zz_tui_render_rank".into(),
+        local_id: "first".into(),
+        tags: TAGS.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: "Render rank first".into(),
+        description: "Render shared search rank fixture".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -575,16 +575,16 @@ fn tool_picker_draws_pinned_tools_above_search_results() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
     });
     let _pinned = upeg_runtime::toolbox_add_tool_managed(ToolMeta {
-        id: "zz_tui_render_rank.pinned",
-        toolkit: "zz_tui_render_rank",
-        local_id: "pinned",
-        tags: TAGS,
-        display_label: "Render rank pinned",
-        description: "Render shared search rank fixture",
+        id: "zz_tui_render_rank.pinned".into(),
+        toolkit: "zz_tui_render_rank".into(),
+        local_id: "pinned".into(),
+        tags: TAGS.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: "Render rank pinned".into(),
+        description: "Render shared search rank fixture".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -594,8 +594,8 @@ fn tool_picker_draws_pinned_tools_above_search_results() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
     });
     let backend = TestBackend::new(100, 24);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -749,7 +749,7 @@ fn narrow_form_draws_full_body_and_hides_board() {
     // board yields.
     let state = State {
         view: View::Form {
-            tool_id: "num.hex_to_decimal",
+            tool_id: "num.hex_to_decimal".to_owned(),
             form: TuiFormState::new(upeg_core::InputSpec::empty()),
         },
         ..State::default()
@@ -780,7 +780,7 @@ fn narrow_result_draws_result_full_body() {
     let tools = list_tools();
     let state = State {
         view: View::Result {
-            tool_id: "num.hex_to_decimal",
+            tool_id: "num.hex_to_decimal".to_owned(),
             outputs: Vec::new(),
             text: "0x12 = 18".into(),
             is_error: false,
@@ -825,13 +825,13 @@ fn grid_card_renders_actual_rgb_color_when_pin_color_set() {
     use ratatui::backend::TestBackend;
 
     static TAGS: &[&str] = &[];
-    let tool: &'static ToolMeta = Box::leak(Box::new(ToolMeta {
-        id: "test.pin_color_card",
-        toolkit: "test",
-        local_id: "pin_color_card",
-        tags: TAGS,
-        display_label: "Pin Color Card",
-        description: "Test card for pin color rendering",
+    let tool: std::sync::Arc<ToolMeta> = std::sync::Arc::new(ToolMeta {
+        id: "test.pin_color_card".into(),
+        toolkit: "test".into(),
+        local_id: "pin_color_card".into(),
+        tags: TAGS.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: "Pin Color Card".into(),
+        description: "Test card for pin color rendering".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -841,9 +841,9 @@ fn grid_card_renders_actual_rgb_color_when_pin_color_set() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
-    }));
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
+    });
 
     let area = Rect::new(0, 0, 80, 24);
     let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
@@ -877,13 +877,13 @@ fn grid_card_keeps_existing_accent_rendering_without_pin_color() {
     use ratatui::backend::TestBackend;
 
     static TAGS: &[&str] = &[];
-    let tool: &'static ToolMeta = Box::leak(Box::new(ToolMeta {
-        id: "test.pin_color_default_card",
-        toolkit: "test",
-        local_id: "pin_color_default_card",
-        tags: TAGS,
-        display_label: "Default Pin Color Card",
-        description: "Test card for default pin color rendering",
+    let tool: std::sync::Arc<ToolMeta> = std::sync::Arc::new(ToolMeta {
+        id: "test.pin_color_default_card".into(),
+        toolkit: "test".into(),
+        local_id: "pin_color_default_card".into(),
+        tags: TAGS.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: "Default Pin Color Card".into(),
+        description: "Test card for default pin color rendering".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -893,9 +893,9 @@ fn grid_card_keeps_existing_accent_rendering_without_pin_color() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
-    }));
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
+    });
 
     let area = Rect::new(0, 0, 80, 24);
     let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();

@@ -343,10 +343,8 @@ const HOST_IMPORT_NAMESPACE: &str = "fsdemo";
 const MCP_IMPORTS_DIR_NAME: &str = "mcp-imports";
 const DECLARATION_EXTENSION: &str = "toml";
 
-/// How long the host gets to publish `server.json` and finish its
-/// eager import load. The `upeg host start` lane loads BEFORE opening
-/// the listener, so "running" already implies "imports done" — this
-/// budget covers process start plus one upstream spawn.
+/// Budget for the host to publish discovery and for the upstream to finish
+/// initialization after the listener comes up.
 const HOST_READY_TIMEOUT: Duration = Duration::from_secs(30);
 const HOST_READY_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
@@ -359,7 +357,7 @@ struct ScratchHost {
 
 impl ScratchHost {
     /// Declare `<home>/mcp-imports/fsdemo.toml` against the reference
-    /// server, then start the daemon and wait for it to report running.
+    /// server, then start the daemon.
     fn start(sandbox: &Path) -> Self {
         let home = tempfile::tempdir().expect("scratch UPEG_HOME");
         let imports = home.path().join(MCP_IMPORTS_DIR_NAME);
@@ -383,7 +381,6 @@ impl ScratchHost {
             "`upeg host start --daemon` failed: {}",
             String::from_utf8_lossy(&started.stderr)
         );
-        host.wait_until_running();
         host
     }
 
@@ -392,6 +389,8 @@ impl ScratchHost {
             .args(args)
             .env(UPEG_HOME_ENV, self.home.path())
             .env(UPEG_PROJECT_MANIFEST_ENV, UPEG_PROJECT_MANIFEST_OFF)
+            .env_remove("UPEG_MCP_IMPORTS_DIR")
+            .env_remove("UPEG_MCP_IMPORT_CHILD")
             .stdin(Stdio::null())
             .output()
             .expect("run the upeg binary")
@@ -407,18 +406,19 @@ impl ScratchHost {
         })
     }
 
-    fn wait_until_running(&self) {
+    fn wait_until_imports_settled(&self) -> serde_json::Value {
         let deadline = Instant::now() + HOST_READY_TIMEOUT;
-        while Instant::now() < deadline {
-            if self.status_json()["running"] == serde_json::Value::Bool(true) {
-                return;
+        loop {
+            let status = self.status_json();
+            if status["running"] == true && status["mcpImports"]["importsPending"] == false {
+                return status;
             }
+            assert!(
+                Instant::now() < deadline,
+                "host imports did not settle after {HOST_READY_TIMEOUT:?}: {status}"
+            );
             std::thread::sleep(HOST_READY_POLL_INTERVAL);
         }
-        panic!(
-            "host did not come up within {}s",
-            HOST_READY_TIMEOUT.as_secs()
-        );
     }
 }
 
@@ -444,14 +444,12 @@ fn a_real_server_import_is_called_from_another_process_via_the_host() {
 
     let host = ScratchHost::start(sandbox.path());
 
-    // `upeg host start` loads imports BEFORE it opens the listener, so
-    // a reachable host is necessarily past its load.
-    let status = host.status_json();
+    let status = host.wait_until_imports_settled();
     let imports = &status["mcpImports"];
     assert_eq!(
         imports["importsPending"],
         serde_json::Value::Bool(false),
-        "an eagerly-loading host is never pending once reachable: {status}"
+        "the host must report that its import attempt completed: {status}"
     );
     assert_eq!(imports["state"], "done", "{status}");
     assert_eq!(imports["serversLoaded"], 1, "{status}");

@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use super::*;
 use upeg_core::{ColSpan, PinSpan, RowSpan};
 
 /// Same stage as the movement tests in movement.rs: registers the
 /// fixture tools on a single dev board and starts at the given
 /// placements.
-fn resize_stage(state: &mut State, placements: Vec<Placement>) -> Vec<&'static ToolMeta> {
+fn resize_stage(state: &mut State, placements: Vec<Placement>) -> Vec<Arc<ToolMeta>> {
     state.filters.select_board("dev");
     state.boards = vec![upeg_sources::pegboard::BoardData {
         guidance: upeg_core::BoardGuidance::default(),

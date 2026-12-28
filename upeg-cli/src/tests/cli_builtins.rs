@@ -438,14 +438,15 @@ fn validate_does_not_register_tools_in_the_toolbox() {
 fn cli_tool_list_excludes_tools_not_on_the_cli_surface() {
     let id = "test.iter41.cli_excluded";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::try_from(&serde_json::json!({
             "type": "object",
             "properties": { "n": { "type": "integer" } },
@@ -460,8 +461,8 @@ fn cli_tool_list_excludes_tools_not_on_the_cli_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Mcp], // mcp-only
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Mcp], // mcp-only
+        boards: Vec::new(),
     });
 
     let listed = format_tool_list_filtered(None, None, None, None, false).expect("tool list");
@@ -475,14 +476,15 @@ fn cli_tool_list_excludes_tools_not_on_the_cli_surface() {
 fn cli_call_rejects_tools_not_on_the_cli_surface() {
     let id = "test.iter41.cli_refused";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -492,8 +494,8 @@ fn cli_call_rejects_tools_not_on_the_cli_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Mcp],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Mcp],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |_| Ok("would-have-run".into()));
 
@@ -628,14 +630,15 @@ fn dry_run_bypasses_the_surface_gate() {
     // the args — the gate only applies to actual dispatch.
     let id = "test.iter73.dry_run_mcp_only";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::new(vec![upeg_core::InputFieldSpec {
             name: upeg_core::InputName::new("n").expect("valid input name"),
             label: None,
@@ -653,8 +656,8 @@ fn dry_run_bypasses_the_surface_gate() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Mcp],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Mcp],
+        boards: Vec::new(),
     });
     let out = run(parse(&["upeg", "call", id, "-a", "n=42", "--dry-run"])).unwrap();
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
@@ -831,12 +834,12 @@ fn tool_show_uses_a_placeholder_when_the_description_is_empty() {
     // placeholder branch — built-in tools all have descriptions, so
     // there's no production tool we can use here.
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "test.iter122.no_desc",
-        toolkit: "test",
-        local_id: "iter122.no_desc",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "test.iter122.no_desc".into(),
+        toolkit: "test".into(),
+        local_id: "iter122.no_desc".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -846,8 +849,8 @@ fn tool_show_uses_a_placeholder_when_the_description_is_empty() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     let out = run(parse(&["upeg", "tool", "show", "test.iter122.no_desc"])).unwrap();
     assert!(

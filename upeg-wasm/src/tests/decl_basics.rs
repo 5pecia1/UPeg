@@ -25,11 +25,7 @@ fn decl_to_meta_uses_defaults_for_minimal_decl() {
 }
 
 #[test]
-fn decl_to_meta_leaks_description_into_static_field() {
-    // Iter 120: pin the leak path so a future refactor that
-    // swaps Box::leak for some smarter scheme can't silently
-    // drop the description (which would render the tool's
-    // `tool show` panel blank).
+fn decl_to_meta_preserves_description() {
     let decl = PluginToolDecl {
         id: "test.wasm.with_desc".into(),
         toolkit: "test".into(),
@@ -108,7 +104,7 @@ fn decl_with_output_spec_lowers_to_core_spec() {
     let meta = decl_to_meta(decl).unwrap();
 
     assert_eq!(meta.output_spec.fields.len(), 2);
-    assert_eq!(meta.primary_output_id, Some("result"));
+    assert_eq!(meta.primary_output_id, Some("result".to_owned()));
     assert_eq!(meta.output_spec.fields[0].name, "result");
     assert_eq!(meta.output_spec.fields[0].label.as_deref(), Some("Result"));
     assert_eq!(

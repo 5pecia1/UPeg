@@ -1,8 +1,10 @@
 //! Runtime search over the live registered Toolbox.
 
+use std::sync::Arc;
+
 use upeg_core::{
     ToolMeta,
-    search::{SearchQuery, SearchResult, SearchSignals},
+    search::{SearchQuery, SearchSignals, ToolSearchResult},
 };
 
 use crate::toolbox_tools;
@@ -16,9 +18,9 @@ use crate::toolbox_tools;
 pub fn search_toolbox_tools(
     query: SearchQuery<'_>,
     signals: SearchSignals,
-) -> Vec<SearchResult<'static>> {
+) -> Vec<ToolSearchResult<Arc<ToolMeta>>> {
     let _catalog = crate::project_scope::catalog_read_guard();
-    let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+    let tools: Vec<_> = toolbox_tools().collect();
     upeg_core::search::search_tools(&tools, query, signals)
 }
 
@@ -41,12 +43,15 @@ mod tests {
 
     fn meta(id: &'static str, display_label: &'static str) -> ToolMeta {
         ToolMeta {
-            id,
-            toolkit: "test",
-            local_id: local_id_for(id, "test"),
-            tags: SEARCH_TAGS,
-            display_label,
-            description: "runtime search wrapper fixture",
+            id: id.into(),
+            toolkit: "test".into(),
+            local_id: local_id_for(id, "test").into(),
+            tags: SEARCH_TAGS
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect(),
+            display_label: display_label.into(),
+            description: "runtime search wrapper fixture".into(),
             input_spec: InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -56,8 +61,8 @@ mod tests {
             pin: PinKind::Inline,
             pegboard_units: PegboardUnits::U1,
             invoker: Invoker::Function,
-            surfaces: SEARCH_SURFACES,
-            boards: &[],
+            surfaces: SEARCH_SURFACES.to_vec(),
+            boards: Vec::new(),
         }
     }
 
@@ -89,7 +94,10 @@ mod tests {
             },
         );
 
-        let ids: Vec<_> = results.iter().map(|result| result.tool.id).collect();
+        let ids: Vec<_> = results
+            .iter()
+            .map(|result| result.tool.id.as_str())
+            .collect();
         assert_eq!(ids, vec![second_id, first_id]);
     }
 }

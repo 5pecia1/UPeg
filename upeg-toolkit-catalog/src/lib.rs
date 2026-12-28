@@ -16,8 +16,8 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use upeg_core::{
-    InputSpec, Invoker, OutputSpec, PegboardUnits, PinKind, Source, Surface, ToolEffect, ToolMeta,
-    ToolPresentation, ToolkitMeta,
+    InputSpec, Invoker, OutputSpec, PegboardUnits, PinKind, RuntimeToolkitMeta, Source, Surface,
+    ToolEffect, ToolMeta, ToolPresentation,
 };
 
 /// Change this when the guest dispatch result wire or host API changes.
@@ -87,15 +87,15 @@ pub struct ToolMetadata {
 impl From<&ToolMeta> for ToolMetadata {
     fn from(meta: &ToolMeta) -> Self {
         Self {
-            id: meta.id.to_owned(),
-            toolkit: meta.toolkit.to_owned(),
-            local_id: meta.local_id.to_owned(),
-            tags: meta.tags.iter().map(|value| (*value).to_owned()).collect(),
-            display_label: meta.display_label.to_owned(),
-            description: meta.description.to_owned(),
+            id: meta.id.clone(),
+            toolkit: meta.toolkit.clone(),
+            local_id: meta.local_id.clone(),
+            tags: meta.tags.clone(),
+            display_label: meta.display_label.clone(),
+            description: meta.description.clone(),
             input_spec: meta.input_spec.clone(),
             output_spec: meta.output_spec.clone(),
-            primary_output_id: meta.primary_output_id.map(str::to_owned),
+            primary_output_id: meta.primary_output_id.clone(),
             effect: match meta.effect {
                 ToolEffect::Read => "read",
                 ToolEffect::Write => "write",
@@ -107,12 +107,8 @@ impl From<&ToolMeta> for ToolMetadata {
             pin: meta.pin,
             pegboard_units: meta.pegboard_units,
             invoker: meta.invoker,
-            surfaces: meta.surfaces.to_vec(),
-            boards: meta
-                .boards
-                .iter()
-                .map(|value| (*value).to_owned())
-                .collect(),
+            surfaces: meta.surfaces.clone(),
+            boards: meta.boards.clone(),
         }
     }
 }
@@ -242,20 +238,6 @@ impl Catalog {
     }
 }
 
-fn leak_str(value: String) -> &'static str {
-    Box::leak(value.into_boxed_str())
-}
-
-fn leak_strings(values: Vec<String>) -> &'static [&'static str] {
-    Box::leak(
-        values
-            .into_iter()
-            .map(leak_str)
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-    )
-}
-
 impl ToolMetadata {
     fn into_meta(self) -> Result<ToolMeta, CatalogError> {
         let effect = match self.effect.as_str() {
@@ -265,23 +247,23 @@ impl ToolMetadata {
             _ => return Err(CatalogError::Effect(self.effect)),
         };
         Ok(ToolMeta {
-            id: leak_str(self.id),
-            toolkit: leak_str(self.toolkit),
-            local_id: leak_str(self.local_id),
-            tags: leak_strings(self.tags),
-            display_label: leak_str(self.display_label),
-            description: leak_str(self.description),
+            id: self.id,
+            toolkit: self.toolkit,
+            local_id: self.local_id,
+            tags: self.tags,
+            display_label: self.display_label,
+            description: self.description,
             input_spec: self.input_spec,
             output_spec: self.output_spec,
-            primary_output_id: self.primary_output_id.map(leak_str),
+            primary_output_id: self.primary_output_id,
             effect,
             presentation: self.presentation,
             source: self.source,
             pin: self.pin,
             pegboard_units: self.pegboard_units,
             invoker: self.invoker,
-            surfaces: Box::leak(self.surfaces.into_boxed_slice()),
-            boards: leak_strings(self.boards),
+            surfaces: self.surfaces,
+            boards: self.boards,
         })
     }
 }
@@ -309,10 +291,10 @@ pub fn register_embedded_metadata() -> Result<(), String> {
                 ));
             }
             for toolkit in snapshot.toolkits {
-                upeg_runtime::toolbox_add_toolkit(ToolkitMeta {
-                    id: leak_str(toolkit.id),
-                    tags: leak_strings(toolkit.tags),
-                    description: leak_str(toolkit.description),
+                upeg_runtime::toolbox_add_toolkit(RuntimeToolkitMeta {
+                    id: toolkit.id,
+                    tags: toolkit.tags,
+                    description: toolkit.description,
                 });
                 for tool in toolkit.tools {
                     upeg_runtime::toolbox_add_builtin_catalog_tool(
@@ -347,7 +329,7 @@ pub fn register_web_capabilities() -> Result<(), String> {
                         }
                         let meta = upeg_runtime::toolbox_tool(&tool.id)
                             .ok_or_else(|| format!("missing browser builtin {}", tool.id))?;
-                        upeg_runtime::register_runtime_dispatcher(meta.id, |_args| {
+                        upeg_runtime::register_runtime_dispatcher(&meta.id, |_args| {
                             upeg_runtime::tool_failure(
                                 "toolkit_worker_required",
                                 "browser toolkit runs in the dedicated Worker",

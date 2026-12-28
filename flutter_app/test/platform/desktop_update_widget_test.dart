@@ -12,9 +12,112 @@ import 'package:upeg/src/state/desktop_update_provider.dart';
 import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/widgets/desktop_update_button.dart';
 
+class _UpdateDialogRobot {
+  _UpdateDialogRobot(this.tester);
+  final WidgetTester tester;
+  BuildContext get context => tester.element(find.byType(DesktopUpdateButton));
+  Future<void> openFromButton() async {
+    await tester.tap(find.byType(IconButton));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tryOpen() => showDesktopUpdateDialog(context);
+  void expectNoDialog() => expect(find.byType(AlertDialog), findsNothing);
+  void expectChecking() {
+    expect(find.text('desktop.update.checking'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+  }
+
+  void expectCurrent() {
+    expect(find.text('desktop.update.up_to_date'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+  }
+
+  Future<void> close() async {
+    await tester.tap(find.text('settings.close'));
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  testWidgets(
+    'should prevent stale dialog entry and remain closable if a refresh clears the version',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final first = Completer<Uri?>();
+      final second = Completer<Uri?>();
+      var checks = 0;
+      var installs = 0;
+      final container = ProviderContainer(
+        overrides: [
+          localeProvider.overrideWithValue(LocaleDto.en),
+          i18nTranslateOverride.overrideWithValue((key, _) => key),
+          i18nTranslateArgsOverride.overrideWithValue(
+            (key, _, keys, values) => key,
+          ),
+          updateDismissalReaderProvider.overrideWithValue(() async => null),
+          desktopUpdateServiceProvider.overrideWithValue(
+            DesktopUpdateService(
+              resolveLatest: () {
+                checks++;
+                if (checks == 1) {
+                  return Future.value(
+                    Uri.parse(
+                      'https://github.com/5pecia1/UPeg/releases/tag/v2.0.0',
+                    ),
+                  );
+                }
+                return checks == 2 ? first.future : second.future;
+              },
+              nativeUpdate: (_) async {
+                installs++;
+                return 'installed';
+              },
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(desktopUpdateProvider.notifier);
+      await notifier.check('1.0.0');
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: DesktopUpdateButton())),
+        ),
+      );
+      final robot = _UpdateDialogRobot(tester);
+      final pending = notifier.checkManually();
+      await tester.pump();
+      await robot.tryOpen();
+      robot.expectNoDialog();
+      first.complete(
+        Uri.parse('https://github.com/5pecia1/UPeg/releases/tag/v2.0.0'),
+      );
+      await pending;
+      await tester.pump();
+      await robot.openFromButton();
+      final refresh = notifier.checkManually();
+      await tester.pump();
+      robot.expectChecking();
+      second.complete(
+        Uri.parse('https://github.com/5pecia1/UPeg/releases/tag/v1.0.0'),
+      );
+      await refresh;
+      await tester.pumpAndSettle();
+      robot.expectCurrent();
+      expect(installs, 0);
+      await robot.close();
+      robot.expectNoDialog();
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   testWidgets(
     'approval runs once, blocks duplicate dialogs, and quits after install',

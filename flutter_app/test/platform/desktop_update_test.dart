@@ -9,7 +9,7 @@ void main() {
       Future<String?> check(String url, [String current = '0.7.11']) =>
           DesktopUpdateService(
             resolveLatest: () async => Uri.parse(url),
-          ).check(current);
+          ).check(current).then((result) => result.version);
       expect(
         await check('https://github.com/5pecia1/UPeg/releases/tag/v0.8.0'),
         '0.8.0',
@@ -48,7 +48,7 @@ void main() {
     final service = DesktopUpdateService(
       resolveLatest: () async => throw Exception('offline'),
     );
-    expect(await service.check('1.0.0'), isNull);
+    expect((await service.check('1.0.0')).status, UpdateCheckStatus.failed);
   });
 
   test('should open only the approved release page on Windows', () async {

@@ -4,12 +4,14 @@
 //! through the shared push-placement primitive, and only Commit turns
 //! the preview into the committed layout.
 
+use std::sync::Arc;
+
 use upeg_core::{ColSpan, KeyboardCommand, PinSpan, RowSpan, ToolMeta};
 
 use super::super::effects::Effect;
 use super::super::model::{FocusArea, ResizeMode, State, View};
 
-pub(super) fn start_resize(state: &mut State, tools: &[&'static ToolMeta]) -> Effect {
+pub(super) fn start_resize(state: &mut State, tools: &[Arc<ToolMeta>]) -> Effect {
     let Some(board) = state.filters.board.as_deref().map(str::to_string) else {
         return Effect::None;
     };
@@ -30,7 +32,7 @@ pub(super) fn start_resize(state: &mut State, tools: &[&'static ToolMeta]) -> Ef
     state.move_mode = None;
     state.resize_mode = Some(ResizeMode {
         board,
-        tool_id: tool.id,
+        tool_id: tool.id.clone(),
         pin_id: current.pin_id,
         cols,
         rows,
@@ -101,7 +103,7 @@ fn reset_span_to_manifest(state: &mut State) {
     let Some(resize) = state.resize_mode.as_mut() else {
         return;
     };
-    let (cols, rows) = upeg_runtime::pegboard::placement_size(resize.tool_id);
+    let (cols, rows) = upeg_runtime::pegboard::placement_size(&resize.tool_id);
     resize.cols = cols;
     resize.rows = rows;
     recompute_preview(resize);
@@ -131,7 +133,7 @@ fn recompute_preview(resize: &mut ResizeMode) {
     let (anchor_x, anchor_y) = (anchor.x, anchor.y);
     let mut preview = resize.base.clone();
     if let Some(target) = preview.iter_mut().find(|p| p.pin_id == resize.pin_id) {
-        target.span = span_override(resize.tool_id, resize.cols, resize.rows);
+        target.span = span_override(&resize.tool_id, resize.cols, resize.rows);
     }
     let _ = upeg_runtime::pegboard::place_tool_with_push(
         &mut preview,

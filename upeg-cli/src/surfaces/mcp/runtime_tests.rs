@@ -116,14 +116,15 @@ fn tools_list_description_comes_from_tool_meta_not_hardcoded() {
 fn tools_list_includes_runtime_registered_tool_with_description() {
     let id = "test.runtime.mcp_visible";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "runtime visibility check",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "runtime visibility check".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -133,8 +134,8 @@ fn tools_list_includes_runtime_registered_tool_with_description() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
 
     let resp = handle(json!({
@@ -156,14 +157,15 @@ fn tools_list_includes_runtime_registered_tool_with_description() {
 fn tool_call_routes_to_runtime_dispatcher() {
     let id = "test.runtime.mcp_dispatch";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -173,8 +175,8 @@ fn tool_call_routes_to_runtime_dispatcher() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
         let n = args
@@ -197,14 +199,15 @@ fn tool_call_routes_to_runtime_dispatcher() {
 fn tool_call_marks_runtime_dispatcher_error_as_error() {
     let id = "test.runtime.mcp_dispatch_err";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -214,8 +217,8 @@ fn tool_call_marks_runtime_dispatcher_error_as_error() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |_| Err("plugin refused".into()));
 
@@ -234,14 +237,15 @@ fn tool_call_marks_runtime_dispatcher_error_as_error() {
 fn tools_list_excludes_tools_without_mcp_surface() {
     let id = "test.surfacegate.mcp_excluded_from_list";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -251,8 +255,8 @@ fn tools_list_excludes_tools_without_mcp_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Cli], // cli-only
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli], // cli-only
+        boards: Vec::new(),
     });
 
     let resp = handle(json!({
@@ -271,14 +275,15 @@ fn tools_list_excludes_tools_without_mcp_surface() {
 fn surface_specific_handle_lists_only_requested_surface() {
     let id = "test.http_surface.handle_for_surface_http_only";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -288,8 +293,8 @@ fn surface_specific_handle_lists_only_requested_surface() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
 
     let mcp_resp = handle(json!({
@@ -325,14 +330,15 @@ fn tools_call_method_not_found_branches_are_indistinguishable() {
     // a tool exists on another surface.
     let gated_id = "test.infleak.mcp_surface_gated";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: gated_id,
-        toolkit: "test",
+        id: gated_id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(gated_id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -342,8 +348,8 @@ fn tools_call_method_not_found_branches_are_indistinguishable() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     let absent_id = "test.infleak.mcp_totally_missing";
 
@@ -376,14 +382,15 @@ fn tools_call_method_not_found_branches_are_indistinguishable() {
 fn call_for_tool_without_mcp_surface_is_rejected_as_method_not_found() {
     let id = "test.surfacegate.mcp_call_refused";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -393,8 +400,8 @@ fn call_for_tool_without_mcp_surface_is_rejected_as_method_not_found() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |_| Ok("would-have-run".into()));
 

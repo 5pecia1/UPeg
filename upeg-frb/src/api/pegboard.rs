@@ -8,7 +8,7 @@
 //! All DTOs are `#[frb(non_opaque)]` with owned `String`/numeric fields so
 //! Dart sees plain classes — no opaque handles.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 use upeg_core::{
     ArgsPreset, ArgsPresetError, ColSpan, PinColorError, PinColorHex, PinId, PinSpan, PinSpanError,
@@ -44,7 +44,7 @@ const EMPTY_BOARD_SUGGESTION_LIMIT: usize = 3;
 
 /// Dart-mirrored view of [`upeg_pegboard_ui::features::boards::Board`].
 ///
-/// `Board` carries `&'static str` fields backed by `Box::leak`ed strings;
+/// `Board` owns its key and title;
 /// crossing the FFI boundary requires owned values.
 #[derive(Debug, Clone)]
 #[flutter_rust_bridge::frb(non_opaque)]
@@ -56,8 +56,8 @@ pub struct BoardDto {
 impl From<&Board> for BoardDto {
     fn from(b: &Board) -> Self {
         Self {
-            key: b.key.to_string(),
-            title: b.title.to_string(),
+            key: b.key.clone(),
+            title: b.title.clone(),
         }
     }
 }
@@ -260,7 +260,7 @@ fn placement_matches_tag(placement: &Placement, tag: Option<&str>) -> bool {
 #[flutter_rust_bridge::frb(sync)]
 pub fn tag_options() -> Vec<String> {
     let _catalog_read = upeg_runtime::project_scope::catalog_read_guard();
-    let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+    let tools: Vec<Arc<ToolMeta>> = toolbox_tools().collect();
     tag_options_inner(&tools)
 }
 
@@ -274,7 +274,7 @@ pub fn tag_options() -> Vec<String> {
 #[flutter_rust_bridge::frb(sync)]
 pub fn count_for_tag(tag: String) -> u32 {
     let _catalog_read = upeg_runtime::project_scope::catalog_read_guard();
-    let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+    let tools: Vec<Arc<ToolMeta>> = toolbox_tools().collect();
     let n = count_for_tag_inner(&tools, &tag);
     u32::try_from(n).unwrap_or(u32::MAX)
 }
@@ -332,7 +332,7 @@ fn pinned_tools_for_board_in(
     boards: &[Board],
     layouts: &BoardLayouts,
     board_key: Option<&str>,
-) -> Vec<&'static ToolMeta> {
+) -> Vec<Arc<ToolMeta>> {
     placements_for_board_and_tag_in_layouts(boards, layouts, board_key, None)
         .into_iter()
         .filter_map(|placement| toolbox_tool(&placement.tool_id))
@@ -352,7 +352,7 @@ fn placements_for_board_and_tag_in_layouts(
         let mut seen = BTreeSet::new();
         let mut out = Vec::new();
         for board in boards {
-            let Some(layout) = layouts.get(board.key) else {
+            let Some(layout) = layouts.get(&board.key) else {
                 continue;
             };
             for placement in layout {
@@ -411,7 +411,7 @@ pub fn pinned_boards_for_tool(tool_id: String) -> Vec<String> {
         .iter()
         .filter(|board| {
             layouts
-                .get(board.key)
+                .get(&board.key)
                 .is_some_and(|v| v.iter().any(|p| p.tool_id == tool_id))
         })
         .map(|board| board.key.to_string())
@@ -659,15 +659,15 @@ where
     F: FnMut(&mut Vec<Placement>),
 {
     let (boards, mut layouts) = load_boards_and_layouts_for_mutation()?;
-    let static_key: &'static str = boards
+    let key = boards
         .iter()
         .find(|b| b.key == board_key)
-        .map(|b| b.key)
+        .map(|b| b.key.clone())
         .ok_or_else(|| FrbError::Validation {
             field: "board_key".to_string(),
             reason: format!("unknown board `{board_key}`"),
         })?;
-    let layout = layouts.entry(static_key).or_default();
+    let layout = layouts.entry(key).or_default();
     mutate(layout);
     try_save_layouts(&layouts).map_err(|_| FrbError::Io {
         message: format!("save layout for board `{board_key}` failed"),

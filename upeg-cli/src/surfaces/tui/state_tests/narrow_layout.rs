@@ -20,7 +20,7 @@ fn click_over_narrow_form_does_not_leave_form() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: TuiFormState::new(upeg_core::InputSpec::empty()),
         },
         ..State::default()
@@ -62,7 +62,7 @@ fn wheel_scroll_over_narrow_form_moves_right_scroll() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: TuiFormState::new(upeg_core::InputSpec::empty()),
         },
         ..State::default()
@@ -175,7 +175,7 @@ fn resize_to_narrow_form_readjusts_grid_focus_to_right_pane() {
     let mut s = State {
         focus: FocusArea::Grid,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: TuiFormState::new(upeg_core::InputSpec::empty()),
         },
         ..State::default()

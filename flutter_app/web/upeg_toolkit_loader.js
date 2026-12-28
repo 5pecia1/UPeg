@@ -8,8 +8,14 @@
   let nextRequestId = 0;
   const pending = new Map();
 
+  function requestError(code, message) {
+    return Object.assign(new Error(`${code}: ${message}`), { code });
+  }
+
   function failAll(message) {
-    for (const { reject } of pending.values()) reject(new Error(message));
+    for (const { reject, failureCode } of pending.values()) {
+      reject(requestError(failureCode, message));
+    }
     pending.clear();
   }
 
@@ -18,12 +24,17 @@
     const request = pending.get(message.requestId);
     if (!request) return;
     if (message.event === 'progress') {
+      if (message.state === 'initializing') request.failureCode = 'toolkit_initialization_failed';
+      if (message.state === 'executing') request.failureCode = 'toolkit_execution_failed';
+      if (message.state === 'downloading' || message.state === 'retrying') {
+        request.failureCode = 'toolkit_load_failed';
+      }
       request.onProgress && request.onProgress(message);
       return;
     }
     pending.delete(message.requestId);
     if (message.event === 'done') request.resolve(message);
-    else request.reject(Object.assign(new Error(`${message.code}: ${message.message}`), { code: message.code }));
+    else request.reject(requestError(message.code, message.message));
   });
   worker.addEventListener('error', () => failAll('Toolkit worker stopped.'));
   worker.addEventListener('messageerror', () => failAll('Toolkit worker communication failed.'));
@@ -32,10 +43,12 @@
     return new Promise((resolve, reject) => {
       const requestId = ++nextRequestId;
       const timer = setTimeout(() => {
+        const entry = pending.get(requestId);
         if (!pending.delete(requestId)) return;
-        reject(Object.assign(new Error('Toolkit request timed out.'), { code: 'timeout' }));
+        reject(requestError(entry.failureCode, 'Toolkit request timed out.'));
       }, timeoutMs);
       pending.set(requestId, {
+        failureCode: action === 'sync' ? 'catalog_failed' : 'toolkit_unavailable',
         resolve: (value) => {
           clearTimeout(timer);
           resolve(value);

@@ -608,11 +608,26 @@ Future<void> confirmDeleteBoard(
   WidgetRef ref,
   BoardDto board,
 ) async {
+  final outcomes = ref.read(lastOutcomeProvider.notifier);
+  if (outcomes.contextChanging) return;
+  final epoch = outcomes.contextEpoch;
   final ok = await showNoTransitionDialog<bool>(
     context: context,
     builder: (_) => _ConfirmDeleteBoardDialog(board: board),
   );
-  if (ok != true) return;
+  if (ok != true ||
+      !context.mounted ||
+      outcomes.contextChanging ||
+      outcomes.contextEpoch != epoch) {
+    return;
+  }
+  final deletedBoardKey = BoardKey.parse(board.key);
+  await outcomes.flushBoard(deletedBoardKey);
+  if (!context.mounted ||
+      outcomes.contextChanging ||
+      outcomes.contextEpoch != epoch) {
+    return;
+  }
   try {
     ref.read(boardDeleterProvider)(board.key);
   } on Object catch (err, stack) {
@@ -625,7 +640,6 @@ Future<void> confirmDeleteBoard(
     }
     return;
   }
-  final deletedBoardKey = BoardKey.parse(board.key);
   ref.read(inlineDraftProvider).clearBoard(deletedBoardKey);
   ref.read(lastOutcomeProvider.notifier).clearBoard(deletedBoardKey);
   // If the user deleted the active board, drop the selection so the

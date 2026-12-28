@@ -31,7 +31,7 @@
 //!
 //! | Lane | When | Exposure while loading |
 //! |---|---|---|
-//! | `upeg host start` (fg/`--daemon`) | synchronous, before the listener opens | requests accepted only after loading finishes |
+//! | `upeg host start` (fg/`--daemon`) | background, after a successful bind | `/healthz` reports pending imports and `GET /mcp` SSE reports completion |
 //! | desktop embedded host | `Loading` stamped *before* the embed thread spawns; load runs in the background | `/healthz`'s `importsPending` is true until done — counts only, never upstream names |
 //! | in-process `upeg mcp` | conditional + background | `notifications/tools/list_changed` on completion |
 //!
@@ -47,7 +47,9 @@
 //! # Subprocess and handshake safety
 //!
 //! Bounded timeouts: `initialize`/`tools/list` 5s, `tools/call` 30s,
-//! shutdown 500ms; a timeout kills the child and waits on it. The first
+//! shutdown 500ms. A timeout kills and reaps the upstream process, including
+//! its process group on Unix and its job on Windows. Explicit host shutdown
+//! interrupts outstanding upstream requests and drops the registrations. The first
 //! spawn + handshake retries transient failures (timeout, pipe closing
 //! early) with fixed attempts/backoff (`spawn_retry`); permanent
 //! failures — a bad command, an explicit RPC error — return
@@ -60,24 +62,25 @@
 //! — a best-effort write whose failure surfaces on the next request.
 //!
 //! Self-import recursion (upeg declared as its own upstream) is cut by a
-//! marker env var stamped on every spawned upstream — see `child_env`.
+//! marker env var stamped on every spawned upstream. An imported `upeg mcp`
+//! serves its local tools without reattaching to its parent host.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::BufReader;
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{ChildStdin, ChildStdout};
+use tokio::sync::watch;
 use upeg_core::{InputSpec, Invoker, OutputSpec, PinKind, Surface, ToolKey, ToolMeta};
 use upeg_runtime::{
-    ToolboxRegistrationGroup,
+    McpToolConflict, McpToolRegistration,
     manifest::{RuntimeToolManifest, lower_runtime_tool_manifest},
-    toolbox_add_single_text_tool_with_dispatcher_managed, validate_toolbox_addition,
+    register_mcp_tools, validate_mcp_tool_id,
 };
 
 mod child_env;
+mod directory;
 mod inventory;
 mod output_schema;
 mod skip;
@@ -85,6 +88,8 @@ mod spawn_retry;
 mod wire;
 
 pub use child_env::{MCP_IMPORT_CHILD_ENV, is_mcp_import_child};
+pub(crate) use directory::register_dir_until_shutdown;
+pub use directory::{register_dir, scan_dir_reexport_policy};
 pub use inventory::interface_inventory_entries;
 pub use output_schema::OutputSchemaError;
 pub use skip::{ImportOutcome, ParsedToolsList, SkipReason, SkippedTool};
@@ -92,18 +97,14 @@ pub use skip::{ImportOutcome, ParsedToolsList, SkipReason, SkippedTool};
 use skip::skipped_summary;
 use spawn_retry::spawn_and_list_with_bounded_retry;
 use wire::{
-    PendingRequest, block_on_runtime, kill_and_wait, request_async, write_notification_async,
+    PendingRequest, UpstreamChild, block_on_runtime, kill_and_wait, request_async, spawn_child,
+    stopping, write_notification_async,
 };
 
 /// Filename extension every MCP-import declaration carries. Shared with
 /// `upeg_sources::sources`' directory survey so the survey can never
 /// count a different set of files than the loader actually reads.
 pub const DECLARATION_EXTENSION: &str = "toml";
-
-/// Namespace used when a declaration file's stem is not valid UTF-8.
-/// `register_server` then rejects the (non-canonical) name explicitly,
-/// which reports better than silently skipping the file.
-const FALLBACK_SERVER_NAME: &str = "server";
 
 const MCP_INITIALIZE_TIMEOUT: Duration = Duration::from_secs(5);
 const MCP_TOOLS_LIST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -203,10 +204,11 @@ pub struct UpstreamServer {
     config: UpstreamConfig,
     timeouts: McpTimeouts,
     runtime: tokio::runtime::Runtime,
-    child: Child,
+    child: Option<UpstreamChild>,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next_id: u64,
+    shutdown: Option<watch::Receiver<bool>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -232,6 +234,8 @@ pub enum ImportError {
         method: &'static str,
         timeout_ms: u64,
     },
+    #[error("upstream MCP request cancelled during host shutdown")]
+    Cancelled,
     #[error("protocol: {0}")]
     Protocol(String),
     #[error("bad tool meta: {0}")]
@@ -278,6 +282,18 @@ impl UpstreamServer {
         config: &UpstreamConfig,
         timeouts: McpTimeouts,
     ) -> Result<Self, ImportError> {
+        Self::spawn_until_shutdown(name, config, timeouts, None)
+    }
+
+    fn spawn_until_shutdown(
+        name: impl Into<String>,
+        config: &UpstreamConfig,
+        timeouts: McpTimeouts,
+        shutdown: Option<watch::Receiver<bool>>,
+    ) -> Result<Self, ImportError> {
+        if stopping(shutdown.as_ref()) {
+            return Err(ImportError::Cancelled);
+        }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_io()
             .enable_time()
@@ -293,10 +309,11 @@ impl UpstreamServer {
             config: config.clone(),
             timeouts,
             runtime,
-            child,
+            child: Some(child),
             stdin,
             stdout: BufReader::new(stdout),
             next_id: 1,
+            shutdown,
         };
 
         // MCP `initialize` handshake — required before tools/list per
@@ -324,9 +341,12 @@ impl UpstreamServer {
     /// in-flight request that triggered the respawn.
     fn respawn(&mut self) -> Result<(), ImportError> {
         self.shutdown();
-        let fresh = Self::spawn_with_timeouts(self.name.clone(), &self.config, self.timeouts)?;
-        // Whole-struct assignment — `*self = fresh` triggers Drop on the
-        // old self (kill+wait again, no-op on the already-dead process).
+        let fresh = Self::spawn_until_shutdown(
+            self.name.clone(),
+            &self.config,
+            self.timeouts,
+            self.shutdown.clone(),
+        )?;
         *self = fresh;
         Ok(())
     }
@@ -343,14 +363,21 @@ impl UpstreamServer {
     /// server's `id` is required to match the request id; mismatches
     /// surface as `ImportError::Protocol`.
     fn request(&mut self, method: &'static str, params: Value) -> Result<Value, ImportError> {
+        if stopping(self.shutdown.as_ref()) {
+            self.shutdown();
+            return Err(ImportError::Cancelled);
+        }
+        if self.child.is_none() {
+            return Err(ImportError::Io(std::io::ErrorKind::BrokenPipe.into()));
+        }
         let id = self.next_id;
         self.next_id += 1;
         let server = self.name.clone();
         let timeout = self.timeouts.for_method(method);
         let runtime = &self.runtime;
-        let child = &mut self.child;
         let stdin = &mut self.stdin;
         let stdout = &mut self.stdout;
+        let shutdown = self.shutdown.as_mut();
         let request = PendingRequest {
             server,
             id,
@@ -358,9 +385,14 @@ impl UpstreamServer {
             params,
             timeout,
         };
-        block_on_runtime(runtime, async move {
-            request_async(child, stdin, stdout, request).await
-        })
+        let result = block_on_runtime(runtime, request_async(stdin, stdout, request, shutdown));
+        if matches!(
+            result,
+            Err(ImportError::Timeout { .. } | ImportError::Cancelled)
+        ) {
+            self.shutdown();
+        }
+        result
     }
 
     /// Send a JSON-RPC notification (no `id`, no response expected).
@@ -371,9 +403,12 @@ impl UpstreamServer {
     fn notify(&mut self, method: &'static str) {
         let runtime = &self.runtime;
         let stdin = &mut self.stdin;
-        block_on_runtime(runtime, async move {
-            let _ = write_notification_async(stdin, method).await;
-        });
+        let timeout = self.timeouts.initialize;
+        let shutdown = self.shutdown.as_mut();
+        block_on_runtime(
+            runtime,
+            write_notification_async(stdin, method, timeout, shutdown),
+        );
     }
 
     /// Convenience wrapper pinning the one notification upeg's import
@@ -440,51 +475,10 @@ impl UpstreamServer {
     /// Best-effort terminate. Returns nothing useful — the subprocess
     /// may have already exited.
     pub fn shutdown(&mut self) {
-        let runtime = &self.runtime;
-        let child = &mut self.child;
-        block_on_runtime(runtime, async move {
-            let _ = kill_and_wait(child).await;
-        });
+        if let Some(child) = self.child.take() {
+            block_on_runtime(&self.runtime, kill_and_wait(child));
+        }
     }
-}
-
-fn spawn_child(config: &UpstreamConfig) -> Result<(Child, ChildStdin, ChildStdout), ImportError> {
-    let mut child = child_env::stamp(
-        Command::new(&config.command)
-            .args(&config.args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            // Inherit stderr so subprocess startup errors surface in the
-            // user's terminal — easier to diagnose `command not found`.
-            .stderr(Stdio::inherit())
-            // Scrub env vars that would make the subprocess auto-load
-            // ANOTHER copy of the same server config and fork-bomb us.
-            // The subprocess gets a clean slate for upeg's own loaders;
-            // it should declare its own tools (or be a non-upeg server,
-            // in which case these variables mean nothing to it). This
-            // alone does not stop a self-import (E-6): the child still
-            // finds the SAME default `~/.upeg/mcp-imports/` via
-            // `$UPEG_HOME`/`$HOME`, which is exactly what
-            // `child_env::stamp` above guards against.
-            .env_remove("UPEG_MCP_IMPORTS_DIR")
-            .env_remove("UPEG_TOOLKITS_DIR")
-            .env_remove("UPEG_WASM_DIR"),
-    )
-    .spawn()
-    .map_err(|e| ImportError::Spawn {
-        command: config.command.clone(),
-        source: e,
-    })?;
-
-    let stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| ImportError::Protocol("subprocess stdin pipe missing".into()))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| ImportError::Protocol("subprocess stdout pipe missing".into()))?;
-    Ok((child, stdin, stdout))
 }
 
 impl Drop for UpstreamServer {
@@ -530,24 +524,11 @@ pub struct RemoteToolDecl {
 /// dispatchers. The MCP subprocess survives until the last dispatcher
 /// closure (each holds an `Arc<Mutex<UpstreamServer>>`) is dropped.
 #[derive(Debug)]
-pub struct Registration {
-    ids: Vec<&'static str>,
-    _registrations: Vec<ToolboxRegistrationGroup>,
-}
+pub struct Registration(McpToolRegistration);
 
 impl Registration {
-    pub fn ids(&self) -> &[&'static str] {
-        &self.ids
-    }
-}
-
-impl Drop for Registration {
-    fn drop(&mut self) {
-        // Dispatcher/tool teardown is owned by the
-        // `ToolboxRegistrationGroup`s; the provenance record is ours.
-        for id in &self.ids {
-            upeg_runtime::clear_tool_provenance(id);
-        }
+    pub fn ids(&self) -> &[String] {
+        self.0.ids()
     }
 }
 
@@ -692,8 +673,7 @@ pub fn parse_tools_list_entries(
 }
 
 /// Translate a `RemoteToolDecl` into a `ToolMeta` registered under the
-/// namespace `<server_name>.<original_id>`. Strings are leaked (same
-/// pattern as TOML/WASM loaders) so the registry holds `&'static`.
+/// namespace `<server_name>.<original_id>`. The metadata owns its strings.
 /// `reexport` decides whether the imported tool appears on upeg's own
 /// MCP surface (default: [`McpReexport::Blocked`]).
 pub fn decl_to_meta(
@@ -726,10 +706,6 @@ pub fn decl_to_meta(
     .map_err(|error| ImportError::BadToolMeta(error.to_string()))
 }
 
-fn leak(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
-}
-
 /// Pre-validation for `register_server`'s inventory-shadow check,
 /// extracted so it can be unit-tested without spawning a real
 /// subprocess. Pure: takes the would-be server name and the decls
@@ -756,32 +732,29 @@ pub fn check_no_inventory_shadows(
 ) -> Result<(), ImportError> {
     upeg_toolkit_native::register_native_toolkits().map_err(ImportError::BadToolMeta)?;
     for decl in decls {
-        let ns_id_str = format!("{server_name}.{}", decl.id);
         let key = ToolKey::parse_canonical(server_name, &decl.id).map_err(|error| {
             ImportError::BadToolMeta(format!(
                 "tool from server `{server_name}` has invalid structured key `{server_name}/{}`: {error}",
                 decl.id
             ))
         })?;
-        validate_toolbox_addition(&key).map_err(|error| match error {
-            upeg_runtime::manifest::CollisionError::ShadowsBuiltIn { .. } => {
-                ImportError::IdShadowsBuiltIn {
-                    server: server_name.to_string(),
-                    ns_id: ns_id_str,
-                }
-            }
-            upeg_runtime::manifest::CollisionError::DuplicateTool { .. } => {
-                let existing_toolkit = upeg_runtime::toolbox_tool(&ns_id_str)
-                    .map_or_else(|| server_name.to_string(), |tool| tool.toolkit.to_string());
-                ImportError::IdConflictsWithRegisteredTool {
-                    server: server_name.to_string(),
-                    ns_id: ns_id_str,
-                    existing_toolkit,
-                }
-            }
-        })?;
+        validate_mcp_tool_id(key).map_err(|error| mcp_tool_conflict(server_name, error))?;
     }
     Ok(())
+}
+
+fn mcp_tool_conflict(server: &str, error: McpToolConflict) -> ImportError {
+    match error {
+        McpToolConflict::BuiltIn { id } => ImportError::IdShadowsBuiltIn {
+            server: server.to_owned(),
+            ns_id: id,
+        },
+        McpToolConflict::Occupied { id, toolkit } => ImportError::IdConflictsWithRegisteredTool {
+            server: server.to_owned(),
+            ns_id: id,
+            existing_toolkit: toolkit,
+        },
+    }
 }
 
 /// Spawn the configured server, list its tools, and register each in the
@@ -798,42 +771,36 @@ pub fn register_server(
     server_name: &str,
     config: &UpstreamConfig,
 ) -> Result<ImportOutcome, ImportError> {
-    let (server, parsed) = spawn_server_and_list_tools(server_name, config)?;
+    register_server_until_shutdown(server_name, config, None)
+}
+
+fn register_server_until_shutdown(
+    server_name: &str,
+    config: &UpstreamConfig,
+    shutdown: Option<&watch::Receiver<bool>>,
+) -> Result<ImportOutcome, ImportError> {
+    let (server, parsed) = spawn_server_and_list_tools(server_name, config, shutdown)?;
     let ParsedToolsList { decls, skipped } = parsed;
     let server_arc = Arc::new(Mutex::new(server));
-    let mut ids = Vec::with_capacity(decls.len());
-    let mut registrations = Vec::with_capacity(decls.len());
+    let mut tools = Vec::with_capacity(decls.len());
 
     for decl in decls {
         let meta = decl_to_meta(server_name, &decl, config.reexport_policy())?;
-        let ns_id: &'static str = meta.id;
-
-        // Strip the server prefix at dispatch time so the upstream sees
-        // its own original tool id.
-        let original_id_static: &'static str = leak(decl.id.clone());
+        let original_id = decl.id;
         let server_arc = Arc::clone(&server_arc);
-        let group = toolbox_add_single_text_tool_with_dispatcher_managed(meta, move |args| {
+        tools.push((meta, move |args: upeg_runtime::DispatchArgs<'_>| {
             let mut guard = server_arc
                 .lock()
                 .map_err(|_| "mcp server mutex poisoned".to_string())?;
             guard
-                .call(original_id_static, args.as_value())
-                .map_err(|e| format!("{e}"))
-        });
-        upeg_runtime::register_tool_provenance(
-            ns_id,
-            upeg_runtime::ToolProvenance::McpImport {
-                server: server_name.to_string(),
-            },
-        );
-        ids.push(ns_id);
-        registrations.push(group);
+                .call(&original_id, args.as_value())
+                .map_err(|e| e.to_string())
+        }));
     }
+    let registration = register_mcp_tools(server_name, tools)
+        .map_err(|error| mcp_tool_conflict(server_name, error))?;
     Ok(ImportOutcome {
-        registration: Registration {
-            ids,
-            _registrations: registrations,
-        },
+        registration: Registration(registration),
         skipped,
     })
 }
@@ -841,6 +808,7 @@ pub fn register_server(
 fn spawn_server_and_list_tools(
     server_name: &str,
     config: &UpstreamConfig,
+    shutdown: Option<&watch::Receiver<bool>>,
 ) -> Result<(UpstreamServer, ParsedToolsList), ImportError> {
     // Validate the server name BEFORE spawning the subprocess. An
     // empty / whitespace-only name would cause every upstream tool
@@ -859,7 +827,7 @@ fn spawn_server_and_list_tools(
     // hasn't started answering stdio yet) gets a few attempts before
     // this gives up; a permanently failing upstream still fails in
     // bounded time.
-    let (server, parsed) = spawn_and_list_with_bounded_retry(server_name, config)?;
+    let (server, parsed) = spawn_and_list_with_bounded_retry(server_name, config, shutdown)?;
 
     // All-or-nothing only in the degenerate direction: if every tool
     // was skipped there is nothing to register and the server import
@@ -880,81 +848,6 @@ fn spawn_server_and_list_tools(
     // `validate_toml`.
     check_no_inventory_shadows(server_name, &parsed.decls)?;
     Ok((server, parsed))
-}
-
-/// Every `*.toml` declaration under `dir`, as `(server name, path)`
-/// pairs — the file stem is the namespace prefix for that server's tool
-/// ids. An unreadable directory yields no declarations.
-///
-/// Shared by [`register_dir`] (which spawns each declared server) and
-/// [`scan_dir_reexport_policy`] (which only reads the files), so "what
-/// counts as a declaration file" is decided in exactly one place.
-fn declaration_files(dir: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|ext| ext == DECLARATION_EXTENSION)
-        })
-        .map(|path| {
-            let name = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or(FALLBACK_SERVER_NAME)
-                .to_string();
-            (name, path)
-        })
-        .collect()
-}
-
-/// Walk every `*.toml` under `dir`, spawn + register each declared
-/// server. Per-file failures are surfaced inline via `Err` entries; the
-/// caller decides whether to abort or continue.
-pub fn register_dir(dir: &Path) -> Vec<(String, Result<ImportOutcome, ImportError>)> {
-    declaration_files(dir)
-        .into_iter()
-        .map(|(name, path)| {
-            let result = (|| -> Result<ImportOutcome, ImportError> {
-                let raw = std::fs::read_to_string(&path).map_err(ImportError::Io)?;
-                let cfg: UpstreamConfig = toml::from_str(&raw).map_err(ImportError::Toml)?;
-                register_server(&name, &cfg)
-            })();
-            (name, result)
-        })
-        .collect()
-}
-
-/// Cheap pre-scan: does ANY declaration under `dir` opt into
-/// `reexport = true`?
-///
-/// Reads and parses the declaration files and nothing else — no
-/// subprocess is spawned and no upstream handshake happens, so this
-/// costs one `read_dir` plus a few small file reads even when the real
-/// load would take tens of seconds. The in-process `upeg mcp` lane uses
-/// it to skip eager import loading entirely when none of the imported
-/// tools could appear on its own surface anyway
-/// (this module's docs, "Load contract").
-///
-/// An unreadable or unparseable declaration counts as `Blocked`: the
-/// real load reports it as a per-server failure, and a broken file must
-/// not buy a load whose result this surface cannot use.
-pub fn scan_dir_reexport_policy(dir: &Path) -> McpReexport {
-    for (_, path) in declaration_files(dir) {
-        let Ok(raw) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let Ok(config) = toml::from_str::<UpstreamConfig>(&raw) else {
-            continue;
-        };
-        if config.reexport_policy() == McpReexport::OptedIn {
-            return McpReexport::OptedIn;
-        }
-    }
-    McpReexport::Blocked
 }
 
 #[cfg(test)]

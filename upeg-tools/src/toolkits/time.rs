@@ -57,11 +57,8 @@ pub fn iso_now() -> Result<String, &'static str> {
 
 /// `time.epoch_now` — current UTC time as Unix epoch seconds.
 ///
-/// One-shot counterpart to the live `time.epoch` ticker — both speak the
-/// same "epoch" vocabulary (W5 consistency pass unified the former
-/// `time.unix_now` id/label onto `epoch`). Uses `SystemTime::now()`
-/// against `UNIX_EPOCH`. Pre-1970 system clocks — possible only with
-/// deliberate misconfiguration — return `Err`.
+/// One-shot counterpart to the live `time.epoch` ticker. Pre-1970 system
+/// clocks return `Err`.
 #[tool(
     id = "time.epoch_now",
     display_label = "Epoch timestamp",
@@ -72,11 +69,27 @@ pub fn iso_now() -> Result<String, &'static str> {
     invoker = Function,
 )]
 pub fn epoch_now() -> Result<u64, &'static str> {
+    epoch_seconds()
+}
+
+const PRE_EPOCH_ERROR: &str = "system clock is before 1970-01-01 UTC";
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn epoch_seconds() -> Result<u64, &'static str> {
+    let millis = js_sys::Date::now();
+    if millis < 0.0 {
+        return Err(PRE_EPOCH_ERROR);
+    }
+    Ok((millis / 1_000.0) as u64)
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn epoch_seconds() -> Result<u64, &'static str> {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
-        .map_err(|_| "system clock is before 1970-01-01 UTC")
+        .map_err(|_| PRE_EPOCH_ERROR)
 }
 
 #[derive(Clone, Copy)]

@@ -80,6 +80,30 @@ class BoardCanvasNavigationRobot {
     ValueKey<PinKey>((BoardKey.parse('dev'), PinId.parse('json'))),
   );
 
+  void expectMobileList() {
+    expect(find.byKey(boardCanvasMobileListKey), findsOneWidget);
+    expect(find.byKey(boardCanvasHorizontalScrollbarKey), findsNothing);
+  }
+
+  void expectJsonVisible() {
+    expect(tester.getTopLeft(_jsonPin).dx, lessThan(390));
+  }
+
+  Future<void> enterMobileEditGrid() async {
+    await tester.tap(find.byKey(const Key('board-canvas-mobile-edit-button')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> returnToMobileList() async {
+    final button = find.byKey(const Key('board-canvas-mobile-list-button'));
+    expect(
+      find.descendant(of: button, matching: find.text('Back to list')),
+      findsOneWidget,
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   double get jsonLeft => tester.getTopLeft(_jsonPin).dx;
 
   void expectJsonClipped() => expect(jsonLeft, greaterThan(370));
@@ -87,10 +111,13 @@ class BoardCanvasNavigationRobot {
   void expectJsonReached() => expect(jsonLeft, lessThan(300));
 
   Future<void> wheelOnBase64() async {
+    final gridOrigin = tester.getTopLeft(
+      find.byKey(boardCanvasHorizontalScrollbarKey),
+    );
     tester.binding.handlePointerEvent(
-      const PointerScrollEvent(
-        position: Offset(210, 205),
-        scrollDelta: Offset(450, 0),
+      PointerScrollEvent(
+        position: gridOrigin + const Offset(210, 205),
+        scrollDelta: const Offset(450, 0),
       ),
     );
     await tester.pumpAndSettle();

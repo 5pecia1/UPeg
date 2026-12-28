@@ -712,10 +712,10 @@ fn test_inventory_entry(
 fn static_tool_inventory() -> InterfaceInventory {
     upeg_toolkit_native::register_native_toolkits().expect("register generated builtins");
     let entries = upeg_runtime::toolbox_tools()
-        .filter(|tool| upeg_runtime::toolbox_is_builtin(tool.id))
+        .filter(|tool| upeg_runtime::toolbox_is_builtin(&tool.id))
         .map(|tool| {
             test_inventory_entry(
-                tool.id,
+                &tool.id,
                 SurfaceSet::new(tool.surfaces.iter().copied()),
                 InterfaceKind::Tool,
             )
