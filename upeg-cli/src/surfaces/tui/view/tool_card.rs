@@ -17,7 +17,7 @@ use super::super::tool_text::ToolText;
 pub(super) fn render_tool_card(
     frame: &mut Frame,
     area: Rect,
-    tool: &'static ToolMeta,
+    tool: &ToolMeta,
     selected: bool,
     locale: Locale,
     accent: Color,
@@ -50,7 +50,7 @@ pub(super) fn render_tool_card(
             Span::styled(clip(text.display_label(tool), label_width), header_style),
         ]),
         Line::from(Span::styled(
-            clip(tool.id, inner_width),
+            clip(&tool.id, inner_width),
             Style::default().fg(Color::Gray),
         )),
         Line::from(Span::styled(

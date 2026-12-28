@@ -30,9 +30,15 @@ impl From<&upeg_runtime::ToolTranslation> for ToolTranslationDto {
     }
 }
 
-impl From<&'static ToolMeta> for ToolDto {
-    fn from(meta: &'static ToolMeta) -> Self {
-        let policy = upeg_runtime::tool_approval_policy(meta.id);
+impl From<std::sync::Arc<ToolMeta>> for ToolDto {
+    fn from(meta: std::sync::Arc<ToolMeta>) -> Self {
+        Self::from(meta.as_ref())
+    }
+}
+
+impl From<&ToolMeta> for ToolDto {
+    fn from(meta: &ToolMeta) -> Self {
+        let policy = upeg_runtime::tool_approval_policy(&meta.id);
         let input_fields = meta
             .input_spec
             .fields
@@ -61,10 +67,10 @@ impl From<&'static ToolMeta> for ToolDto {
                     ko: value.ko.as_ref().map(ToolTranslationDto::from),
                 }
             }),
-            id: meta.id.to_string(),
-            toolkit: meta.toolkit.to_string(),
-            label: meta.display_label.to_string(),
-            description: meta.description.to_string(),
+            id: meta.id.clone(),
+            toolkit: meta.toolkit.clone(),
+            label: meta.display_label.clone(),
+            description: meta.description.clone(),
             tags: meta.tag_labels(),
             input_fields,
             output_fields,
@@ -72,7 +78,7 @@ impl From<&'static ToolMeta> for ToolDto {
             invoker: InvokerDto::from(meta.invoker),
             pegboard_units: PegboardUnitsDto::from(meta.pegboard_units),
             source: SourceDto::from(&meta.source),
-            credential_name: upeg_runtime::tool_credential_names(meta.id)
+            credential_name: upeg_runtime::tool_credential_names(&meta.id)
                 .into_iter()
                 .next(),
             requires_approval: policy.requires_approval(),

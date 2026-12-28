@@ -10,6 +10,8 @@
 //! Flag semantics mirror `upeg call` (same output modes, same host
 //! auto-attach) so the two invocation surfaces stay in parity.
 
+use std::sync::Arc;
+
 use std::ffi::OsString;
 
 use upeg_runtime::toolbox_tool_in_toolkit;
@@ -135,7 +137,7 @@ pub(super) fn run_dynamic_tool_command(
     if invocation.help {
         return match &invocation.tool {
             None => format_toolkit_help(&toolkit),
-            Some(tool) => format_tool_show(resolve_tool(&toolkit, tool)?.id),
+            Some(tool) => format_tool_show(&resolve_tool(&toolkit, tool)?.id),
         };
     }
 
@@ -148,16 +150,16 @@ pub(super) fn run_dynamic_tool_command(
 
     let args = args::schema_bound_args_from_cli(&meta.input_spec, invocation.positionals)?;
     let outcome = dispatch_local_or_attached(
-        meta.id,
+        &meta.id,
         args,
         active_board,
         attach_policy,
         output_mode.live_output(),
     )?;
-    run_dispatch_outcome(meta.id.to_string(), outcome, output_mode)
+    run_dispatch_outcome(meta.id.clone(), outcome, output_mode)
 }
 
-fn resolve_tool(toolkit: &str, tool_token: &str) -> Result<&'static upeg_core::ToolMeta, CliError> {
+fn resolve_tool(toolkit: &str, tool_token: &str) -> Result<Arc<upeg_core::ToolMeta>, CliError> {
     let tool = normalize_cli_tool_token(tool_token);
     toolbox_tool_in_toolkit(toolkit, &tool)
         .ok_or_else(|| CliError::UnknownTool(format!("{toolkit}/{tool}")))

@@ -52,8 +52,10 @@ pub struct DesktopLaunchDto {
 impl From<DesktopLaunch> for DesktopLaunchDto {
     fn from(launch: DesktopLaunch) -> Self {
         Self {
-            board: launch.board.unwrap_or(DEFAULT_DESKTOP_BOARD).to_string(),
-            tool: launch.tool.map(str::to_string),
+            board: launch
+                .board
+                .unwrap_or_else(|| DEFAULT_DESKTOP_BOARD.to_owned()),
+            tool: launch.tool,
             input: launch.input,
         }
     }
@@ -314,8 +316,8 @@ fn log_runtime_source_report(report: &upeg_sources::RuntimeSourceReport) {
 pub fn current_launch_intent() -> Option<crate::api::deep_link::LaunchIntentDto> {
     let launch = desktop_launch_from_env_maybe()?;
     Some(crate::api::deep_link::LaunchIntentDto {
-        board: launch.board.map(str::to_string),
-        tool: launch.tool.map(|t| t.to_string()),
+        board: launch.board,
+        tool: launch.tool,
         input_json: launch.input,
     })
 }
@@ -437,8 +439,8 @@ mod tests {
         // FRB cannot ship `&'static str` borrows over FFI; the DTO
         // owns every field so the Dart side sees concrete Strings.
         let launch = DesktopLaunch {
-            board: Some("trading"),
-            tool: Some("num.hex_to_decimal"),
+            board: Some("trading".to_owned()),
+            tool: Some("num.hex_to_decimal".to_owned()),
             input: Some("{\"hex\":\"0xff\"}".to_string()),
         };
         let dto = DesktopLaunchDto::from(launch);

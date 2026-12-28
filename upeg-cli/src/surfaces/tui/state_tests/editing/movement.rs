@@ -23,8 +23,8 @@ fn close_bracket_moves_cursor_tool_later() {
         None,
     );
     assert!(tools.len() >= 2);
-    let first_id = tools[0].id;
-    let second_id = tools[1].id;
+    let first_id = tools[0].id.clone();
+    let second_id = tools[1].id.clone();
     s.cursor = 0;
     let effect = handle_key(&mut s, Key::Char(']'), &tools);
     assert_eq!(effect, Effect::SavePegboard);
@@ -320,14 +320,14 @@ fn pin_key_unpins_currently_pinned_tool() {
         !tools.is_empty(),
         "the dev board must start with pinned tools"
     );
-    let target_id = tools[0].id;
+    let target_id = tools[0].id.clone();
     s.cursor = 0;
 
     let effect = handle_key(&mut s, Key::Char('p'), &tools);
 
     assert_eq!(effect, Effect::SavePegboard);
     assert!(
-        !layout_contains(&s, "dev", target_id),
+        !layout_contains(&s, "dev", &target_id),
         "the first p press must unpin the tool under the cursor"
     );
 }

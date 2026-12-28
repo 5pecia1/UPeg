@@ -45,12 +45,12 @@ fn local_id_for(id: &'static str) -> &'static str {
 
 fn meta(id: &'static str, pegboard_units: PegboardUnits) -> ToolMeta {
     ToolMeta {
-        id,
-        toolkit: "pegboard_test",
-        local_id: local_id_for(id),
-        tags: &[],
-        display_label: "Pegboard test tool",
-        description: "",
+        id: id.into(),
+        toolkit: "pegboard_test".into(),
+        local_id: local_id_for(id).into(),
+        tags: Vec::new(),
+        display_label: "Pegboard test tool".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -60,8 +60,8 @@ fn meta(id: &'static str, pegboard_units: PegboardUnits) -> ToolMeta {
         pin: PinKind::Inline,
         pegboard_units,
         invoker: Invoker::Function,
-        surfaces: ALL_SURFACES,
-        boards: &[],
+        surfaces: ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     }
 }
 

@@ -29,8 +29,8 @@ fn plugin_load_registers_declared_tools() {
     // The fixture's `manifest` export declares two tools whose ids
     // follow upeg's `{toolkit}.{tool}` convention while pointing
     // at differently-named wasm exports via the `export` field.
-    assert!(ids.contains(&"test.wasm.echo"));
-    assert!(ids.contains(&"test.wasm.shout"));
+    assert!(ids.contains(&"test.wasm.echo".to_owned()));
+    assert!(ids.contains(&"test.wasm.shout".to_owned()));
 
     // Both must show up in the global registry.
     assert!(upeg_runtime::toolbox_tool("test.wasm.echo").is_some());

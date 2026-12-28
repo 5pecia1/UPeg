@@ -343,7 +343,7 @@ List<ToolDto> suggestionsForEmptyBoard({required String boardKey}) => RustLib
 
 /// Dart-mirrored view of [`upeg_pegboard_ui::features::boards::Board`].
 ///
-/// `Board` carries `&'static str` fields backed by `Box::leak`ed strings;
+/// `Board` owns its key and title;
 /// crossing the FFI boundary requires owned values.
 class BoardDto {
   final String key;

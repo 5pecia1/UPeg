@@ -108,7 +108,7 @@ fn ensure_grid_cursor_visible_h_scrolls_when_cell_right_of_viewport() {
     let area = Rect::new(0, 0, 60, 20);
     let content = grid_content_area(area);
     let _guard = PlacementHintsGuard::set(vec![hint_1x1(5, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let scroll = ensure_grid_cursor_visible_h(&tools, area, 0, ScrollOffset::ZERO);
     assert!(
@@ -124,7 +124,7 @@ fn ensure_grid_cursor_visible_h_scrolls_when_cell_right_of_viewport() {
 fn ensure_grid_cursor_visible_h_scrolls_back_left_when_cell_left_of_viewport() {
     let area = Rect::new(0, 0, 60, 20);
     let _guard = PlacementHintsGuard::set(vec![hint_1x1(0, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let scroll = ensure_grid_cursor_visible_h(&tools, area, 0, ScrollOffset::new(50));
     assert_eq!(
@@ -138,7 +138,7 @@ fn ensure_grid_cursor_visible_h_scrolls_back_left_when_cell_left_of_viewport() {
 fn ensure_grid_cursor_visible_h_leaves_visible_cell_alone() {
     let area = Rect::new(0, 0, 200, 20);
     let _guard = PlacementHintsGuard::set(vec![hint_1x1(2, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let scroll = ensure_grid_cursor_visible_h(&tools, area, 0, ScrollOffset::ZERO);
     assert_eq!(
@@ -155,7 +155,7 @@ fn ensure_grid_cursor_visible_h_shows_left_edge_when_cell_wider_than_viewport() 
     // cell wider than the viewport.
     let area = Rect::new(0, 0, 20, 20);
     let _guard = PlacementHintsGuard::set(vec![hint(2, 0, 2, 1)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U2_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U2_TOOL).clone())];
 
     let cells = pegboard_cells_inner(&tools, area);
     let content = grid_content_area(area);
@@ -215,7 +215,7 @@ fn ensure_grid_cursor_visible_h_leaves_scroll_when_right_edge_equals_viewport() 
     // scroll needlessly.
     let area = Rect::new(0, 0, 60, 20);
     let _guard = PlacementHintsGuard::set(vec![hint_1x1(0, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let cells = pegboard_cells_inner(&tools, area);
     let content = grid_content_area(area);
@@ -233,7 +233,7 @@ fn ensure_grid_cursor_visible_h_leaves_scroll_when_left_edge_equals_h_scroll() {
     // cell further, to 0.
     let area = Rect::new(0, 0, 60, 20);
     let _guard = PlacementHintsGuard::set(vec![hint_1x1(2, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let cells = pegboard_cells_inner(&tools, area);
     let content = grid_content_area(area);
@@ -290,7 +290,7 @@ fn tool_index_at_grid_cell_maps_horizontally_scrolled_cell() {
     // separate from the integration test.
     let area = Rect::new(0, 0, 60, 20);
     let _guard = PlacementHintsGuard::set(vec![hint_1x1(5, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let h_scroll = ensure_grid_cursor_visible_h(&tools, area, 0, ScrollOffset::ZERO);
     let cells = pegboard_cells_inner(&tools, area);
@@ -385,13 +385,13 @@ fn tui_layout_body_equals_left_plus_right_width() {
 // (no input spec, no surfaces beyond TUI) since the tests only need
 // pegboard_units → grid_span.
 use upeg_core::{InputSpec, Invoker, PegboardUnits, PinKind, Surface, ToolMeta};
-static STUB_U1_TOOL: ToolMeta = ToolMeta {
-    id: "stub.u1",
-    toolkit: "stub",
-    local_id: "u1",
-    tags: &[],
-    display_label: "Stub",
-    description: "",
+static STUB_U1_TOOL: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+    id: "stub.u1".into(),
+    toolkit: "stub".into(),
+    local_id: "u1".into(),
+    tags: Vec::new(),
+    display_label: "Stub".into(),
+    description: String::new(),
     input_spec: InputSpec::empty(),
     output_spec: upeg_core::OutputSpec::empty(),
     primary_output_id: None,
@@ -401,16 +401,16 @@ static STUB_U1_TOOL: ToolMeta = ToolMeta {
     pin: PinKind::Inline,
     pegboard_units: PegboardUnits::U1,
     invoker: Invoker::Function,
-    surfaces: &[Surface::Tui],
-    boards: &[],
-};
-static STUB_U2_TOOL: ToolMeta = ToolMeta {
-    id: "stub.u2",
-    toolkit: "stub",
-    local_id: "u2",
-    tags: &[],
-    display_label: "Stub",
-    description: "",
+    surfaces: vec![Surface::Tui],
+    boards: Vec::new(),
+});
+static STUB_U2_TOOL: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+    id: "stub.u2".into(),
+    toolkit: "stub".into(),
+    local_id: "u2".into(),
+    tags: Vec::new(),
+    display_label: "Stub".into(),
+    description: String::new(),
     input_spec: InputSpec::empty(),
     output_spec: upeg_core::OutputSpec::empty(),
     primary_output_id: None,
@@ -420,9 +420,9 @@ static STUB_U2_TOOL: ToolMeta = ToolMeta {
     pin: PinKind::Inline,
     pegboard_units: PegboardUnits::U2,
     invoker: Invoker::Function,
-    surfaces: &[Surface::Tui],
-    boards: &[],
-};
+    surfaces: vec![Surface::Tui],
+    boards: Vec::new(),
+});
 
 #[test]
 fn cell_span_follows_hint_w_h_over_manifest_when_hint_present() {
@@ -432,7 +432,7 @@ fn cell_span_follows_hint_w_h_over_manifest_when_hint_present() {
     // the same path.
     let area = Rect::new(0, 0, 200, 40);
     let _guard = PlacementHintsGuard::set(vec![hint(0, 0, 2, 2)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let cells = pegboard_cells_inner(&tools, area);
     assert_eq!(
@@ -447,7 +447,7 @@ fn cell_span_falls_back_to_manifest_grid_span_without_hint() {
     // A tool with no placement (hint None) uses pegboard_units as before.
     let area = Rect::new(0, 0, 200, 40);
     let _guard = PlacementHintsGuard::set(vec![None]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U2_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U2_TOOL).clone())];
 
     let cells = pegboard_cells_inner(&tools, area);
     let (w, h) = STUB_U2_TOOL.pegboard_units.grid_span();
@@ -465,7 +465,7 @@ fn hint_w_over_board_cols_is_clamped_to_cols() {
     let area = Rect::new(0, 0, 200, 40);
     let oversized = GRID_COLS as u16 + 2;
     let _guard = PlacementHintsGuard::set(vec![hint(0, 0, oversized, 0)]);
-    let tools: [&'static ToolMeta; 1] = [&STUB_U1_TOOL];
+    let tools: [std::sync::Arc<ToolMeta>; 1] = [std::sync::Arc::new((*STUB_U1_TOOL).clone())];
 
     let cells = pegboard_cells_inner(&tools, area);
     assert_eq!(cells[0].col_span, GRID_COLS, "w clamps to GRID_COLS");

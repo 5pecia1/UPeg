@@ -362,11 +362,11 @@ fn placements_for_board_and_tag_without_board_return_union() {
         selection: PegboardSelection::default(),
     };
     let pairs = placements_for_board_and_tag_in(&state, None, None);
-    let ids: Vec<&str> = pairs.iter().map(|(_, t)| t.id).collect();
+    let ids: Vec<String> = pairs.iter().map(|(_, t)| t.id.clone()).collect();
     // Deduplication keeps the first entry, board a's num.hex_to_decimal.
     assert_eq!(ids.len(), 2);
-    assert!(ids.contains(&"num.hex_to_decimal"));
-    assert!(ids.contains(&"id.uuid_v7"));
+    assert!(ids.iter().any(|id| id == "num.hex_to_decimal"));
+    assert!(ids.iter().any(|id| id == "id.uuid_v7"));
 }
 
 #[test]
@@ -420,9 +420,9 @@ fn surface_filtered_board_entries_exclude_pins_off_surface() {
     };
 
     for headless_surface in [Surface::Cli, Surface::Mcp, Surface::Http] {
-        let ids: Vec<&str> = board_entries_on_surface_in(&state, "dev", None, headless_surface)
+        let ids: Vec<String> = board_entries_on_surface_in(&state, "dev", None, headless_surface)
             .iter()
-            .map(|(_, tool)| tool.id)
+            .map(|(_, tool)| tool.id.clone())
             .collect();
         assert_eq!(
             ids,
@@ -431,12 +431,14 @@ fn surface_filtered_board_entries_exclude_pins_off_surface() {
         );
     }
 
-    let desktop_ids: Vec<&str> = board_entries_on_surface_in(&state, "dev", None, Surface::Desktop)
-        .iter()
-        .map(|(_, tool)| tool.id)
-        .collect();
+    let desktop_ids: Vec<String> =
+        board_entries_on_surface_in(&state, "dev", None, Surface::Desktop)
+            .iter()
+            .map(|(_, tool)| tool.id.clone())
+            .collect();
     assert!(
-        desktop_ids.contains(&"memo.scratch") && desktop_ids.contains(&"num.hex_to_decimal"),
+        desktop_ids.iter().any(|id| id == "memo.scratch")
+            && desktop_ids.iter().any(|id| id == "num.hex_to_decimal"),
         "the Desktop surface must see both pins: {desktop_ids:?}"
     );
 }
@@ -569,13 +571,13 @@ fn board_and_tag_queries_support_explicit_state() {
         tag_options_for_board_in(&disk_state, Some("dev")),
         "public tag_options_for_board must not differ from the _in variant beyond going through load_state()"
     );
-    let public_ids: Vec<&str> = tools_for_board_and_tag(Some("dev"), Some("pure"))
+    let public_ids: Vec<String> = tools_for_board_and_tag(Some("dev"), Some("pure"))
         .iter()
-        .map(|tool| tool.id)
+        .map(|tool| tool.id.clone())
         .collect();
-    let in_ids: Vec<&str> = tools_for_board_and_tag_in(&disk_state, Some("dev"), Some("pure"))
+    let in_ids: Vec<String> = tools_for_board_and_tag_in(&disk_state, Some("dev"), Some("pure"))
         .iter()
-        .map(|tool| tool.id)
+        .map(|tool| tool.id.clone())
         .collect();
     assert_eq!(
         public_ids, in_ids,

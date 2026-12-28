@@ -22,12 +22,14 @@ import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
 import 'package:upeg/src/state/pegboard_mutations_provider.dart';
+import 'package:upeg/src/state/pin_provider.dart' show PinKey;
 import 'package:upeg/src/state/tag_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas/absolute_grid.dart';
 import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart';
 import 'package:upeg/src/widgets/board_canvas/pegboard_dots.dart';
 import 'package:upeg/src/widgets/board_canvas/pin_drag.dart';
+import 'package:upeg/src/widgets/board_canvas/pin_with_label.dart';
 import 'package:upeg/src/widgets/empty_board.dart';
 import 'package:upeg/src/widgets/pin.dart';
 
@@ -46,6 +48,14 @@ const String emptyBoardHint = 'no pins on this board yet';
 const Key boardCanvasHorizontalScrollbarKey = Key(
   'board-canvas-horizontal-scrollbar',
 );
+
+/// Below this width the pegboard's persisted columns are represented as a
+/// reading/execution list instead of a horizontally scrolling canvas. The
+/// desktop grid remains the canonical drag/resize surface at larger widths.
+@visibleForTesting
+const double boardCanvasMobileBreakpoint = 600;
+
+const Key boardCanvasMobileListKey = Key('board-canvas-mobile-list');
 
 class BoardCanvas extends ConsumerWidget {
   const BoardCanvas({
@@ -153,6 +163,9 @@ class _BoardCanvasGrid extends ConsumerStatefulWidget {
 class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
   late final ScrollController _verticalScrollController;
   late final ScrollController _horizontalScrollController;
+  final _mobileListKey = GlobalKey<_MobilePinListState>();
+  bool _mobileEditMode = false;
+  bool _focusRevealScheduled = false;
 
   @override
   void initState() {
@@ -184,7 +197,10 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
   /// focused pin's cell rect is fully inside the viewport. Fully visible
   /// pins cause no movement (no jump), clipped pins move minimally.
   void _scheduleRevealFocusedPin() {
+    if (_focusRevealScheduled) return;
+    _focusRevealScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusRevealScheduled = false;
       if (!mounted) return;
       _revealFocusedPin();
     });
@@ -193,6 +209,12 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
   void _revealFocusedPin() {
     final focused = ref.read(focusedPinProvider);
     if (focused == null) return;
+    // Mobile uses the list's vertical geometry instead of persisted x/y.
+    final mobileList = _mobileListKey.currentState;
+    if (mobileList != null) {
+      mobileList.revealFocusedPin(focused);
+      return;
+    }
     PlacementDto? placement;
     for (final candidate in widget.snapshot.placements) {
       if (candidate.pinId == focused.value) {
@@ -237,8 +259,8 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<PinId?>(focusedPinProvider, (previous, next) {
-      if (next != null && next != previous) _scheduleRevealFocusedPin();
+    ref.listen<PinId?>(focusedPinProvider, (_, next) {
+      if (next != null) _scheduleRevealFocusedPin();
     });
     final tokens = context.upeg;
     final placements = widget.snapshot.placements;
@@ -282,55 +304,274 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
       paintDots: false,
       child: SizedBox.expand(
         child: LayoutBuilder(
-          builder: (context, viewport) => Scrollbar(
-            key: boardCanvasHorizontalScrollbarKey,
-            controller: _horizontalScrollController,
-            thumbVisibility: true,
-            trackVisibility: true,
-            interactive: true,
-            scrollbarOrientation: ScrollbarOrientation.bottom,
-            child: SingleChildScrollView(
-              key: const Key('board-canvas-grid'),
-              scrollDirection: Axis.horizontal,
+          builder: (context, viewport) {
+            final mobile = viewport.maxWidth < boardCanvasMobileBreakpoint;
+            if (mobile && !_mobileEditMode) {
+              return _MobilePinList(
+                key: _mobileListKey,
+                placements: placements,
+                boardKey: effectiveBoardKey,
+                columns: widget.snapshot.boardCols,
+                onPinTap: widget.onPinTap,
+                onEditPinColor: widget.onEditPinColor,
+                onOpenModal: widget.onOpenModal,
+                scrollController: _verticalScrollController,
+                onMount: _scheduleRevealFocusedPin,
+                onEditLayout: () => setState(() => _mobileEditMode = true),
+              );
+            }
+            final grid = Scrollbar(
+              key: boardCanvasHorizontalScrollbarKey,
               controller: _horizontalScrollController,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: viewport.maxWidth),
-                child: SingleChildScrollView(
-                  key: const Key('board-canvas-vertical-scroll'),
-                  controller: _verticalScrollController,
-                  child: PegboardGridDots(
-                    tokens: tokens,
-                    viewportSize: Size(viewport.maxWidth, viewport.maxHeight),
-                    gridSize: Size(
-                      BoardGridMetrics.spanPixels(
-                        math.max(1, widget.snapshot.boardCols),
-                        BoardGridMetrics.cellWidth,
+              thumbVisibility: true,
+              trackVisibility: true,
+              interactive: true,
+              scrollbarOrientation: ScrollbarOrientation.bottom,
+              child: SingleChildScrollView(
+                key: const Key('board-canvas-grid'),
+                scrollDirection: Axis.horizontal,
+                controller: _horizontalScrollController,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: viewport.maxWidth),
+                  child: SingleChildScrollView(
+                    key: const Key('board-canvas-vertical-scroll'),
+                    controller: _verticalScrollController,
+                    child: PegboardGridDots(
+                      tokens: tokens,
+                      viewportSize: Size(viewport.maxWidth, viewport.maxHeight),
+                      gridSize: Size(
+                        BoardGridMetrics.spanPixels(
+                          math.max(1, widget.snapshot.boardCols),
+                          BoardGridMetrics.cellWidth,
+                        ),
+                        BoardGridMetrics.spanPixels(
+                          rowsForLayout,
+                          BoardGridMetrics.cellHeight,
+                        ),
                       ),
-                      BoardGridMetrics.spanPixels(
-                        rowsForLayout,
-                        BoardGridMetrics.cellHeight,
+                      child: AbsoluteGrid(
+                        placements: placements,
+                        columns: widget.snapshot.boardCols,
+                        rows: rowsForLayout,
+                        boardKey: effectiveBoardKey,
+                        onPinTap: widget.onPinTap,
+                        onEditPinColor: widget.onEditPinColor,
+                        onOpenModal: widget.onOpenModal,
+                        onMovePin: widget.onMovePin,
+                        verticalScrollController: _verticalScrollController,
+                        viewportHeight: viewport.maxHeight,
                       ),
-                    ),
-                    child: AbsoluteGrid(
-                      placements: placements,
-                      columns: widget.snapshot.boardCols,
-                      rows: rowsForLayout,
-                      boardKey: effectiveBoardKey,
-                      onPinTap: widget.onPinTap,
-                      onEditPinColor: widget.onEditPinColor,
-                      onOpenModal: widget.onOpenModal,
-                      onMovePin: widget.onMovePin,
-                      verticalScrollController: _verticalScrollController,
                     ),
                   ),
+                ),
+              ),
+            );
+            if (!mobile) return grid;
+            return Column(
+              children: [
+                SizedBox(
+                  height: 36,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('board-canvas-mobile-list-button'),
+                      onPressed: () => setState(() => _mobileEditMode = false),
+                      icon: const Icon(Icons.view_list_outlined, size: 16),
+                      label: Text(t(ref, 'board.mobile.back_to_list')),
+                    ),
+                  ),
+                ),
+                Expanded(child: grid),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Mobile rendering of the board. Stored placement coordinates are kept on
+/// each [PlacementDto] for persistence and desktop restoration, while the
+/// presentation intentionally orders pins as a single vertical list. This
+/// keeps every live body (forms, results, embeds, and semantics) in the same
+/// [PinWithLabel] path and only removes desktop drag/resize affordances.
+class _MobilePinList extends ConsumerStatefulWidget {
+  const _MobilePinList({
+    required this.placements,
+    required this.boardKey,
+    required this.columns,
+    required this.onPinTap,
+    required this.scrollController,
+    required this.onMount,
+    required this.onEditLayout,
+    this.onEditPinColor,
+    this.onOpenModal,
+    super.key,
+  });
+
+  final List<PlacementDto> placements;
+  final BoardKey boardKey;
+  final int columns;
+  final PinTapCallback onPinTap;
+  final PinTapCallback? onEditPinColor;
+  final PinTapCallback? onOpenModal;
+  final ScrollController scrollController;
+  final VoidCallback onMount;
+  final VoidCallback onEditLayout;
+
+  @override
+  ConsumerState<_MobilePinList> createState() => _MobilePinListState();
+}
+
+class _MobilePinListState extends ConsumerState<_MobilePinList> {
+  final GlobalKey _pinGridKey = GlobalKey();
+  final GlobalKey _headerKey = GlobalKey();
+  late List<double> _rowOffsets;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateRowOffsets();
+    widget.onMount();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MobilePinList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.placements != widget.placements) _updateRowOffsets();
+  }
+
+  double _pinHeight(PlacementDto placement) =>
+      BoardGridMetrics.pixelH(math.max(1, placement.h));
+
+  void _updateRowOffsets() {
+    _rowOffsets = [0];
+    for (final (index, placement) in widget.placements.indexed) {
+      final gap = index == widget.placements.length - 1 ? 0 : UpegSizing.pinGap;
+      _rowOffsets.add(_rowOffsets.last + _pinHeight(placement) + gap);
+    }
+  }
+
+  void revealFocusedPin(PinId pinId) {
+    if (!widget.scrollController.hasClients) return;
+    final headerHeight = _headerKey.currentContext?.size?.height;
+    if (headerHeight == null) return;
+    final index = widget.placements.indexWhere((p) => p.pinId == pinId.value);
+    if (index == -1) return;
+    final position = widget.scrollController.position;
+    final start =
+        UpegSizing.pegboardPadding + headerHeight + _rowOffsets[index];
+    final height = _pinHeight(widget.placements[index]);
+    final end = start + height;
+    // A tall row cannot fit. Keep its visible part stationary when it
+    // receives focus (e.g. on pointer-down before the long-press menu).
+    if (height >= position.viewportDimension &&
+        start < position.pixels + position.viewportDimension &&
+        end > position.pixels) {
+      return;
+    }
+    final target = scrollOffsetToReveal(
+      currentOffset: position.pixels,
+      viewportExtent: position.viewportDimension,
+      targetStart: start,
+      targetEnd: end,
+    ).clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target != position.pixels) widget.scrollController.jumpTo(target);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = UpegSizing.pegboardPadding;
+    return CustomScrollView(
+      key: boardCanvasMobileListKey,
+      controller: widget.scrollController,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      semanticChildCount: widget.placements.length + 1,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(padding, padding, padding, 0),
+          sliver: SliverToBoxAdapter(
+            child: IndexedSemantics(
+              index: 0,
+              child: Align(
+                key: _headerKey,
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: const Key('board-canvas-mobile-edit-button'),
+                  onPressed: widget.onEditLayout,
+                  icon: const Icon(
+                    Icons.dashboard_customize_outlined,
+                    size: 16,
+                  ),
+                  label: Text(t(ref, 'desktop.tab.edit')),
                 ),
               ),
             ),
           ),
         ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(padding, 0, padding, padding),
+          sliver: SliverVariedExtentList(
+            itemExtentBuilder: (index, _) => index < widget.placements.length
+                ? _rowOffsets[index + 1] - _rowOffsets[index]
+                : null,
+            delegate: _MobilePinRows(
+              (context, index) => _buildPin(index),
+              childCount: widget.placements.length,
+              scrollExtent: _rowOffsets.last,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPin(int index) {
+    final placement = widget.placements[index];
+    final itemKey = ValueKey<PinKey>((
+      widget.boardKey,
+      PinId.parse(placement.pinId),
+    ));
+    return Padding(
+      key: itemKey,
+      padding: EdgeInsets.only(
+        bottom: index == widget.placements.length - 1 ? 0 : UpegSizing.pinGap,
+      ),
+      child: PinWithLabel(
+        placement: placement,
+        boardKey: widget.boardKey,
+        columns: widget.columns,
+        onTap: widget.onPinTap,
+        onEditColor: widget.onEditPinColor,
+        onOpenModal: widget.onOpenModal,
+        gridKey: _pinGridKey,
+        onDragFinished: () {},
+        verticalScrollController: widget.scrollController,
+        compact: true,
       ),
     );
   }
+}
+
+class _MobilePinRows extends SliverChildBuilderDelegate {
+  const _MobilePinRows(
+    super.builder, {
+    required int super.childCount,
+    required this.scrollExtent,
+  }) : super(semanticIndexOffset: 1);
+
+  final double scrollExtent;
+
+  // Extrapolating from cached rows can cap jumps before a distant target
+  // when the uncached pins are taller than the ones near the viewport.
+  @override
+  double estimateMaxScrollOffset(
+    int firstIndex,
+    int lastIndex,
+    double leadingScrollOffset,
+    double trailingScrollOffset,
+  ) => scrollExtent;
 }
 
 /// Test-only constructor for the pure grid renderer. Accepts an optional

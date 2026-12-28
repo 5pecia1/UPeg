@@ -6,24 +6,35 @@
 import '../frb_generated.dart';
 import 'boot.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
+part 'project.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `project_error`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+
+/// Open a project or return unresolved conflicts without changing context.
+Future<ProjectOpenDto> openProject({
+  required String root,
+  required Map<String, ProjectToolChoiceDto> choices,
+}) => RustLib.instance.api.crateApiProjectOpenProject(
+  root: root,
+  choices: choices,
+);
 
 /// Current active project, if the desktop has explicitly opened one.
-ProjectDefinitionDto? currentProjectDefinition() =>
+Future<ProjectDefinitionDto?> currentProjectDefinition() =>
     RustLib.instance.api.crateApiProjectCurrentProjectDefinition();
 
 /// Parse and validate a selected project without changing the active project.
-ProjectDefinitionDto validateProjectRoot({required String root}) =>
+Future<ProjectDefinitionDto> validateProjectRoot({required String root}) =>
     RustLib.instance.api.crateApiProjectValidateProjectRoot(root: root);
 
 /// Activate a validated project. This does not change the process cwd.
-ProjectActivationDto activateProject({required String root}) =>
+Future<ProjectActivationDto> activateProject({required String root}) =>
     RustLib.instance.api.crateApiProjectActivateProject(root: root);
 
 /// Persist one explicit source choice for a duplicate project tool id.
-ProjectActivationDto setProjectToolChoice({
+Future<ProjectActivationDto> setProjectToolChoice({
   required String root,
   required String toolId,
   required ProjectToolChoiceDto choice,
@@ -34,7 +45,8 @@ ProjectActivationDto setProjectToolChoice({
 );
 
 /// Return the desktop to the global registry and board scope.
-void closeProject() => RustLib.instance.api.crateApiProjectCloseProject();
+Future<void> closeProject() =>
+    RustLib.instance.api.crateApiProjectCloseProject();
 
 class ProjectActivationDto {
   final String root;
@@ -135,6 +147,19 @@ class ProjectDefinitionDto {
           boardCount == other.boardCount &&
           toolkits == other.toolkits &&
           conflicts == other.conflicts;
+}
+
+@freezed
+sealed class ProjectOpenDto with _$ProjectOpenDto {
+  const ProjectOpenDto._();
+
+  const factory ProjectOpenDto.needsChoices({
+    required ProjectDefinitionDto definition,
+  }) = ProjectOpenDto_NeedsChoices;
+  const factory ProjectOpenDto.activated({
+    required ProjectActivationDto activation,
+    ProjectDefinitionDto? definition,
+  }) = ProjectOpenDto_Activated;
 }
 
 enum ProjectToolChoiceDto { global, project }

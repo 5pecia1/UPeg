@@ -255,7 +255,7 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
     if (pin != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _projectChanged || _editingPin != pin) return;
-        ref.read(lastOutcomeProvider.notifier).hydrateForBoard(pin.$1);
+        ref.read(lastOutcomeProvider.notifier).ensurePinHydrated(pin);
         _adoptOutcome(ref.read(pinLastOutcomeProvider(pin)));
       });
     }
@@ -293,7 +293,7 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
     if (pin != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _projectChanged || _editingPin != pin) return;
-        ref.read(lastOutcomeProvider.notifier).hydrateForBoard(pin.$1);
+        ref.read(lastOutcomeProvider.notifier).ensurePinHydrated(pin);
         _adoptOutcome(ref.read(pinLastOutcomeProvider(pin)));
       });
     }
@@ -982,5 +982,13 @@ class _ExpandedModalPageState extends ConsumerState<ExpandedModalPage> {
   }
 
   @override
-  Widget build(BuildContext context) => _buildModalFrame(this, context);
+  Widget build(BuildContext context) {
+    final pin = _editingPin;
+    if (pin != null) {
+      ref.listen<PinOutcome?>(pinLastOutcomeProvider(pin), (_, next) {
+        _adoptOutcome(next);
+      });
+    }
+    return _buildModalFrame(this, context);
+  }
 }

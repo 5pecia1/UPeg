@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ratatui::layout::Rect;
 use upeg_core::ToolMeta;
 
@@ -18,7 +20,7 @@ use super::{handle_key, run_selected_tool};
 pub fn handle_mouse(
     state: &mut State,
     mouse: Mouse,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Rect,
 ) -> Effect {
     let layout = tui_layout(area);
@@ -174,7 +176,7 @@ pub fn handle_mouse(
 /// vertical scroll.
 fn route_scroll(
     state: &mut State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     layout: &super::super::grid::TuiLayout,
     column: u16,
     row: u16,

@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use image::{DynamicImage, GenericImageView, ImageEncoder, Pixel};
 
-use super::limits::{CappedBuffer, MAX_DECODED_BYTES, checked_pixel_area, image_decode_limits};
+use super::limits::{CappedBuffer, checked_pixel_area, image_decode_limits, over_cap_error};
 
 const JPEG_QUALITY: u8 = 90;
 const JPEG_BACKGROUND: image::Rgba<u8> = image::Rgba([u8::MAX, u8::MAX, u8::MAX, u8::MAX]);
@@ -54,34 +54,39 @@ pub(super) fn pixel_count(name: &str, bytes: &[u8]) -> Result<usize, String> {
     checked_pixel_area(name, width, height)
 }
 
-pub(super) fn encode(image: &DynamicImage, format: RasterFormat) -> Result<Vec<u8>, String> {
-    encode_with_limit(image, format, MAX_DECODED_BYTES)
-}
-
 pub(super) fn encode_with_limit(
-    image: &DynamicImage,
+    image: DynamicImage,
     format: RasterFormat,
     output_limit: usize,
 ) -> Result<Vec<u8>, String> {
+    let mut writer = CappedBuffer::new(output_limit, ENCODED_RASTER_LABEL);
+    encode(image, format, &mut writer)?;
+    if writer.exceeded() {
+        return Err(over_cap_error(ENCODED_RASTER_LABEL, output_limit));
+    }
+    Ok(writer.into_bytes())
+}
+
+fn encode(
+    image: DynamicImage,
+    format: RasterFormat,
+    writer: &mut CappedBuffer,
+) -> Result<(), String> {
     let (width, height) = image.dimensions();
     match format {
         RasterFormat::Png => {
-            let rgba = image.to_rgba8();
-            encode_png_rgba((width, height), rgba.as_raw(), output_limit)
+            let rgba = image.into_rgba8();
+            encode_png_rgba((width, height), rgba.as_raw(), writer)
         }
         RasterFormat::Jpeg => {
-            let mut writer = CappedBuffer::new(output_limit, ENCODED_RASTER_LABEL);
             let rgb = image::RgbImage::from_fn(width, height, |x, y| {
                 let mut background = JPEG_BACKGROUND;
                 background.blend(&image.get_pixel(x, y));
                 image::Rgb([background[0], background[1], background[2]])
             });
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, JPEG_QUALITY)
+            image::codecs::jpeg::JpegEncoder::new_with_quality(writer, JPEG_QUALITY)
                 .write_image(rgb.as_raw(), width, height, image::ExtendedColorType::Rgb8)
-                .map_err(|error| {
-                    format!("failed to encode {} output: {error}", format.mime_type())
-                })?;
-            Ok(writer.into_bytes())
+                .map_err(|error| format!("failed to encode {} output: {error}", format.mime_type()))
         }
     }
 }
@@ -90,7 +95,8 @@ pub(super) fn encode_rgba(
     dimensions: (u32, u32),
     rgba: &[u8],
     format: RasterFormat,
-) -> Result<Vec<u8>, String> {
+    writer: &mut CappedBuffer,
+) -> Result<(), String> {
     let (width, height) = dimensions;
     let expected_bytes = checked_pixel_area("rendered raster", width, height)?
         .checked_mul(RGBA8_BYTES_PER_PIXEL)
@@ -99,12 +105,12 @@ pub(super) fn encode_rgba(
         return Err(format!("invalid rendered page dimensions {width}x{height}"));
     }
     match format {
-        RasterFormat::Png => encode_png_rgba(dimensions, rgba, MAX_DECODED_BYTES),
+        RasterFormat::Png => encode_png_rgba(dimensions, rgba, writer),
         RasterFormat::Jpeg => {
             let image = image::RgbaImage::from_raw(width, height, rgba.to_vec())
                 .map(DynamicImage::ImageRgba8)
                 .ok_or_else(|| format!("invalid rendered page dimensions {width}x{height}"))?;
-            encode(&image, RasterFormat::Jpeg)
+            encode(image, RasterFormat::Jpeg, writer)
         }
     }
 }
@@ -112,19 +118,17 @@ pub(super) fn encode_rgba(
 fn encode_png_rgba(
     dimensions: (u32, u32),
     rgba: &[u8],
-    output_limit: usize,
-) -> Result<Vec<u8>, String> {
+    writer: &mut CappedBuffer,
+) -> Result<(), String> {
     let (width, height) = dimensions;
-    let mut writer = CappedBuffer::new(output_limit, ENCODED_RASTER_LABEL);
-    image::codecs::png::PngEncoder::new(&mut writer)
+    image::codecs::png::PngEncoder::new(writer)
         .write_image(rgba, width, height, image::ExtendedColorType::Rgba8)
         .map_err(|error| {
             format!(
                 "failed to encode {} output: {error}",
                 RasterFormat::Png.mime_type()
             )
-        })?;
-    Ok(writer.into_bytes())
+        })
 }
 
 fn sniff(name: &str, bytes: &[u8]) -> Result<RasterFormat, String> {

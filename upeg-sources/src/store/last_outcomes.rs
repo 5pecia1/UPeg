@@ -10,7 +10,7 @@
 //! JSON (the FRB layer owns the entry shape). The `truncated` field remains
 //! for legacy rows produced by older releases; new writes never truncate.
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use super::schema::LAST_OUTCOMES_TABLE;
 use super::{Store, StoreError, epoch_millis_now};
@@ -45,6 +45,21 @@ pub struct LastOutcomeRecord {
     pub error_code: Option<String>,
     pub error_message: Option<String>,
     pub updated_at_ms: i64,
+}
+
+fn last_outcome_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LastOutcomeRecord> {
+    Ok(LastOutcomeRecord {
+        pin_id: row.get(0)?,
+        tool_id: row.get(1)?,
+        ok: row.get(2)?,
+        primary_output_id: row.get(3)?,
+        outputs_json: row.get(4)?,
+        truncated: row.get(5)?,
+        error_code: row.get(6)?,
+        error_message: row.get(7)?,
+        updated_at_ms: row.get(8)?,
+        args_json: row.get(9)?,
+    })
 }
 
 impl Store {
@@ -102,21 +117,25 @@ impl Store {
              FROM {LAST_OUTCOMES_TABLE} WHERE board_key = ?1 ORDER BY pin_id"
         );
         let mut stmt = self.connection().prepare(&sql)?;
-        let rows = stmt.query_map([board_key], |row| {
-            Ok(LastOutcomeRecord {
-                pin_id: row.get(0)?,
-                tool_id: row.get(1)?,
-                ok: row.get(2)?,
-                primary_output_id: row.get(3)?,
-                outputs_json: row.get(4)?,
-                truncated: row.get(5)?,
-                error_code: row.get(6)?,
-                error_message: row.get(7)?,
-                updated_at_ms: row.get(8)?,
-                args_json: row.get(9)?,
-            })
-        })?;
+        let rows = stmt.query_map([board_key], last_outcome_row)?;
         rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    /// Load one placement without materializing other potentially large results.
+    pub fn load_last_outcome(
+        &self,
+        board_key: &str,
+        pin_id: &str,
+    ) -> Result<Option<LastOutcomeRecord>, StoreError> {
+        let sql = format!(
+            "SELECT pin_id, tool_id, ok, primary_output_id, outputs_json, truncated, \
+                    error_code, error_message, updated_at, args_json \
+             FROM {LAST_OUTCOMES_TABLE} WHERE board_key = ?1 AND pin_id = ?2"
+        );
+        self.connection()
+            .query_row(&sql, params![board_key, pin_id], last_outcome_row)
+            .optional()
             .map_err(StoreError::from)
     }
 

@@ -15,6 +15,11 @@ library;
 import 'package:flutter/widgets.dart';
 
 abstract class IframePlatformView {
+  static void setVisible(String viewType, bool visible) {}
+  static void forget(String viewType) {}
+
+  static bool get supportsCredentialless => false;
+
   /// Registers a platform view factory under [viewType] that mounts an
   /// `<iframe src="$url">`. Desktop builds must never reach here.
   ///
@@ -25,6 +30,7 @@ abstract class IframePlatformView {
     String viewType,
     String url, {
     void Function()? onLoad,
+    bool credentialless = false,
   }) {
     throw UnsupportedError(
       'IframePlatformView.registerIframeView is web-only; '

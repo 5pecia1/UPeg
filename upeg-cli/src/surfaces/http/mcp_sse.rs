@@ -60,6 +60,7 @@
 //! this one's forty lines of accounting.
 
 use std::convert::Infallible;
+use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -70,17 +71,20 @@ use std::time::Duration;
 use axum::{
     Json,
     body::Body,
+    extract::State,
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 use tokio::time::{Interval, MissedTickBehavior, interval};
 use upeg_core::{BoardKey, Principal};
-use upeg_runtime::{CancellationToken, with_cancellation};
 
 use crate::infrastructure::mcp_imports::{self, McpImportPhase};
+use crate::surfaces::http::HttpState;
 use crate::surfaces::http::cancel_on_drop::CancelOnDrop;
+use crate::surfaces::http::work::WorkSlot;
 use crate::surfaces::mcp::{self, LogLevelGate, McpLogWriter, McpNotificationSink};
 
 // === SSE framing ===
@@ -412,6 +416,9 @@ impl FrameSender {
     /// reads to the end is entitled to its response and to the full drop
     /// count.
     fn finish(&self, frame: &Value) {
+        if self.sender.is_closed() {
+            return;
+        }
         self.flush_dropped();
         let event = sse_event(frame);
         let bytes = event.len();
@@ -462,6 +469,10 @@ impl McpNotificationSink for FrameSender {
     fn emit(&self, frame: &Value) {
         let _ = self.offer(frame);
     }
+
+    fn is_closed(&self) -> bool {
+        self.sender.is_closed()
+    }
 }
 
 /// Answer a `/mcp` request with an SSE stream: the running tool's output
@@ -478,6 +489,7 @@ impl McpNotificationSink for FrameSender {
 /// (`surfaces/http/rpc.rs`), and the Chain approval gate decides against
 /// it.
 pub(super) fn streamed_response(
+    slot: WorkSlot,
     request: Value,
     caller: Principal,
     board: Option<BoardKey>,
@@ -485,13 +497,11 @@ pub(super) fn streamed_response(
 ) -> Response {
     let (frames, receiver, budget) = frame_queue();
     let log = McpLogWriter::with_level(Arc::new(frames.clone()), session_gate(session.as_ref()));
-    let cancellation = CancellationToken::new();
-    let dispatch_cancellation = cancellation.clone();
-    tokio::task::spawn_blocking(move || {
-        let response = with_cancellation(dispatch_cancellation, || {
-            mcp::handle_with_log(request, caller, board.as_ref(), Some(&log))
-        });
-        if let Some(response) = response {
+    let (cancellation, _job) = slot.spawn(move |cancel| {
+        let response = super::handle_http_frame(request, caller, board.as_ref(), &log);
+        if let Some(response) = response
+            && !cancel.is_cancelled()
+        {
             frames.finish(&response);
         }
     });
@@ -499,7 +509,7 @@ pub(super) fn streamed_response(
         receiver,
         budget,
         keepalive: keepalive_timer(),
-        cancellation: CancelOnDrop::new(cancellation),
+        cancellation,
     }))
 }
 
@@ -557,7 +567,7 @@ impl futures_core::Stream for SseEvents {
 /// `406` rather than a JSON body when the client did not ask for a
 /// stream: there is no other representation of this resource to fall
 /// back to, and answering something else would hide the mistake.
-pub(super) async fn mcp_events(headers: HeaderMap) -> Response {
+pub(super) async fn mcp_events(State(state): State<HttpState>, headers: HeaderMap) -> Response {
     if response_shape(&headers) != ResponseShape::EventStream {
         return (
             StatusCode::NOT_ACCEPTABLE,
@@ -565,7 +575,7 @@ pub(super) async fn mcp_events(headers: HeaderMap) -> Response {
         )
             .into_response();
     }
-    sse_response(Body::from_stream(McpEventStream::new()))
+    sse_response(Body::from_stream(McpEventStream::new(state.shutdown)))
 }
 
 /// Does this phase transition mean the tool list may have changed?
@@ -584,13 +594,21 @@ const fn changes_tool_list(phase: McpImportPhase) -> bool {
 struct McpEventStream {
     phases: mcp_imports::PhaseSubscription,
     keepalive: Interval,
+    shutdown: Pin<Box<dyn Future<Output = ()> + Send>>,
 }
 
 impl McpEventStream {
-    fn new() -> Self {
+    fn new(shutdown: Option<watch::Receiver<bool>>) -> Self {
         Self {
             phases: mcp_imports::subscribe_phase_changes(),
             keepalive: keepalive_timer(),
+            shutdown: Box::pin(async move {
+                if let Some(mut shutdown) = shutdown {
+                    let _ = shutdown.wait_for(|stopping| *stopping).await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            }),
         }
     }
 }
@@ -600,6 +618,9 @@ impl futures_core::Stream for McpEventStream {
 
     fn poll_next(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = self.get_mut();
+        if this.shutdown.as_mut().poll(context).is_ready() {
+            return Poll::Ready(None);
+        }
         loop {
             match this.phases.poll_recv(context) {
                 // A transition nobody has to hear about — keep draining

@@ -191,6 +191,8 @@ class WebViewPanel extends StatelessWidget {
     this.viewportSize,
     this.onControllerReady,
     this.debugTargetOverride,
+    this.transformToolsEmbed = false,
+    this.showTransformToolsLink = true,
     super.key,
   });
 
@@ -216,11 +218,19 @@ class WebViewPanel extends StatelessWidget {
   /// default) defers to [`webViewTargetResolver`].
   final WebViewTarget? debugTargetOverride;
 
+  /// True only for the built-in passive Transform.tools pin.
+  final bool transformToolsEmbed;
+  final bool showTransformToolsLink;
+
   @override
   Widget build(BuildContext context) {
     final target = debugTargetOverride ?? webViewTargetResolver();
     return switch (target) {
-      _WebViewTargetWeb() => _IframeWithTimeout(url: resolution.url),
+      _WebViewTargetWeb() => _IframeWithTimeout(
+        url: resolution.url,
+        transformToolsEmbed: transformToolsEmbed,
+        showTransformToolsLink: showTransformToolsLink,
+      ),
       _WebViewTargetInApp() => _InAppWebView(
         url: resolution.url,
         userAgent: userAgent,
@@ -326,9 +336,21 @@ class _InAppWebViewState extends State<_InAppWebView> {
   }
 }
 
+const _transformToolsUrl = 'https://transform.tools/json-to-typescript';
+
+@visibleForTesting
+bool Function() credentiallessSupported = () =>
+    IframePlatformView.supportsCredentialless;
+
 class _IframeWithTimeout extends ConsumerStatefulWidget {
-  const _IframeWithTimeout({required this.url});
+  const _IframeWithTimeout({
+    required this.url,
+    required this.transformToolsEmbed,
+    required this.showTransformToolsLink,
+  });
   final String url;
+  final bool transformToolsEmbed;
+  final bool showTransformToolsLink;
 
   @override
   ConsumerState<_IframeWithTimeout> createState() => _IframeWithTimeoutState();
@@ -336,7 +358,11 @@ class _IframeWithTimeout extends ConsumerStatefulWidget {
 
 class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
   late IframeLoadObserver _observer;
-  late String _viewType;
+  String? _viewType;
+
+  bool get _isTransformTools =>
+      widget.transformToolsEmbed && widget.url == _transformToolsUrl;
+  bool get _canEmbed => !_isTransformTools || credentiallessSupported();
   IframeLoadState _state = const IframeLoading();
   StreamSubscription<IframeLoadState>? _sub;
 
@@ -348,20 +374,26 @@ class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
       if (!mounted) return;
       setState(() => _state = next);
     });
-    _viewType = _registerIframe();
+    _viewType = _canEmbed ? _registerIframe() : null;
   }
 
   String _registerIframe() {
-    return embedIframeFactory.register(
-      widget.url,
-      onLoad: _observer.notifyLoaded,
-    );
+    return _isTransformTools
+        ? embedIframeFactory.registerCredentialless(
+            widget.url,
+            onLoad: _observer.notifyLoaded,
+          )
+        : embedIframeFactory.register(
+            widget.url,
+            onLoad: _observer.notifyLoaded,
+          );
   }
 
   @override
   void didUpdateWidget(_IframeWithTimeout oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.url != oldWidget.url) {
+    if (widget.url != oldWidget.url ||
+        widget.transformToolsEmbed != oldWidget.transformToolsEmbed) {
       _sub?.cancel();
       _observer.dispose();
       _state = const IframeLoading();
@@ -370,12 +402,18 @@ class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
         if (!mounted) return;
         setState(() => _state = next);
       });
-      _viewType = _registerIframe();
+      if (_viewType case final oldViewType?) {
+        IframePlatformView.forget(oldViewType);
+      }
+      _viewType = _canEmbed ? _registerIframe() : null;
     }
   }
 
   @override
   void dispose() {
+    if (_viewType case final viewType?) {
+      IframePlatformView.forget(viewType);
+    }
     _sub?.cancel();
     _observer.dispose();
     super.dispose();
@@ -390,10 +428,40 @@ class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
+    if (_isTransformTools && _viewType != null) {
+      // Keep the frame connected while hiding it under a covering route so
+      // its in-progress editor state survives opening another surface.
+      IframePlatformView.setVisible(
+        _viewType!,
+        ModalRoute.of(context)?.isCurrent != false,
+      );
+    }
+    if (_isTransformTools) {
+      return Column(
+        key: const Key('webview-panel-iframe'),
+        children: [
+          Expanded(
+            child: _viewType != null
+                ? IframePlatformView.buildEmbedView(_viewType!)
+                : const SizedBox.expand(),
+          ),
+          if (widget.showTransformToolsLink)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const Key('webview-panel-open-externally'),
+                onPressed: _openExternally,
+                child: Text(t(ref, 'embed.open_externally')),
+              ),
+            ),
+        ],
+      );
+    }
     return Stack(
       key: const Key('webview-panel-iframe'),
       children: [
-        Positioned.fill(child: IframePlatformView.buildEmbedView(_viewType)),
+        if (_viewType case final viewType?)
+          Positioned.fill(child: IframePlatformView.buildEmbedView(viewType)),
         if (_state is IframeTimeout)
           Positioned(
             top: 0,

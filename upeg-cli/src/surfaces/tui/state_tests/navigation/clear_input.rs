@@ -17,7 +17,7 @@ fn ctrl_u_in_form_clears_focused_field() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: string_form("input", "0xff", true),
         },
         ..fresh()

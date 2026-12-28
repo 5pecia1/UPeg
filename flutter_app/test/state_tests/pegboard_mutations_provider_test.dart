@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +30,7 @@ ProviderContainer makeContainer(List<Override> overrides) {
           argsJson,
         }) {},
       ),
-      lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+      lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
       ...overrides,
     ],
   );
@@ -37,6 +39,72 @@ ProviderContainer makeContainer(List<Override> overrides) {
 }
 
 void main() {
+  test(
+    'pin removal cannot cross a project transition while waiting for a write',
+    () async {
+      final write = Completer<void>();
+      var removed = false;
+      final container = ProviderContainer(
+        overrides: [
+          lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
+          lastOutcomePersistProvider.overrideWithValue(
+            ({
+              required boardKey,
+              required pinId,
+              required toolId,
+              required result,
+              argsJson,
+            }) => write.future,
+          ),
+          removePinMutatorProvider.overrideWithValue((_, _) => removed = true),
+        ],
+      );
+      addTearDown(container.dispose);
+      final outcomes = container.read(lastOutcomeProvider.notifier);
+      outcomes.record(
+        _first,
+        _tool,
+        const CanonicalToolResult(ok: true, outputs: []),
+      );
+      final removing = container.read(pegboardMutationsProvider).remove(_first);
+      outcomes.beginContextChange();
+      outcomes.endContextChange(committed: true);
+      write.complete();
+      await removing;
+      expect(removed, isFalse);
+    },
+  );
+
+  test('remove succeeds after an outcome write fails', () async {
+    var removed = false;
+    final container = ProviderContainer(
+      overrides: [
+        lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
+        lastOutcomePersistProvider.overrideWithValue(
+          ({
+            required boardKey,
+            required pinId,
+            required toolId,
+            required result,
+            argsJson,
+          }) => throw StateError('quota'),
+        ),
+        removePinMutatorProvider.overrideWithValue((_, _) => removed = true),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(lastOutcomeProvider.notifier)
+        .record(
+          _first,
+          _tool,
+          const CanonicalToolResult(ok: true, outputs: []),
+        );
+    await container.read(pegboardMutationsProvider).remove(_first);
+    expect(removed, isTrue);
+    expect(container.read(pinLastOutcomeProvider(_first)), isNull);
+  });
+
   test('pin mutation refreshes Board and union tag snapshots', () async {
     var pins = 1;
     final container = makeContainer([

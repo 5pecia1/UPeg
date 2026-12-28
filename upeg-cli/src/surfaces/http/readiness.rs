@@ -23,6 +23,18 @@ pub(super) async fn tool_readiness(
     headers: HeaderMap,
 ) -> Response {
     let surface = origin_surface_from_headers(&state, &headers);
+    state
+        .queries
+        .respond(move |_| readiness_response(&id, query, &headers, surface))
+        .await
+}
+
+fn readiness_response(
+    id: &str,
+    query: ReadinessQuery,
+    headers: &HeaderMap,
+    surface: Surface,
+) -> Response {
     let board = match query.board {
         Some(board) => match upeg_core::BoardKey::parse(&board) {
             Ok(board) => Some(board),
@@ -37,24 +49,24 @@ pub(super) async fn tool_readiness(
         if upeg_sources::pegboard::board_placement_on_surface_in(
             &state,
             board.as_str(),
-            &id,
+            id,
             surface,
         )
         .is_none()
         {
             return not_found_response("board tool", &format!("{board}/{id}")).into_response();
         }
-    } else if upeg_runtime::toolbox_tool(&id).is_none_or(|meta| !meta.is_on_surface(surface)) {
-        return not_found_response("tool", &id).into_response();
+    } else if upeg_runtime::toolbox_tool(id).is_none_or(|meta| !meta.is_on_surface(surface)) {
+        return not_found_response("tool", id).into_response();
     }
-    let working_directory = match working_directory(&headers, surface) {
+    let working_directory = match working_directory(headers, surface) {
         Ok(directory) => directory,
         Err(message) => {
             return (StatusCode::BAD_REQUEST, Json(json!({ "error": message }))).into_response();
         }
     };
     match crate::app::tool_readiness::inspect_tool_readiness_at(
-        &id,
+        id,
         board.as_ref(),
         working_directory,
     ) {

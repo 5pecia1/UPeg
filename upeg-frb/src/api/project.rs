@@ -50,6 +50,61 @@ pub struct ProjectActivationDto {
     pub conflicts: Vec<ProjectConflictDto>,
 }
 
+/// Result of an atomic project open attempt.
+#[derive(Debug, Clone)]
+#[flutter_rust_bridge::frb(non_opaque)]
+pub enum ProjectOpenDto {
+    NeedsChoices {
+        definition: ProjectDefinitionDto,
+    },
+    Activated {
+        activation: ProjectActivationDto,
+        definition: Option<ProjectDefinitionDto>,
+    },
+}
+
+/// Open a project or return unresolved conflicts without changing context.
+#[expect(
+    clippy::implicit_hasher,
+    reason = "FRB requires a concrete map type at the generated API boundary"
+)]
+pub fn open_project(
+    root: String,
+    choices: std::collections::HashMap<String, ProjectToolChoiceDto>,
+) -> Result<ProjectOpenDto, FrbError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let choices: Vec<_> = choices
+            .into_iter()
+            .map(|(id, choice)| (id, choice.into()))
+            .collect();
+        match upeg_sources::project::open_project(std::path::Path::new(&root), &choices)
+            .map_err(project_error)?
+        {
+            upeg_sources::project::ProjectOpenResult::NeedsChoices(definition) => {
+                Ok(ProjectOpenDto::NeedsChoices {
+                    definition: definition.into(),
+                })
+            }
+            upeg_sources::project::ProjectOpenResult::Activated {
+                activation,
+                definition,
+            } => Ok(ProjectOpenDto::Activated {
+                activation: activation.into(),
+                definition: definition.map(ProjectDefinitionDto::from),
+            }),
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (root, choices);
+        Err(FrbError::Validation {
+            field: "project".into(),
+            reason: "project folders are unavailable in the browser".into(),
+        })
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn project_error(error: upeg_sources::project::ProjectError) -> FrbError {
     FrbError::Validation {
@@ -121,11 +176,7 @@ impl From<upeg_sources::project::ProjectActivation> for ProjectActivationDto {
         Self {
             root: value.root.display().to_string(),
             name: value.name,
-            loaded_tool_ids: value
-                .loaded_tool_ids
-                .into_iter()
-                .map(str::to_string)
-                .collect(),
+            loaded_tool_ids: value.loaded_tool_ids,
             failed: value
                 .failed
                 .into_iter()
@@ -141,24 +192,22 @@ impl From<upeg_sources::project::ProjectActivation> for ProjectActivationDto {
 }
 
 /// Current active project, if the desktop has explicitly opened one.
-#[flutter_rust_bridge::frb(sync)]
 pub fn current_project_definition() -> Option<ProjectDefinitionDto> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        return upeg_sources::project::current_project_definition().map(ProjectDefinitionDto::from);
+        upeg_sources::project::current_project_definition().map(ProjectDefinitionDto::from)
     }
     #[cfg(target_arch = "wasm32")]
     None
 }
 
 /// Parse and validate a selected project without changing the active project.
-#[flutter_rust_bridge::frb(sync)]
 pub fn validate_project_root(root: String) -> Result<ProjectDefinitionDto, FrbError> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        return upeg_sources::project::validate_project_root(std::path::Path::new(&root))
+        upeg_sources::project::validate_project_root(std::path::Path::new(&root))
             .map(ProjectDefinitionDto::from)
-            .map_err(project_error);
+            .map_err(project_error)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -171,13 +220,12 @@ pub fn validate_project_root(root: String) -> Result<ProjectDefinitionDto, FrbEr
 }
 
 /// Activate a validated project. This does not change the process cwd.
-#[flutter_rust_bridge::frb(sync)]
 pub fn activate_project(root: String) -> Result<ProjectActivationDto, FrbError> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        return upeg_sources::project::activate_project(std::path::Path::new(&root))
+        upeg_sources::project::activate_project(std::path::Path::new(&root))
             .map(ProjectActivationDto::from)
-            .map_err(project_error);
+            .map_err(project_error)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -190,7 +238,6 @@ pub fn activate_project(root: String) -> Result<ProjectActivationDto, FrbError> 
 }
 
 /// Persist one explicit source choice for a duplicate project tool id.
-#[flutter_rust_bridge::frb(sync)]
 pub fn set_project_tool_choice(
     root: String,
     tool_id: String,
@@ -198,13 +245,13 @@ pub fn set_project_tool_choice(
 ) -> Result<ProjectActivationDto, FrbError> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        return upeg_sources::project::set_project_tool_choice(
+        upeg_sources::project::set_project_tool_choice(
             std::path::Path::new(&root),
             &tool_id,
             choice.into(),
         )
         .map(ProjectActivationDto::from)
-        .map_err(project_error);
+        .map_err(project_error)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -217,11 +264,10 @@ pub fn set_project_tool_choice(
 }
 
 /// Return the desktop to the global registry and board scope.
-#[flutter_rust_bridge::frb(sync)]
 pub fn close_project() -> Result<(), FrbError> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        return upeg_sources::project::close_project().map_err(project_error);
+        upeg_sources::project::close_project().map_err(project_error)
     }
     #[cfg(target_arch = "wasm32")]
     Ok(())

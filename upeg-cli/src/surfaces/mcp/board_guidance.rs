@@ -167,7 +167,7 @@ pub(super) fn tools_list_in(
             .into_iter()
             .filter(|(_, tool)| tool.id != crate::board_agent::BOARD_CONTEXT_TOOL)
             .map(|(placement, tool)| {
-                crate::board_agent::board_tool_json(tool, placement.args_preset.as_ref())
+                crate::board_agent::board_tool_json(&tool, placement.args_preset.as_ref())
             })
             .collect();
     if surface == Surface::Mcp {
@@ -224,7 +224,7 @@ fn board_method_not_found(
     let pinned =
         upeg_sources::pegboard::board_entries_on_surface_in(state, board.as_str(), None, surface)
             .into_iter()
-            .map(|(_, tool)| tool.id)
+            .map(|(_, tool)| tool.id.clone())
             .collect::<Vec<_>>();
     let hint = if pinned.is_empty() {
         String::new()

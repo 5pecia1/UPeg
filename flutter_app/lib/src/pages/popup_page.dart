@@ -408,7 +408,7 @@ class _PopupFooter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.upeg;
     final version = ref.watch(
-      statusSnapshotProvider.select((s) => s.buildVersion),
+      statusSnapshotProvider.select((s) => s?.buildVersion),
     );
     return Align(
       alignment: Alignment.centerRight,
@@ -417,7 +417,7 @@ class _PopupFooter extends ConsumerWidget {
         children: [
           const DesktopUpdateButton(),
           Text(
-            'v$version',
+            version == null ? '' : 'v$version',
             style: TextStyle(
               fontFamily: upegMonoFontFamily,
               fontFamilyFallback: upegMonoFontFamilyFallback,

@@ -240,7 +240,16 @@ def download_guide(document: dict) -> str:
     archive_instructions = 'Use the CLI archives below for a manual installation of this release.'
     if cli[-1][2] in names:
         archive_instructions = 'For Windows or a manual installation of this release, use the CLI archive below.'
-    availability = ['This release has packages for macOS and Linux.', ''] if full_profile_for_tag(tag) == 'linux-macos' else []
+    availability = []
+    if full_profile_for_tag(tag) == 'linux-macos':
+        availability = ['This release has packages for macOS and Linux.', '']
+    if tag == 'v0.7.15':
+        availability = [
+            'This release has packages for macOS and Linux.',
+            'For Windows, use the '
+            '[v0.7.14 downloads](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).',
+            '',
+        ]
 
     def table(rows: tuple) -> list[str]:
         lines = ['| Platform | Download | SHA-256 |', '| --- | --- | --- |']

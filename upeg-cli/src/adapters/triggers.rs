@@ -106,7 +106,7 @@ pub fn format_list(json: bool) -> String {
     let mut out = String::new();
     for trigger in triggers {
         let row: [&str; TRIGGER_LIST_COLUMNS] = [
-            trigger.tool_id,
+            &trigger.tool_id,
             &trigger.source,
             if upeg_runtime::trigger_source_has_builtin_runtime(&trigger.source) {
                 HOST_SUPPORTED_FIELD
@@ -161,13 +161,13 @@ fn dispatch_fired(
     args: serde_json::Value,
     active_board: Option<&str>,
 ) -> TriggerOutcome {
-    let mut args = apply_cli_execution_context(args, active_board, trigger.tool_id);
+    let mut args = apply_cli_execution_context(args, active_board, &trigger.tool_id);
     args = apply_trigger_context(args, &fired_label(trigger));
-    let outcome = match crate::app::cli_surface_error(trigger.tool_id) {
+    let outcome = match crate::app::cli_surface_error(&trigger.tool_id) {
         Some(message) => {
             dispatch::Outcome::Failure(dispatch::dispatch_failure("surface_error", message))
         }
-        None => dispatch::dispatch_tool(trigger.tool_id, &args),
+        None => dispatch::dispatch_tool(&trigger.tool_id, &args),
     };
     match outcome {
         dispatch::Outcome::Success(success) => TriggerOutcome::Fired {
@@ -384,7 +384,7 @@ mod tests {
         condition: Option<&str>,
     ) -> TriggerBinding {
         TriggerBinding {
-            tool_id,
+            tool_id: tool_id.to_owned(),
             source: source.as_str().to_string(),
             condition: condition.map(str::to_string),
         }
@@ -544,12 +544,12 @@ mod tests {
             TOOL_ID,
             vec![
                 TriggerBinding {
-                    tool_id: TOOL_ID,
+                    tool_id: TOOL_ID.to_owned(),
                     source: TriggerSource::Clipboard.as_str().to_string(),
                     condition: None,
                 },
                 TriggerBinding {
-                    tool_id: TOOL_ID,
+                    tool_id: TOOL_ID.to_owned(),
                     source: TriggerSource::File.as_str().to_string(),
                     condition: Some("/tmp/demo.txt".to_string()),
                 },
@@ -661,7 +661,7 @@ mod tests {
     #[test]
     fn retired_typing_source_is_reported_as_unknown() {
         let trigger = upeg_runtime::TriggerBinding {
-            tool_id: "demo.tool",
+            tool_id: "demo.tool".to_owned(),
             source: "typing".to_string(),
             condition: None,
         };

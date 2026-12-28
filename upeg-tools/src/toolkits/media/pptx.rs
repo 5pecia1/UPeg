@@ -43,7 +43,7 @@ pub fn pptx_extract_images(input: &FileValue) -> Result<String, String> {
 
 /// Core of [`pptx_extract_images`]: unzip the input bytes, collect the
 /// `ppt/media/*` images, and repack them into a fresh in-memory zip.
-fn pptx_extract_images_to_file(input: &FileValue) -> Result<FileValue, String> {
+pub(crate) fn pptx_extract_images_to_file(input: &FileValue) -> Result<FileValue, String> {
     let bytes = file_input_bytes(input)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|e| format!("could not read PPTX archive: {e}"))?;

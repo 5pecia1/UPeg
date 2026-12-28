@@ -52,8 +52,8 @@ pub struct LaunchIntentDto {
 pub fn parse_launch_intent(uri: String) -> Option<LaunchIntentDto> {
     let launch = desktop_launch_from_url_maybe(&uri)?;
     Some(LaunchIntentDto {
-        board: launch.board.map(str::to_string),
-        tool: launch.tool.map(|t| t.to_string()),
+        board: launch.board,
+        tool: launch.tool,
         input_json: launch.input,
     })
 }

@@ -297,7 +297,7 @@ fn assert_input_value_error(error: InputValueError, expected_name: &str) -> Inpu
     error
 }
 
-fn load_runtime_fixture(fixture: &TempFixture) -> &'static upeg_core::ToolMeta {
+fn load_runtime_fixture(fixture: &TempFixture) -> std::sync::Arc<upeg_core::ToolMeta> {
     let outcome = upeg_loader::load_and_register_dir_verbose(&fixture.dir);
     assert_eq!(
         outcome.failed.len(),

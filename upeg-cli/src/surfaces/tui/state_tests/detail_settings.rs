@@ -93,7 +93,7 @@ fn typing_in_form_appends_to_focused_field() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: string_form("input", "", true),
         },
         ..State::default()
@@ -115,7 +115,7 @@ fn backspace_in_form_removes_last_char() {
     let mut s = State {
         cursor: 0,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: string_form("input", "abc", false),
         },
         ..State::default()
@@ -135,7 +135,7 @@ fn enter_in_form_triggers_run() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: string_form("input", "0xff", true),
         },
         ..State::default()
@@ -156,7 +156,7 @@ fn esc_in_form_returns_to_list() {
     let mut s = State {
         cursor: 1,
         view: View::Form {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             form: TuiFormState::new(InputSpec::empty()),
         },
         ..State::default()

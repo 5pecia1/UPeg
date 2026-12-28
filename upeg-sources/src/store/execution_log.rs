@@ -166,16 +166,15 @@ impl Store {
     /// Recent-tool search signals: unique `tool_id`s ordered newest first
     /// (by `started_at_ms`, insertion order breaking ties), ranked from 0.
     pub fn recent_execution_search_signals(&self) -> Result<SearchSignals, StoreError> {
+        // The (tool_id, started_at_ms) index lets SQLite seek to each
+        // tool's newest row, with rowid descending breaking timestamp ties.
         let sql = format!(
-            "SELECT tool_id FROM ( \
-               SELECT tool_id, started_at_ms, id, \
-                      ROW_NUMBER() OVER ( \
-                        PARTITION BY tool_id \
-                        ORDER BY started_at_ms DESC, id DESC \
-                      ) AS newest_rank \
-               FROM {EXECUTION_LOG_TABLE} \
-             ) WHERE newest_rank = 1 \
-             ORDER BY started_at_ms DESC, id DESC"
+            "SELECT latest.tool_id FROM (SELECT DISTINCT tool_id FROM {EXECUTION_LOG_TABLE}) AS keys \
+             JOIN {EXECUTION_LOG_TABLE} AS latest ON latest.id = ( \
+               SELECT id FROM {EXECUTION_LOG_TABLE} AS history \
+               WHERE history.tool_id = keys.tool_id \
+               ORDER BY started_at_ms DESC, id DESC LIMIT 1 \
+             ) ORDER BY latest.started_at_ms DESC, latest.id DESC"
         );
         let mut stmt = self.connection().prepare(&sql)?;
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;

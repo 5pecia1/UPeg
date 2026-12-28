@@ -80,7 +80,7 @@ pub struct ImportOutcome {
 
 impl ImportOutcome {
     /// Namespaced ids of the tools that actually registered.
-    pub fn registered_ids(&self) -> &[&'static str] {
+    pub fn registered_ids(&self) -> &[String] {
         self.registration.ids()
     }
 }

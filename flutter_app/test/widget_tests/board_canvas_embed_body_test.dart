@@ -113,6 +113,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(
+        tester
+            .widget<WebViewPanel>(find.byType(WebViewPanel))
+            .transformToolsEmbed,
+        isTrue,
+      );
+
       // Webview is mounted INSIDE the pin tile.
       expect(
         find.byKey(const Key('webview-panel-inappwebview')),

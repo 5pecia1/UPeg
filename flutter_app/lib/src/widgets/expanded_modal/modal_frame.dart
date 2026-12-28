@@ -10,6 +10,9 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
   ref.watch(toolsProvider);
   final tokens = context.upeg;
   final tool = widget.tool;
+  final toolkitState = ref.watch(
+    toolkitRuntimeProvider.select((states) => states[tool.toolkit]),
+  );
   final toolId = ToolId.parse(tool.id);
   final isEnglish = ref.watch(localeProvider) == LocaleDto.en;
   final webEntry = state.widget.webEntry;
@@ -244,9 +247,7 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                                         ) when hostAttachCanSolve(reason))
                                       const HostPairingButton(),
                                   ExternalReadinessPanel(tool: tool),
-                                  if (ref.watch(
-                                        toolkitRuntimeProvider,
-                                      )[tool.toolkit]
+                                  if (toolkitState
                                       case ToolkitRuntimeDownloading(
                                         :final retrying,
                                       ))
@@ -258,14 +259,17 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                                             : 'desktop.status.toolkit_downloading',
                                       ),
                                     )
-                                  else if (ref.watch(
-                                        toolkitRuntimeProvider,
-                                      )[tool.toolkit]
-                                      case ToolkitRuntimeUnavailable(
-                                        :final message,
+                                  else if (toolkitState
+                                      case ToolkitRuntimeActive(
+                                        :final messageKey,
                                       ))
+                                    _ToolDescription(t(ref, messageKey))
+                                  else if (toolkitState
+                                      case ToolkitRuntimeUnavailable(
+                                        :final kind,
+                                      ) when kind.canRetryDownload)
                                     _ToolDescription(
-                                      '$message ${t(ref, 'toolkit.retry_run')}',
+                                      '${t(ref, kind.messageKey)} ${t(ref, 'toolkit.retry_run')}',
                                     ),
                                   ExcludeFocus(
                                     excluding: state._pinPending,

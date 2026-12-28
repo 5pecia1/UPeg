@@ -103,14 +103,15 @@ fn dispatch_registered_returns_unimplemented_for_tool_without_dispatcher() {
     // dispatcher must surface as `Unimplemented`, not `NotFound`.
     let id = "test.dispatch_registered.no_handler";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -120,8 +121,8 @@ fn dispatch_registered_returns_unimplemented_for_tool_without_dispatcher() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     assert!(matches!(
         dispatch_registered(id, &json!({})),

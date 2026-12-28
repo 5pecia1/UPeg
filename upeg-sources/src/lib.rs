@@ -38,7 +38,7 @@ pub use source_freshness::{LoadedSourcesError, validate_loaded_sources};
 pub use sources::{
     DirectoryStatus, McpImportLoad, ProjectManifestLoad, RuntimeSourceConfig, RuntimeSourceDirs,
     RuntimeSourceReport, load_local_runtime_sources, load_mcp_imports_for_host,
-    mcp_import_reexport_policy, survey_runtime_source_dirs,
+    load_mcp_imports_until_shutdown, mcp_import_reexport_policy, survey_runtime_source_dirs,
 };
 
 pub type McpImportRegistration = (

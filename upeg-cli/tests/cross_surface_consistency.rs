@@ -109,12 +109,15 @@ fn local_id_for(id: &'static str, toolkit: &'static str) -> &'static str {
 
 fn search_fixture_tool(id: &'static str, display_label: &'static str) -> ToolMeta {
     ToolMeta {
-        id,
-        toolkit: "cross",
-        local_id: local_id_for(id, "cross"),
-        tags: SEARCH_CONSISTENCY_TAG,
-        display_label,
-        description: "cross-surface shared search consistency fixture",
+        id: id.into(),
+        toolkit: "cross".into(),
+        local_id: local_id_for(id, "cross").into(),
+        tags: SEARCH_CONSISTENCY_TAG
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
+        display_label: display_label.into(),
+        description: "cross-surface shared search consistency fixture".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -124,8 +127,8 @@ fn search_fixture_tool(id: &'static str, display_label: &'static str) -> ToolMet
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: SEARCH_CONSISTENCY_SURFACES,
-        boards: &[],
+        surfaces: SEARCH_CONSISTENCY_SURFACES.to_vec(),
+        boards: Vec::new(),
     }
 }
 
@@ -134,7 +137,7 @@ fn shared_search_ids_for_surface(
     surface: Surface,
     limit: Option<usize>,
     signals: SearchSignals,
-) -> Vec<&'static str> {
+) -> Vec<String> {
     search_toolbox_tools(
         SearchQuery {
             needle,
@@ -144,7 +147,7 @@ fn shared_search_ids_for_surface(
         signals,
     )
     .into_iter()
-    .map(|result| result.tool.id)
+    .map(|result| result.tool.id.clone())
     .collect()
 }
 

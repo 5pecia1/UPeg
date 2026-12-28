@@ -350,3 +350,78 @@ test('epoch_host_requests_and_offline_links_preserve_both_units', async () => {
     assert.ok(span.getAttribute('data-upeg-tip').includes(preview));
   }
 });
+
+test('completed_host_resolution_cache_is_bounded_and_recent_entries_are_reused', async () => {
+  const browser = makeBrowser();
+  const requests = [];
+  browser.globals.chrome.runtime.sendMessage = async (message) => {
+    requests.push(message);
+    return null;
+  };
+  const hosts = [];
+  for (let index = 0; index < 257; index += 1) {
+    const host = elementWith('div', `value 0x${index.toString(16).padStart(8, '0')}`);
+    hosts.push(host);
+    browser.body.appendChild(host);
+  }
+  loadContentScript(browser);
+
+  for (const host of hosts) {
+    await marks(host)[0].listeners.find(({ type }) => type === 'mouseenter').handler();
+  }
+  assert.equal(requests.length, 257);
+
+  // The oldest completed entry was evicted; a repeated key must ask the host
+  // again. The existing page's detector mark remains untouched.
+  const duplicate = elementWith('div', 'again 0x00000000');
+  browser.body.appendChild(duplicate);
+  browser.observers[0].callback([{ addedNodes: [duplicate] }]);
+  await marks(duplicate)[0].listeners.find(({ type }) => type === 'mouseenter').handler();
+  assert.equal(requests.length, 258);
+});
+
+test('in_flight_host_resolution_requests_are_still_shared', async () => {
+  const browser = makeBrowser();
+  const requests = [];
+  let resolveRequest;
+  browser.globals.chrome.runtime.sendMessage = (message) => {
+    requests.push(message);
+    return new Promise((resolve) => { resolveRequest = resolve; });
+  };
+  const first = elementWith('div', 'first 0x1234');
+  const second = elementWith('div', 'second 0x1234');
+  browser.body.appendChild(first);
+  browser.body.appendChild(second);
+  loadContentScript(browser);
+
+  const resolveFirst = marks(first)[0].listeners.find(({ type }) => type === 'mouseenter').handler();
+  const resolveSecond = marks(second)[0].listeners.find(({ type }) => type === 'mouseenter').handler();
+  assert.equal(requests.length, 1);
+  resolveRequest(null);
+  await Promise.all([resolveFirst, resolveSecond]);
+});
+
+test('initial_walk_runs_one_detection_pass_for_positive_and_negative_nodes', () => {
+  const counts = { detect: 0, hasDetection: 0 };
+  const countedDetectors = {
+    ...UpegDetectors,
+    detect(text) {
+      counts.detect += 1;
+      return UpegDetectors.detect(text);
+    },
+    hasDetection(text) {
+      counts.hasDetection += 1;
+      return UpegDetectors.hasDetection(text);
+    },
+  };
+  const browser = makeBrowser();
+  browser.globals.UpegDetectors = countedDetectors;
+  for (let index = 0; index < 1000; index += 1) {
+    browser.body.appendChild(elementWith('div', `balance 0x${index.toString(16).padStart(8, '0')}`));
+    browser.body.appendChild(elementWith('div', 'ordinary text without a token'));
+  }
+
+  loadContentScript(browser);
+
+  assert.deepEqual(counts, { detect: 2000, hasDetection: 0 });
+});

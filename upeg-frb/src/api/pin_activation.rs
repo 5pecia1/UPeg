@@ -80,7 +80,7 @@ pub fn pin_activation_for(tool_id: String, args_json: String) -> PinActivationDt
 
     match meta.pin {
         PinKind::Embed => {
-            if embed_url_for(meta.id).is_some() {
+            if embed_url_for(&meta.id).is_some() {
                 PinActivationDto::OpenEmbed { tool_id }
             } else {
                 PinActivationDto::OpenModal { tool_id }
@@ -147,12 +147,12 @@ mod tests {
             _ => (Invoker::Function, ALL_SURFACES),
         };
         ToolMeta {
-            id: Box::leak(format!("frb_pin_activation_test.{local}").into_boxed_str()),
-            toolkit: "frb_pin_activation_test",
-            local_id: local,
-            tags: &[],
-            display_label: "frb pin activation test",
-            description: "",
+            id: format!("frb_pin_activation_test.{local}"),
+            toolkit: "frb_pin_activation_test".into(),
+            local_id: local.into(),
+            tags: Vec::new(),
+            display_label: "frb pin activation test".into(),
+            description: String::new(),
             input_spec,
             output_spec: OutputSpec::empty(),
             primary_output_id: None,
@@ -162,8 +162,8 @@ mod tests {
             pin,
             pegboard_units: PegboardUnits::U1,
             invoker,
-            surfaces,
-            boards: &[],
+            surfaces: surfaces.to_vec(),
+            boards: Vec::new(),
         }
     }
 

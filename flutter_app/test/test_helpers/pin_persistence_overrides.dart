@@ -6,7 +6,7 @@ import 'package:upeg/src/state/last_outcome_provider.dart';
 final pinPersistenceTestOverrides = <Override>[
   pinDraftLoadProvider.overrideWithValue((_) => const []),
   pinDraftSaveProvider.overrideWithValue((pin, tool, args) {}),
-  lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+  lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
   lastOutcomePersistProvider.overrideWithValue(
     ({
       required boardKey,

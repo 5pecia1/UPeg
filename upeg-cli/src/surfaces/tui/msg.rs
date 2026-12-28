@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers as CrosstermKeyModifiers, MouseButton,
     MouseEventKind,
@@ -84,18 +86,18 @@ pub struct Mouse {
 pub enum Msg<'a> {
     KeyPress {
         stroke: KeyStroke,
-        tools: &'a [&'static ToolMeta],
+        tools: &'a [Arc<ToolMeta>],
         area: Option<Rect>,
     },
     Mouse {
         mouse: Mouse,
-        tools: &'a [&'static ToolMeta],
+        tools: &'a [Arc<ToolMeta>],
         area: Rect,
     },
     ToolDone {
         run: RunToken,
         host: PresentationHost,
-        tool_id: &'static str,
+        tool_id: String,
         outcome: Outcome,
     },
     /// One incremental output chunk from the dispatch currently in

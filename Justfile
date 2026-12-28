@@ -325,8 +325,8 @@ test-docs:
 	{{hermetic_project_manifest}} cargo test --workspace --doc
 
 test-chrome-ext-file-input:
-	@printf '\n\033[1;36m[verify]\033[0m node --test chrome-ext/tests/*.test.js\n'
-	node --test chrome-ext/tests/*.test.js
+	@printf '\n\033[1;36m[verify]\033[0m node --test chrome-ext/tests/*.test.js flutter_app/test/web_js/*.test.cjs\n'
+	node --test chrome-ext/tests/*.test.js flutter_app/test/web_js/*.test.cjs
 
 # Compile + run the upeg-cli test suite with the chromiumoxide-backed
 # Controlled Embed dispatcher enabled. Verifies the headless backend

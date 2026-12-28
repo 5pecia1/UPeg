@@ -55,6 +55,7 @@ pub fn record_from_dispatch(
 ) -> ExecutionLogRecord {
     let meta = toolbox_tool(id);
     let toolkit = meta
+        .as_deref()
         .map(|tool| tool.toolkit_id().to_string())
         .unwrap_or_default();
     let invoker = meta.map_or_else(

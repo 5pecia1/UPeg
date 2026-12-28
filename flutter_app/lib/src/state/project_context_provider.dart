@@ -71,10 +71,28 @@ final class ProjectActivation {
   final List<String> failed;
 }
 
+sealed class ProjectOpenResult {
+  const ProjectOpenResult();
+}
+
+final class ProjectNeedsChoices extends ProjectOpenResult {
+  const ProjectNeedsChoices(this.definition);
+  final ProjectDefinition definition;
+}
+
+final class ProjectOpened extends ProjectOpenResult {
+  const ProjectOpened(this.activation);
+  final ProjectActivation activation;
+}
+
 /// Typed native boundary. Tests replace this provider with a small in-memory
 /// fake while production delegates to FRB below.
 abstract interface class ProjectContextApi {
   Future<ProjectDefinition?> current();
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  );
   Future<ProjectDefinition> validateRoot(String root);
   Future<ProjectActivation> activate(String root);
   Future<ProjectActivation> setToolChoice({
@@ -96,23 +114,57 @@ final class FrbProjectContextApi implements ProjectContextApi {
   const FrbProjectContextApi();
 
   @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  ) async {
+    final result = await frb.openProject(
+      root: root,
+      choices: choices.map((id, choice) => MapEntry(id, _choiceDto(choice))),
+    );
+    return switch (result) {
+      frb.ProjectOpenDto_NeedsChoices(:final definition) => ProjectNeedsChoices(
+        _definition(definition),
+      ),
+      frb.ProjectOpenDto_Activated(:final activation, :final definition) =>
+        ProjectOpened(
+          ProjectActivation(
+            project: definition == null
+                ? ProjectDefinition(
+                    root: activation.root,
+                    name: activation.name,
+                    boardCount: 0,
+                    toolkits: const [],
+                    conflicts: activation.conflicts
+                        .map(_conflict)
+                        .toList(growable: false),
+                  )
+                : _definition(definition),
+            loadedToolIds: activation.loadedToolIds,
+            failed: activation.failed,
+          ),
+        ),
+    };
+  }
+
+  @override
   Future<ProjectDefinition?> current() async {
-    final dto = frb.currentProjectDefinition();
+    final dto = await frb.currentProjectDefinition();
     return dto == null ? null : _definition(dto);
   }
 
   @override
   Future<ProjectDefinition> validateRoot(String root) async =>
-      _definition(frb.validateProjectRoot(root: root));
+      _definition(await frb.validateProjectRoot(root: root));
 
   @override
   Future<ProjectActivation> activate(String root) async {
-    final activation = frb.activateProject(root: root);
-    return _activation(activation);
+    final activation = await frb.activateProject(root: root);
+    return await _activation(activation);
   }
 
   @override
-  Future<void> close() async => frb.closeProject();
+  Future<void> close() async => await frb.closeProject();
 
   @override
   Future<ProjectActivation> setToolChoice({
@@ -120,18 +172,20 @@ final class FrbProjectContextApi implements ProjectContextApi {
     required String toolId,
     required ProjectToolChoice choice,
   }) async => _activation(
-    frb.setProjectToolChoice(
+    await frb.setProjectToolChoice(
       root: root,
       toolId: toolId,
       choice: _choiceDto(choice),
     ),
   );
 
-  ProjectActivation _activation(frb.ProjectActivationDto activation) {
+  Future<ProjectActivation> _activation(
+    frb.ProjectActivationDto activation,
+  ) async {
     // A successful native activation always installs its definition. Reading
     // it here gives the UI the complete board/toolkit details without
     // duplicating that state in the activation transport DTO.
-    final project = frb.currentProjectDefinition();
+    final project = await frb.currentProjectDefinition();
     if (project == null) {
       throw StateError(
         'Native project activation completed without a context.',
@@ -180,6 +234,15 @@ final projectContextProvider =
       ProjectContextNotifier.new,
     );
 
+class ProjectContextChanging extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void setChanging(bool changing) => state = changing;
+}
+
+final projectContextChangingProvider =
+    NotifierProvider<ProjectContextChanging, bool>(ProjectContextChanging.new);
+
 class ProjectContextNotifier extends AsyncNotifier<ProjectDefinition?> {
   @override
   Future<ProjectDefinition?> build() =>
@@ -189,40 +252,87 @@ class ProjectContextNotifier extends AsyncNotifier<ProjectDefinition?> {
     return ref.read(projectContextApiProvider).validateRoot(root);
   }
 
-  Future<ProjectActivation> activate(String root) async {
-    _flushDraftsBeforeContextChange();
-    final activation = await ref.read(projectContextApiProvider).activate(root);
-    state = AsyncData(activation.project);
-    _refreshProjectBoundViews();
-    return activation;
+  bool _changing = false;
+
+  Future<T> _changeContext<T>(
+    Future<T> Function() operation, {
+    bool Function(T)? didCommit,
+    void Function(T)? onCommit,
+  }) async {
+    if (_changing) throw StateError('A project change is already in progress');
+    _changing = true;
+    ref.read(projectContextChangingProvider.notifier).setChanging(true);
+    final outcomes = ref.read(lastOutcomeProvider.notifier);
+    outcomes.beginContextChange();
+    var committed = false;
+    try {
+      await _flushDraftsBeforeContextChange();
+      final result = await operation();
+      committed = didCommit?.call(result) ?? true;
+      if (committed) onCommit?.call(result);
+      return result;
+    } finally {
+      outcomes.endContextChange(committed: committed);
+      _changing = false;
+      if (ref.mounted) {
+        ref.read(projectContextChangingProvider.notifier).setChanging(false);
+      }
+    }
   }
+
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  ) => _changeContext(
+    () => ref.read(projectContextApiProvider).open(root, choices),
+    didCommit: (result) => result is ProjectOpened,
+    onCommit: (result) {
+      state = AsyncData((result as ProjectOpened).activation.project);
+      _refreshProjectBoundViews();
+    },
+  );
+
+  Future<ProjectActivation> activate(String root) => _changeContext(
+    () => ref.read(projectContextApiProvider).activate(root),
+    onCommit: (activation) {
+      state = AsyncData(activation.project);
+      _refreshProjectBoundViews();
+    },
+  );
 
   Future<ProjectActivation> setToolChoice({
     required String root,
     required String toolId,
     required ProjectToolChoice choice,
-  }) async {
-    _flushDraftsBeforeContextChange();
-    final activation = await ref
+  }) => _changeContext(
+    () => ref
         .read(projectContextApiProvider)
-        .setToolChoice(root: root, toolId: toolId, choice: choice);
-    state = AsyncData(activation.project);
-    _refreshProjectBoundViews();
-    return activation;
-  }
+        .setToolChoice(root: root, toolId: toolId, choice: choice),
+    onCommit: (activation) {
+      state = AsyncData(activation.project);
+      _refreshProjectBoundViews();
+    },
+  );
 
-  Future<void> close() async {
-    _flushDraftsBeforeContextChange();
-    await ref.read(projectContextApiProvider).close();
-    state = const AsyncData(null);
-    _refreshProjectBoundViews();
-  }
+  Future<void> close() => _changeContext<void>(
+    () => ref.read(projectContextApiProvider).close(),
+    onCommit: (_) {
+      state = const AsyncData(null);
+      _refreshProjectBoundViews();
+    },
+  );
 
   /// Draft saves resolve their storage namespace from the process context at
   /// write time, so pending ones must reach the old namespace before the
   /// native call replaces it.
-  void _flushDraftsBeforeContextChange() =>
-      ref.read(inlineDraftProvider).flushAll();
+  Future<void> _flushDraftsBeforeContextChange() async {
+    final drafts = ref.read(inlineDraftProvider);
+    drafts.flushAll();
+    if (drafts.hasSaveFailures) {
+      throw StateError('Pending draft persistence failed');
+    }
+    await ref.read(lastOutcomeProvider.notifier).flushAll();
+  }
 
   void _refreshProjectBoundViews() {
     ref.read(lastOutcomeProvider.notifier).resetMemory();

@@ -3,7 +3,7 @@
 //!
 //! The OS-level protocol registration is packaging-owned, but once the app is
 //! launched with a `upeg://open?...` argument this module resolves it to the
-//! same static Board/Tool ids the Flutter Desktop surface uses.
+//! same Board/Tool ids the Flutter Desktop surface uses.
 //!
 //! A link that names no known Board (a bare `upeg://open`, the extension
 //! popup's `upeg://open?surface=ext`, or an unknown/blank `board` value)
@@ -27,8 +27,8 @@ const DESKTOP_DEEP_LINK_QUERY_PREFIX: &str = "upeg://open?";
 pub struct DesktopLaunch {
     /// The known Board the link names, or `None` to leave the current
     /// Board selected.
-    pub board: Option<&'static str>,
-    pub tool: Option<&'static str>,
+    pub board: Option<String>,
+    pub tool: Option<String>,
     pub input: Option<String>,
 }
 
@@ -146,7 +146,7 @@ fn query_param(query: &str, name: &str) -> Option<String> {
 /// absent, blank, or not a Board key. Never falls back to a default Board:
 /// a link that names none must not move the user.
 #[cfg(any(not(target_arch = "wasm32"), test))]
-fn resolve_board(raw: Option<&str>) -> Option<&'static str> {
+fn resolve_board(raw: Option<&str>) -> Option<String> {
     let candidate = raw.map(str::trim).filter(|s| !s.is_empty())?;
     crate::features::boards::load_boards()
         .unwrap_or_else(crate::features::boards::default_boards)
@@ -156,13 +156,13 @@ fn resolve_board(raw: Option<&str>) -> Option<&'static str> {
 }
 
 #[cfg(any(not(target_arch = "wasm32"), test))]
-fn resolve_tool(raw: Option<&str>) -> Option<&'static str> {
+fn resolve_tool(raw: Option<&str>) -> Option<String> {
     let _ = upeg_toolkit_catalog::register_embedded_metadata();
     raw.map(str::trim)
         .filter(|s| !s.is_empty())
         .and_then(toolbox_tool)
         .filter(|tool| tool.is_on_surface(Surface::Desktop))
-        .map(|tool| tool.id)
+        .map(|tool| tool.id.clone())
 }
 
 #[cfg(any(not(target_arch = "wasm32"), test))]
@@ -226,8 +226,8 @@ mod tests {
         let launch = desktop_launch_from_args([
             "upeg://open?surface=ext&board=dev&tool=num.hex_to_decimal&input=0x2a",
         ]);
-        assert_eq!(launch.board, Some("dev"));
-        assert_eq!(launch.tool, Some("num.hex_to_decimal"));
+        assert_eq!(launch.board.as_deref(), Some("dev"));
+        assert_eq!(launch.tool, Some("num.hex_to_decimal".to_owned()));
         assert_eq!(launch.input.as_deref(), Some("0x2a"));
     }
 
@@ -243,7 +243,7 @@ mod tests {
     fn desktop_launch_drops_unknown_tool() {
         let launch =
             desktop_launch_from_args(["upeg://open?surface=ext&board=dev&tool=nope.missing"]);
-        assert_eq!(launch.board, Some("dev"));
+        assert_eq!(launch.board.as_deref(), Some("dev"));
         assert_eq!(launch.tool, None);
     }
 
@@ -251,14 +251,15 @@ mod tests {
     fn desktop_launch_drops_registered_non_desktop_tool() {
         let id = "test.deep_link.http_only";
         upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-            id,
-            toolkit: "test",
+            id: id.into(),
+            toolkit: "test".into(),
             local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
                 .expect("test ToolMeta id must be canonical")
-                .local(),
-            tags: &[],
-            display_label: "Test tool",
-            description: "not available on desktop",
+                .local()
+                .to_owned(),
+            tags: Vec::new(),
+            display_label: "Test tool".into(),
+            description: "not available on desktop".into(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -268,13 +269,13 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::External,
-            surfaces: &[upeg_core::Surface::Http],
-            boards: &[],
+            surfaces: vec![upeg_core::Surface::Http],
+            boards: Vec::new(),
         });
 
         let launch =
             desktop_launch_from_args([format!("upeg://open?surface=ext&board=dev&tool={id}")]);
-        assert_eq!(launch.board, Some("dev"));
+        assert_eq!(launch.board.as_deref(), Some("dev"));
         assert_eq!(launch.tool, None);
     }
 
@@ -307,7 +308,7 @@ mod tests {
         assert_eq!(launch.board, None, "an unknown Board must not become Dev");
         assert_eq!(
             launch.tool,
-            Some("num.hex_to_decimal"),
+            Some("num.hex_to_decimal".to_owned()),
             "the rest of the link still applies on the current Board"
         );
     }
@@ -330,7 +331,7 @@ mod tests {
         let from_url = desktop_launch_from_url(url);
         let from_args = desktop_launch_from_args([url]);
         assert_eq!(from_url, from_args);
-        assert_eq!(from_url.tool, Some("num.hex_to_decimal"));
+        assert_eq!(from_url.tool, Some("num.hex_to_decimal".to_owned()));
     }
 
     #[test]

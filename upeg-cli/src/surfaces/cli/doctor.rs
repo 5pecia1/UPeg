@@ -73,7 +73,7 @@ pub fn format_doctor() -> String {
     ));
 
     let inventory_count = upeg_runtime::toolbox_tools()
-        .filter(|tool| upeg_runtime::toolbox_is_builtin(tool.id))
+        .filter(|tool| upeg_runtime::toolbox_is_builtin(&tool.id))
         .count();
     let total_count = upeg_runtime::toolbox_tools().count();
     let runtime_count = total_count.saturating_sub(inventory_count);
@@ -82,8 +82,8 @@ pub fn format_doctor() -> String {
     out.push_str(&format!("  runtime:   {runtime_count}\n"));
     out.push_str(&format!("  total:     {total_count}\n"));
 
-    let tools: Vec<&upeg_core::ToolMeta> = upeg_runtime::toolbox_tools().collect();
-    let diagnosis = doctor_surfaces::diagnose(tools.iter().copied());
+    let tools: Vec<_> = upeg_runtime::toolbox_tools().collect();
+    let diagnosis = doctor_surfaces::diagnose(tools.iter().map(std::sync::Arc::as_ref));
     out.push_str(&doctor_surfaces::format_text(&diagnosis));
     out
 }
@@ -170,13 +170,13 @@ pub fn format_doctor_json() -> String {
     ]);
 
     let inventory_count = upeg_runtime::toolbox_tools()
-        .filter(|tool| upeg_runtime::toolbox_is_builtin(tool.id))
+        .filter(|tool| upeg_runtime::toolbox_is_builtin(&tool.id))
         .count();
     let total_count = upeg_runtime::toolbox_tools().count();
     let runtime_count = total_count.saturating_sub(inventory_count);
 
-    let tools: Vec<&upeg_core::ToolMeta> = upeg_runtime::toolbox_tools().collect();
-    let diagnosis = doctor_surfaces::diagnose(tools.iter().copied());
+    let tools: Vec<_> = upeg_runtime::toolbox_tools().collect();
+    let diagnosis = doctor_surfaces::diagnose(tools.iter().map(std::sync::Arc::as_ref));
 
     let doc = serde_json::json!({
         "binary": bin,

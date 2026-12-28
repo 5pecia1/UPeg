@@ -230,7 +230,7 @@ enum WasmLoadState {
 /// its module actually registered. Centralized so the wording is
 /// identical however many times a mismatched dispatcher is invoked.
 #[cfg(feature = "wasm")]
-fn wasm_tool_id_mismatch_message(wasm_path: &str, tool_id: &str, declared: &[&str]) -> String {
+fn wasm_tool_id_mismatch_message(wasm_path: &str, tool_id: &str, declared: &[String]) -> String {
     format!(
         "wasm module `{wasm_path}` did not register tool `{tool_id}`; it declares: {}",
         declared.join(", ")
@@ -261,7 +261,7 @@ pub(crate) fn wasm_dispatcher_for(
                     let registered_ids =
                         upeg_wasm::load_and_register(std::path::Path::new(&wasm_path))
                             .map_err(|e| format!("wasm `{wasm_path}`: {e}"))?;
-                    *guard = if registered_ids.iter().any(|id| *id == tool_id) {
+                    *guard = if registered_ids.contains(&tool_id) {
                         WasmLoadState::Ready
                     } else {
                         WasmLoadState::IdMismatch(wasm_tool_id_mismatch_message(
@@ -330,7 +330,7 @@ pub fn normalize_controlled_embed_result(
         );
     };
     match result {
-        Ok(response) => OutputAdapter::from_meta(meta).named_text_result(Ok(response.outputs)),
+        Ok(response) => OutputAdapter::from_meta(&meta).named_text_result(Ok(response.outputs)),
         Err(error) => upeg_runtime::tool_failure(error.code(), error.to_string()),
     }
 }
@@ -410,7 +410,7 @@ pub(crate) fn controlled_embed_dispatcher_for(
         let response = backend.run(upeg_runtime::controlled_embed::ControlledEmbedRequest {
             tool_id: &tool_id,
             placement,
-            url,
+            url: &url,
             bindings: &bindings,
             inputs: &pair_refs,
             settings,

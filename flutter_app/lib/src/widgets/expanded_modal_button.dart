@@ -98,19 +98,32 @@ Future<ExpandedModalOpenResult> openExpandedModalForToolId(
             webEntry: webEntry,
             hostHint: hostHint,
           );
+    Widget dialogContent() => WebToolReady(
+      enabled: true,
+      child: Dialog(
+        child: SizedBox(
+          width: tool!.id == 'embed.transform_tools' ? 1000 : 640,
+          height: 640,
+          child: content,
+        ),
+      ),
+    );
     await pushPublishedToolSurface(
       context,
       webEntry,
-      () => DialogRoute<void>(
-        context: context,
-        animationStyle: AnimationStyle.noAnimation,
-        builder: (_) => WebToolReady(
-          enabled: true,
-          child: Dialog(
-            child: SizedBox(width: 640, height: 640, child: content),
-          ),
-        ),
-      ),
+      () => tool!.id == 'embed.transform_tools' && isUrlBackedEmbed
+          ? _TransformToolsDialogRoute(
+              barrierLabel: MaterialLocalizations.of(
+                context,
+              ).modalBarrierDismissLabel,
+              transitionDuration: Duration.zero,
+              pageBuilder: (_, _, _) => dialogContent(),
+            )
+          : DialogRoute<void>(
+              context: context,
+              animationStyle: AnimationStyle.noAnimation,
+              builder: (_) => dialogContent(),
+            ),
     );
     return ExpandedModalOpened(tool);
   }
@@ -133,4 +146,17 @@ Future<ExpandedModalOpenResult> openExpandedModalForToolId(
     hostHint: hostHint,
   );
   return ExpandedModalOpened(tool);
+}
+
+/// Keep the dialog's explicit close control in the accessibility tree. The
+/// barrier semantics otherwise cover the embedded platform view on the web.
+class _TransformToolsDialogRoute extends RawDialogRoute<void> {
+  _TransformToolsDialogRoute({
+    required super.pageBuilder,
+    required super.barrierLabel,
+    super.transitionDuration,
+  });
+
+  @override
+  bool get semanticsDismissible => false;
 }

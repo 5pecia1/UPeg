@@ -510,12 +510,12 @@ fn chain_dispatcher_errors_on_unknown_step() {
 #[test]
 fn chain_of_chains_dispatches_through_two_levels() {
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "iter68.chain_a",
-        toolkit: "iter68",
-        local_id: "chain_a",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "iter68.chain_a".into(),
+        toolkit: "iter68".into(),
+        local_id: "chain_a".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -525,8 +525,8 @@ fn chain_of_chains_dispatches_through_two_levels() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher("iter68.chain_a", |args| {
         let s = args.get("input").and_then(|v| v.as_str()).unwrap_or("");
@@ -557,12 +557,12 @@ fn chain_of_chains_dispatches_through_two_levels() {
 #[test]
 fn chain_dispatcher_trims_step_ids() {
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "iter240.step",
-        toolkit: "iter240",
-        local_id: "step",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "iter240.step".into(),
+        toolkit: "iter240".into(),
+        local_id: "step".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -572,8 +572,8 @@ fn chain_dispatcher_trims_step_ids() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher("iter240.step", |_args| {
         Ok("step ran".to_string())

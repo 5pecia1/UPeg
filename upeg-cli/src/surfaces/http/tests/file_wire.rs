@@ -22,14 +22,15 @@ async fn http_openapi_exposes_the_file_wire_contract() {
 async fn http_tool_list_exposes_the_file_wire_contract_of_file_outputs() {
     const TOOL_ID: &str = "file_wire_test.http_output";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: TOOL_ID,
-        toolkit: "file_wire_test",
+        id: TOOL_ID.into(),
+        toolkit: "file_wire_test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(TOOL_ID, "file_wire_test")
             .expect("test tool id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "HTTP File output",
-        description: "HTTP File output wire fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "HTTP File output".into(),
+        description: "HTTP File output wire fixture".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::new(vec![upeg_core::OutputFieldSpec {
             name: "artifact".to_string(),
@@ -39,15 +40,15 @@ async fn http_tool_list_exposes_the_file_wire_contract_of_file_outputs() {
             constraints: upeg_core::FieldConstraints::default(),
         }])
         .expect("File output spec must be valid"),
-        primary_output_id: Some("artifact"),
+        primary_output_id: Some("artifact".into()),
         effect: upeg_core::ToolEffect::Unknown,
         presentation: None,
         source: upeg_core::Source::UserInput,
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
 
     let response = get_ok_json(router(), "/v1/tools").await;
@@ -74,14 +75,15 @@ async fn http_tool_list_exposes_the_file_wire_contract_of_file_outputs() {
 async fn http_openapi_exposes_the_file_wire_contract_of_file_outputs() {
     const TOOL_ID: &str = "file_wire_test.openapi_output";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: TOOL_ID,
-        toolkit: "file_wire_test",
+        id: TOOL_ID.into(),
+        toolkit: "file_wire_test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(TOOL_ID, "file_wire_test")
             .expect("test tool id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "OpenAPI File output",
-        description: "OpenAPI File output wire fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "OpenAPI File output".into(),
+        description: "OpenAPI File output wire fixture".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::new(vec![upeg_core::OutputFieldSpec {
             name: "artifact".to_string(),
@@ -91,15 +93,15 @@ async fn http_openapi_exposes_the_file_wire_contract_of_file_outputs() {
             constraints: upeg_core::FieldConstraints::default(),
         }])
         .expect("File output spec must be valid"),
-        primary_output_id: Some("artifact"),
+        primary_output_id: Some("artifact".into()),
         effect: upeg_core::ToolEffect::Unknown,
         presentation: None,
         source: upeg_core::Source::UserInput,
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
 
     let schema = get_ok_json(router(), "/v1/openapi.json").await;
@@ -140,14 +142,15 @@ async fn http_openapi_preserves_number_input_constraints() {
     ])
     .expect("input spec must be valid");
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: TOOL_ID,
-        toolkit: "file_wire_test",
+        id: TOOL_ID.into(),
+        toolkit: "file_wire_test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(TOOL_ID, "file_wire_test")
             .expect("test tool id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "OpenAPI number constraints",
-        description: "OpenAPI number constraint fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "OpenAPI number constraints".into(),
+        description: "OpenAPI number constraint fixture".into(),
         input_spec,
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -157,8 +160,8 @@ async fn http_openapi_preserves_number_input_constraints() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
 
     let schema = get_ok_json(router(), "/v1/openapi.json").await;

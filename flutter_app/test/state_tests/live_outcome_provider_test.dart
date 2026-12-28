@@ -64,7 +64,9 @@ ProviderContainer _container({
       windowVisibilitySourceProvider.overrideWithValue(windowSource),
       toolByIdProvider(ToolId.parse(tool.id)).overrideWith((ref) => tool),
       lastOutcomeLoadProvider.overrideWithValue(
-        loadOutcomes ?? (_) => const <LastOutcomeDto>[],
+        (board, pin) => (loadOutcomes?.call(board) ?? const <LastOutcomeDto>[])
+            .where((row) => row.pinId == pin)
+            .firstOrNull,
       ),
       lastOutcomePersistProvider.overrideWithValue(
         ({
@@ -262,7 +264,9 @@ void main() {
 
       final state = container.read(liveOutcomeProvider(livePin));
       expect(state, isA<LiveOutcomeFailed>());
-      expect((state as LiveOutcomeFailed).errorMessage, 'cold boom');
+      final failed = state as LiveOutcomeFailed;
+      expect(failed.errorMessage, 'cold boom');
+      expect(failed.errorCode, 'dispatch_failed');
     });
   });
 
@@ -527,7 +531,7 @@ void main() {
         overrides: [
           windowVisibilitySourceProvider.overrideWithValue(null),
           toolByIdProvider(ToolId.parse(tool.id)).overrideWith((ref) => tool),
-          lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+          lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
           lastOutcomePersistProvider.overrideWithValue(
             ({
               required boardKey,
@@ -578,7 +582,7 @@ void main() {
         overrides: [
           windowVisibilitySourceProvider.overrideWithValue(null),
           toolByIdProvider(ToolId.parse(tool.id)).overrideWith((ref) => tool),
-          lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+          lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
           lastOutcomePersistProvider.overrideWithValue(
             ({
               required boardKey,
@@ -685,6 +689,7 @@ void main() {
         args: ToolArgs.fromJsonObject(const <String, Object?>{'value': 1}),
         runToken: newerToken,
       );
+      async.flushMicrotasks();
       final persistCallsAfterNewer = persistCalls;
 
       completer.complete(_ok('older timer result'));
@@ -786,7 +791,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         windowVisibilitySourceProvider.overrideWithValue(null),
-        lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+        lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
         lastOutcomePersistProvider.overrideWithValue(
           ({
             required boardKey,

@@ -272,7 +272,7 @@ pub(super) fn decode(
 }
 
 pub(super) fn encode(
-    raster: &DynamicImage,
+    raster: DynamicImage,
     options: ImageConversionOptions,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
@@ -291,11 +291,15 @@ pub(super) fn encode(
     }
     let mut writer = CappedBuffer::new(limit, ENCODED_IMAGE_LABEL);
     if options.format == ConversionFormat::Jpeg {
-        let rgb = image::RgbImage::from_fn(raster.width(), raster.height(), |x, y| {
-            let mut background = options.background;
-            background.blend(&raster.get_pixel(x, y));
-            image::Rgb([background[0], background[1], background[2]])
-        });
+        let rgb = match raster {
+            // Opaque RGB8 can go directly to the JPEG encoder.
+            DynamicImage::ImageRgb8(rgb) => rgb,
+            other => image::RgbImage::from_fn(other.width(), other.height(), |x, y| {
+                let mut background = options.background;
+                background.blend(&other.get_pixel(x, y));
+                image::Rgb([background[0], background[1], background[2]])
+            }),
+        };
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, options.jpeg_quality)
             .write_image(
                 rgb.as_raw(),
@@ -307,7 +311,7 @@ pub(super) fn encode(
     } else {
         // Normalize to RGBA8 so every encoder has a supported color type,
         // including high-bit-depth TIFF/PNG input.
-        DynamicImage::ImageRgba8(raster.to_rgba8())
+        DynamicImage::ImageRgba8(raster.into_rgba8())
             .write_to(
                 &mut writer,
                 options

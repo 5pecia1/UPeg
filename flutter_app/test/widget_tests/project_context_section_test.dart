@@ -10,6 +10,8 @@ import 'package:upeg/src/state/project_context_provider.dart';
 import 'package:upeg/src/state/tweaks_provider.dart';
 import 'package:upeg/src/widgets/project_context_section.dart';
 
+import '../test_helpers/pegboard_selection_overrides.dart';
+
 const _tweaks = TweaksDto(
   theme: 'Light',
   accent: 'Green',
@@ -25,6 +27,26 @@ class _ProjectApi implements ProjectContextApi {
   final List<ProjectToolConflict> conflicts;
   final List<(String, String, ProjectToolChoice)> choices = [];
   int activations = 0;
+
+  final calls = <Map<String, ProjectToolChoice>>[];
+
+  @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> submitted,
+  ) async {
+    calls.add(Map.of(submitted));
+    final definition = await validateRoot(root);
+    if (definition.conflicts.any(
+      (c) => c.needsChoice && !submitted.containsKey(c.toolId),
+    )) {
+      return ProjectNeedsChoices(definition);
+    }
+    choices.addAll(submitted.entries.map((e) => (root, e.key, e.value)));
+    activations++;
+    currentProject = definition;
+    return ProjectOpened(ProjectActivation(project: definition));
+  }
 
   @override
   Future<ProjectDefinition?> current() async => currentProject;
@@ -63,6 +85,41 @@ class _ProjectApi implements ProjectContextApi {
   }
 }
 
+class _ChangingConflictsApi extends _ProjectApi {
+  @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> submitted,
+  ) async {
+    calls.add(Map.of(submitted));
+    final conflicts = <ProjectToolConflict>[
+      if (!submitted.containsKey('a'))
+        const ProjectToolConflict(
+          toolId: 'a',
+          globalSource: 'global',
+          projectSource: 'project',
+        ),
+      if (submitted.containsKey('a') && !submitted.containsKey('b'))
+        const ProjectToolConflict(
+          toolId: 'b',
+          globalSource: 'global',
+          projectSource: 'project',
+        ),
+    ];
+    final project = ProjectDefinition(
+      root: root,
+      name: 'Sample',
+      boardCount: 1,
+      toolkits: const [],
+      conflicts: conflicts,
+    );
+    if (conflicts.isNotEmpty) return ProjectNeedsChoices(project);
+    activations++;
+    currentProject = project;
+    return ProjectOpened(ProjectActivation(project: project));
+  }
+}
+
 String _translate(String key, LocaleDto locale) => key;
 
 String _translateArgs(
@@ -76,6 +133,7 @@ String _translateArgs(
 
 Widget _harness(_ProjectApi api) => ProviderScope(
   overrides: [
+    ...pegboardSelectionOverrides(),
     projectContextApiProvider.overrideWithValue(api),
     tweaksLoaderProvider.overrideWith(
       (ref) =>
@@ -88,6 +146,101 @@ Widget _harness(_ProjectApi api) => ProviderScope(
 );
 
 void main() {
+  testWidgets('cancelling conflicts leaves the previous project active', (
+    tester,
+  ) async {
+    final api = _ProjectApi(
+      currentProject: const ProjectDefinition(
+        root: '/existing',
+        name: 'Existing',
+        boardCount: 1,
+        toolkits: [],
+      ),
+      conflicts: const [
+        ProjectToolConflict(
+          toolId: 'convert.sample',
+          globalSource: 'global',
+          projectSource: 'project',
+        ),
+      ],
+    );
+    await tester.pumpWidget(_harness(api));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('project-context-root-input')),
+      '/next',
+    );
+    await tester.tap(find.byKey(projectActivateButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('project.cancel'));
+    await tester.pumpAndSettle();
+    expect(api.currentProject?.root, '/existing');
+    expect(api.activations, 0);
+    expect(api.calls.length, 1);
+  });
+
+  testWidgets('multiple conflicts are submitted together in one open call', (
+    tester,
+  ) async {
+    final api = _ProjectApi(
+      conflicts: const [
+        ProjectToolConflict(
+          toolId: 'sample.a',
+          globalSource: 'global',
+          projectSource: 'project',
+        ),
+        ProjectToolConflict(
+          toolId: 'sample.b',
+          globalSource: 'global',
+          projectSource: 'project',
+        ),
+      ],
+    );
+    await tester.pumpWidget(_harness(api));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('project-context-root-input')),
+      '/next',
+    );
+    await tester.tap(find.byKey(projectActivateButtonKey));
+    await tester.pumpAndSettle();
+    expect(api.activations, 0);
+    await tester.tap(find.text('project.continue'));
+    await tester.pumpAndSettle();
+    expect(api.calls.length, 2);
+    expect(api.calls.last, {
+      'sample.a': ProjectToolChoice.global,
+      'sample.b': ProjectToolChoice.global,
+    });
+    expect(api.activations, 1);
+  });
+
+  testWidgets('newly discovered conflicts are selected before activation', (
+    tester,
+  ) async {
+    final api = _ChangingConflictsApi();
+    await tester.pumpWidget(_harness(api));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('project-context-root-input')),
+      '/next',
+    );
+    await tester.tap(find.byKey(projectActivateButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.text('a'), findsOneWidget);
+    await tester.tap(find.text('project.continue'));
+    await tester.pumpAndSettle();
+    expect(api.activations, 0);
+    expect(find.text('b'), findsOneWidget);
+    await tester.tap(find.text('project.continue'));
+    await tester.pumpAndSettle();
+    expect(api.calls.last, {
+      'a': ProjectToolChoice.global,
+      'b': ProjectToolChoice.global,
+    });
+    expect(api.activations, 1);
+  });
+
   testWidgets('invalid next project leaves the active project visible', (
     tester,
   ) async {
@@ -130,6 +283,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.activations, 1);
+    expect(api.calls, [isEmpty]);
     expect(find.textContaining('/workspace/sample'), findsWidgets);
   });
 
@@ -202,5 +356,8 @@ void main() {
       ('/workspace/conflict', 'convert.sample', ProjectToolChoice.project),
     ]);
     expect(api.activations, 1);
+    expect(api.calls.length, 2);
+    expect(api.calls.first, isEmpty);
+    expect(api.calls.last, {'convert.sample': ProjectToolChoice.project});
   });
 }

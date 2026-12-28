@@ -114,7 +114,7 @@ fn duplicate_pin_form_uses_the_selected_instances_saved_preset() {
     let effect = press(&mut state, Key::F(1));
     assert!(matches!(
         effect,
-        Effect::Dispatch { tool_id: TOOL, args, .. } if args == json!({"input":"second"})
+        Effect::Dispatch { tool_id, args, .. } if tool_id == TOOL && args == json!({"input":"second"})
     ));
     let first = pin(&state, FIRST)
         .args_preset

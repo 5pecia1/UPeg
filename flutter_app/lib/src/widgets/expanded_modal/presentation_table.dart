@@ -84,6 +84,9 @@ class PresentationTable extends StatefulWidget {
   State<PresentationTable> createState() => _PresentationTableState();
 }
 
+const int _lazyRowsThreshold = 50;
+const double _maxRowsViewportHeight = 360;
+
 class _PresentationTableState extends State<PresentationTable> {
   String _query = '';
   String? _selectedKey;
@@ -240,16 +243,18 @@ class _PresentationTableState extends State<PresentationTable> {
                         }
                       }),
                     ),
-                  for (final row in visibleRows)
-                    _Row(
-                      row: row,
-                      selected: row.key == _selectedKey,
-                      tokens: widget.tokens,
-                      onTap: () {
-                        setState(() => _selectedKey = row.key);
-                        widget.onReadRowNavigate?.call(row);
-                      },
-                    ),
+                  if (visibleRows.length > _lazyRowsThreshold)
+                    SizedBox(
+                      height: _maxRowsViewportHeight,
+                      child: ListView.builder(
+                        key: const Key('presentation-table-rows'),
+                        itemCount: visibleRows.length,
+                        itemBuilder: (context, index) =>
+                            _row(visibleRows[index]),
+                      ),
+                    )
+                  else
+                    for (final row in visibleRows) _row(row),
                   if (visibleRows.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -316,6 +321,17 @@ class _PresentationTableState extends State<PresentationTable> {
       ),
     );
   }
+
+  Widget _row(PresentationTableRow row) => _Row(
+    key: ValueKey(row.key),
+    row: row,
+    selected: row.key == _selectedKey,
+    tokens: widget.tokens,
+    onTap: () {
+      setState(() => _selectedKey = row.key);
+      widget.onReadRowNavigate?.call(row);
+    },
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -356,6 +372,7 @@ class _Header extends StatelessWidget {
 
 class _Row extends StatelessWidget {
   const _Row({
+    super.key,
     required this.row,
     required this.selected,
     required this.tokens,

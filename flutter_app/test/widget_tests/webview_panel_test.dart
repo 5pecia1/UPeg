@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/rust/api/embed.dart';
@@ -19,11 +20,68 @@ class _NoopIframeFactory extends IframeFactory {
   }
 }
 
+class _RecordingIframeFactory extends IframeFactory {
+  int ordinary = 0;
+  int credentialless = 0;
+  void Function()? onLoad;
+
+  @override
+  String register(String url, {void Function()? onLoad}) {
+    ordinary++;
+    this.onLoad = onLoad;
+    return 'ordinary';
+  }
+
+  @override
+  String registerCredentialless(String url, {void Function()? onLoad}) {
+    credentialless++;
+    this.onLoad = onLoad;
+    return 'credentialless';
+  }
+}
+
+class _EmbedRobot {
+  _EmbedRobot(this.tester);
+  final WidgetTester tester;
+
+  Future<void> pump({required bool optIn}) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [...i18nTestOverrides],
+        child: MaterialApp(
+          home: Scaffold(
+            body: WebViewPanel(
+              resolution: const EmbedResolutionDto(
+                url: 'https://transform.tools/json-to-typescript',
+              ),
+              transformToolsEmbed: optIn,
+              debugTargetOverride: const WebViewTarget.web(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  void expectLink(bool visible) => expect(
+    find.byKey(const Key('webview-panel-open-externally')),
+    visible ? findsOneWidget : findsNothing,
+  );
+
+  Future<void> activateLink() async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+  }
+}
+
 void main() {
   group('WebViewPanel', () {
     final originalDesktopBuilder = desktopWebViewBuilder;
     final originalLauncher = webViewPanelLauncher;
     final originalResolver = webViewTargetResolver;
+    final originalCredentiallessSupported = credentiallessSupported;
 
     setUp(() {
       embedIframeFactory = const _NoopIframeFactory();
@@ -39,6 +97,57 @@ void main() {
       desktopWebViewBuilder = originalDesktopBuilder;
       webViewPanelLauncher = originalLauncher;
       webViewTargetResolver = originalResolver;
+      credentiallessSupported = originalCredentiallessSupported;
+    });
+
+    testWidgets(
+      'should retain a keyboard-accessible link after the supported frame loads',
+      (tester) async {
+        final factory = _RecordingIframeFactory();
+        embedIframeFactory = factory;
+        credentiallessSupported = () => true;
+        Uri? opened;
+        webViewPanelLauncher = (uri) async {
+          opened = uri;
+          return true;
+        };
+        final robot = _EmbedRobot(tester);
+        await robot.pump(optIn: true);
+        expect(factory.credentialless, 1);
+        robot.expectLink(true);
+        factory.onLoad!();
+        await tester.pump();
+        robot.expectLink(true);
+        await robot.activateLink();
+        expect(opened.toString(), 'https://transform.tools/json-to-typescript');
+      },
+    );
+
+    testWidgets(
+      'should offer an immediate link when credentialless is unsupported',
+      (tester) async {
+        final factory = _RecordingIframeFactory();
+        embedIframeFactory = factory;
+        credentiallessSupported = () => false;
+        final robot = _EmbedRobot(tester);
+        await robot.pump(optIn: true);
+        expect(factory.credentialless, 0);
+        expect(factory.ordinary, 0);
+        robot.expectLink(true);
+      },
+    );
+
+    testWidgets('should leave other embeds on the ordinary iframe path', (
+      tester,
+    ) async {
+      final factory = _RecordingIframeFactory();
+      embedIframeFactory = factory;
+      credentiallessSupported = () => false;
+      final robot = _EmbedRobot(tester);
+      await robot.pump(optIn: false);
+      expect(factory.ordinary, 1);
+      expect(factory.credentialless, 0);
+      robot.expectLink(false);
     });
 
     testWidgets('a_web_target_renders_the_iframe_container', (tester) async {

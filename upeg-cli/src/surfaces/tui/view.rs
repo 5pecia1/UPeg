@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ratatui::{
     Frame,
     layout::Rect,
@@ -56,7 +58,7 @@ impl Default for RenderContext {
 
 /// Render one frame given current state and tool list.
 #[cfg(test)]
-pub fn render(frame: &mut Frame, state: &State, tools: &[&'static ToolMeta]) {
+pub fn render(frame: &mut Frame, state: &State, tools: &[Arc<ToolMeta>]) {
     render_with_context(frame, state, tools, &RenderContext::default());
 }
 
@@ -64,7 +66,7 @@ pub fn render(frame: &mut Frame, state: &State, tools: &[&'static ToolMeta]) {
 pub fn render_with_filters(
     frame: &mut Frame,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     filters: &super::model::TuiFilters,
 ) {
     let mut state = state.clone();
@@ -77,7 +79,7 @@ pub fn render_with_filters(
 pub(crate) fn render_with_context(
     frame: &mut Frame,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     context: &RenderContext,
 ) {
     let pin_colors = vec![None; tools.len()];
@@ -88,7 +90,7 @@ pub(crate) fn render_with_context(
 pub fn render_with_pin_colors(
     frame: &mut Frame,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     pin_colors: &[Option<PinColorHex>],
 ) {
     render_with_context_and_pin_colors(frame, state, tools, pin_colors, &RenderContext::default());
@@ -97,7 +99,7 @@ pub fn render_with_pin_colors(
 pub(crate) fn render_with_context_and_pin_colors(
     frame: &mut Frame,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     pin_colors: &[Option<PinColorHex>],
     context: &RenderContext,
 ) {
@@ -190,7 +192,7 @@ fn render_body_surfaces_with_pin_colors(
     layout: &TuiLayout,
     dom: BodyDominant,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     accent: Color,
     pin_colors: &[Option<PinColorHex>],
 ) {
@@ -553,7 +555,7 @@ fn render_pegboard_grid_with_pin_colors(
     frame: &mut Frame,
     area: Rect,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     accent: Color,
     pin_colors: &[Option<PinColorHex>],
 ) {
@@ -562,7 +564,7 @@ fn render_pegboard_grid_with_pin_colors(
         t_args(
             state.tweaks.locale,
             "tui.grid.moving_title",
-            &[("tool", move_mode.tool_id), ("count", count_str.as_str())],
+            &[("tool", &move_mode.tool_id), ("count", count_str.as_str())],
         )
     } else if let Some(resize_mode) = &state.resize_mode {
         let cols_str = resize_mode.cols.to_string();
@@ -571,7 +573,7 @@ fn render_pegboard_grid_with_pin_colors(
             state.tweaks.locale,
             "tui.grid.resize_title",
             &[
-                ("tool", resize_mode.tool_id),
+                ("tool", &resize_mode.tool_id),
                 ("cols", cols_str.as_str()),
                 ("rows", rows_str.as_str()),
                 ("count", count_str.as_str()),
@@ -631,7 +633,7 @@ fn render_grid_scrollbar(
     frame: &mut Frame,
     area: Rect,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     accent: Color,
 ) {
     let max_v = grid_max_scroll(tools, area);
@@ -681,7 +683,7 @@ fn render_right_pane(
     frame: &mut Frame,
     area: Rect,
     state: &State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     accent: Color,
 ) {
     let (title, body) = right_pane_content(state, tools);
@@ -711,7 +713,7 @@ fn right_pane_max_scroll(body: &str, area: Rect) -> u16 {
     lines.saturating_sub(height).min(u16::MAX as usize) as u16
 }
 
-fn right_pane_content(state: &State, tools: &[&'static ToolMeta]) -> (&'static str, String) {
+fn right_pane_content(state: &State, tools: &[Arc<ToolMeta>]) -> (&'static str, String) {
     let locale = state.tweaks.locale;
     match &state.view {
         View::List => (
@@ -778,7 +780,7 @@ fn right_pane_content(state: &State, tools: &[&'static ToolMeta]) -> (&'static s
 }
 
 fn result_body(
-    tool_id: &'static str,
+    tool_id: &str,
     outputs: &[OutputEntry],
     text: &str,
     is_error: bool,
@@ -789,7 +791,7 @@ fn result_body(
     let mut body = format!("{tool_id} → {}", result_status_label(is_error));
     let detail = if !is_error && !outputs.is_empty() {
         let tool = upeg_runtime::toolbox_tool(tool_id);
-        output_rows(outputs, &ToolText::new(tool, locale))
+        output_rows(outputs, &ToolText::new(tool.as_deref(), locale))
     } else {
         text.to_string()
     };
@@ -830,9 +832,10 @@ fn output_rows(outputs: &[OutputEntry], text: &ToolText) -> String {
         .join("\n")
 }
 
-fn form_body(tool_id: &'static str, form: &TuiFormState, locale: Locale) -> String {
+fn form_body(tool_id: &str, form: &TuiFormState, locale: Locale) -> String {
     let mut body = t_args(locale, "tui.run.header", &[("tool_id", tool_id)]);
-    let text = ToolText::new(upeg_runtime::toolbox_tool(tool_id), locale);
+    let tool = upeg_runtime::toolbox_tool(tool_id);
+    let text = ToolText::new(tool.as_deref(), locale);
     let translation = text.translation();
     for (i, field) in form.fields.iter().enumerate() {
         let Some(spec) = form.spec_for_field(field) else {

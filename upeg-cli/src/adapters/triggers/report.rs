@@ -153,7 +153,7 @@ mod tests {
 
     fn key(tool_id: &'static str, source: &str) -> TriggerKey {
         TriggerKey::from_binding(&TriggerBinding {
-            tool_id,
+            tool_id: tool_id.to_owned(),
             source: source.to_string(),
             condition: None,
         })

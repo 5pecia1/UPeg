@@ -23,8 +23,20 @@ server_log="$out_dir/server.log"
 chrome_log="$out_dir/chromium.log"
 profile_dir="$(mktemp -d)"
 
+remove_profile() {
+  local delay
+  # Chromium helpers can finish writing just after the browser exits.
+  for delay in 0.1 0.2 0.4 0.8; do
+    if rm -rf -- "$profile_dir" 2>/dev/null; then
+      return 0
+    fi
+    sleep "$delay"
+  done
+  rm -rf -- "$profile_dir"
+}
+
 cleanup() {
-  status=$?
+  local status=$? cleanup_status=0
   if [ "$status" -ne 0 ] && [ -f "$server_log" ]; then
     echo "flutter web smoke failed; server log:" >&2
     tail -200 "$server_log" >&2 || true
@@ -33,7 +45,10 @@ cleanup() {
     echo "flutter web smoke failed; Chromium log:" >&2
     tail -200 "$chrome_log" >&2 || true
   fi
-  rm -rf "$profile_dir"
+  remove_profile || cleanup_status=$?
+  if [ "$status" -eq 0 ]; then
+    status=$cleanup_status
+  fi
   exit "$status"
 }
 trap cleanup EXIT

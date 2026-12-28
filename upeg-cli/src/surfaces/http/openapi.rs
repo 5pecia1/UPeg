@@ -5,10 +5,12 @@
 //! `toolbox_tools()` filtered to `Surface::Http`; the route is
 //! registered in `surfaces/http.rs`'s router assembly.
 
-use axum::Json;
+use axum::{Json, extract::State, response::Response};
 use serde_json::{Value, json};
 use upeg_core::Surface;
 use upeg_runtime::{ToolMetaRuntimeExt, toolbox_tools};
+
+use super::HttpState;
 
 mod schemas;
 
@@ -24,24 +26,32 @@ const SSE_MEDIA_TYPE: &str = "text/event-stream";
 const MCP_PATH: &str = "/mcp";
 const MCP_SESSION_HEADER: &str = "Mcp-Session-Id";
 
-pub(crate) async fn openapi_spec() -> Json<Value> {
+fn busy_response() -> Value {
+    error_response("The host has no free workers for this request. Retry shortly.")
+}
+
+pub(super) async fn openapi_spec(State(state): State<HttpState>) -> Response {
+    state.queries.respond(|_| spec()).await
+}
+
+fn spec() -> Json<Value> {
     let mut tools: Vec<_> = toolbox_tools()
         .filter(|t| t.is_on_surface(Surface::Http))
         .collect();
-    tools.sort_by_key(|t| t.id);
+    tools.sort_unstable_by(|left, right| left.id.cmp(&right.id));
 
     let mut paths = serde_json::Map::new();
     for t in &tools {
         let request_schema = t.input_schema_value();
         let response_schema = tool_call_response_schema();
         let summary = if t.description.is_empty() {
-            t.id.to_string()
+            t.id.clone()
         } else {
-            t.description.to_string()
+            t.description.clone()
         };
-        let embed_url = upeg_runtime::embed_url_for(t.id);
-        let bindings = upeg_runtime::selector_bindings_json_for(t.id);
-        let triggers = upeg_runtime::trigger_bindings_json_for(t.id);
+        let embed_url = upeg_runtime::embed_url_for(&t.id);
+        let bindings = upeg_runtime::selector_bindings_json_for(&t.id);
+        let triggers = upeg_runtime::trigger_bindings_json_for(&t.id);
 
         let path_item = json!({
             "post": {
@@ -77,6 +87,7 @@ pub(crate) async fn openapi_spec() -> Json<Value> {
                     "404": error_response(
                         "Tool id is unknown (or not exposed on the http surface)."
                     ),
+                    "503": busy_response(),
                 }
             }
         });
@@ -120,7 +131,8 @@ fn insert_extension_board_paths(paths: &mut serde_json::Map<String, Value>) {
                     "summary": summary,
                     "responses": {
                         "200": json_response.clone(),
-                        "404": error_response("Board id is unknown.")
+                        "404": error_response("Board id is unknown."),
+                        "503": busy_response(),
                     }
                 }), params)
             }),
@@ -142,7 +154,8 @@ fn insert_extension_board_paths(paths: &mut serde_json::Map<String, Value>) {
                     },
                     "400": error_response("Request body is not valid JSON."),
                     "404": error_response("Board or pinned Tool id is unknown."),
-                    "422": error_response("Tool failed or requires unsupported approval.")
+                    "422": error_response("Tool failed or requires unsupported approval."),
+                    "503": busy_response(),
                 }
             }), &["board", "id"])
         }),
@@ -167,6 +180,7 @@ fn insert_v21_resource_paths(paths: &mut serde_json::Map<String, Value>) {
         "400": error_response("Request body is not valid JSON."),
         "404": error_response("Resource, board, or tool id is unknown."),
         "422": error_response("Tool returned an error."),
+        "503": busy_response(),
     });
     for (path, summary, params, has_storage_error) in [
         ("/v1/toolkits", "List Toolkits", &[][..], false),
@@ -213,6 +227,7 @@ fn insert_v21_resource_paths(paths: &mut serde_json::Map<String, Value>) {
         let mut responses = serde_json::Map::new();
         responses.insert("200".into(), json_response.clone());
         responses.insert("404".into(), error_response("Resource id is unknown."));
+        responses.insert("503".into(), busy_response());
         if has_storage_error {
             responses.insert(
                 "500".into(),
@@ -250,7 +265,8 @@ fn insert_v21_resource_paths(paths: &mut serde_json::Map<String, Value>) {
                         }
                     },
                     "401": error_response("Bearer authentication is required."),
-                    "404": error_response("Tool is unknown, unavailable on this surface, or not pinned on the Board.")
+                    "404": error_response("Tool is unknown, unavailable on this surface, or not pinned on the Board."),
+                    "503": busy_response(),
                 }
             }
         }),
@@ -306,9 +322,7 @@ fn insert_streaming_call_paths(paths: &mut serde_json::Map<String, Value>) {
                         `chunk` events, optional `dropped` markers when the \
                         client falls behind, then exactly one terminal \
                         `result` event carrying the canonical envelope. \
-                        Disconnecting stops the stream but does not cancel the \
-                        running tool — declare `timeout_ms` on anything \
-                        reachable here.",
+                        Disconnecting requests cancellation of the running tool.",
         "content": {
             NDJSON_MEDIA_TYPE: { "schema": ndjson_event_schema() }
         }
@@ -317,6 +331,7 @@ fn insert_streaming_call_paths(paths: &mut serde_json::Map<String, Value>) {
         "200": streamed_ok,
         "400": error_response("Request body is not valid JSON."),
         "404": error_response("Resource, board, or tool id is unknown."),
+        "503": busy_response(),
     });
 
     for (path, summary, params) in [
@@ -387,6 +402,7 @@ fn insert_mcp_paths(paths: &mut serde_json::Map<String, Value>) {
                         "description": "The request was a JSON-RPC notification (no `id`),                                         which owes no response — so no stream is opened for                                         it either."
                     },
                     "400": error_response("Body is not valid JSON, or a scope header is malformed."),
+                    "503": busy_response(),
                 }
             },
             "get": {

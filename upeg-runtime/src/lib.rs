@@ -51,8 +51,9 @@ pub use approval::{ToolApprovalPolicy, set_tool_approval_policy, tool_approval_p
 pub use cancel::{CancellationToken, active_cancellation, with_cancellation};
 pub use credentials::{set_tool_credential_names, tool_credential_names};
 pub use dispatch::{
-    DispatchArgs, DispatchArgsError, INVALID_ARGS_CODE, RuntimeDispatcherRegistration,
-    has_runtime_dispatcher, register_runtime_dispatcher, register_runtime_dispatcher_managed,
+    DispatchArgs, DispatchArgsError, INVALID_ARGS_CODE, RegistryDispatch,
+    RuntimeDispatcherRegistration, dispatch_registered_tool, has_runtime_dispatcher,
+    register_runtime_dispatcher, register_runtime_dispatcher_managed,
     register_single_text_runtime_dispatcher, register_single_text_runtime_dispatcher_managed,
     single_text_dispatcher, single_text_result, tool_failure, tool_failure_with_details,
     tool_result_text, try_runtime_dispatch,
@@ -84,8 +85,9 @@ pub use provenance::{
 pub use search::search_toolbox_tools;
 pub use tool_translations::{ToolFieldTranslation, ToolTranslation, ToolTranslations};
 pub use toolbox::{
-    ToolMetaRuntimeExt, ToolboxRegistration, ToolboxRegistrationGroup, board_context,
-    boards_for_surface, register_board_context, tags_for_surface, tool_json_entries_for_surface,
+    McpToolConflict, McpToolRegistration, ToolMetaRuntimeExt, ToolboxRegistration,
+    ToolboxRegistrationGroup, board_context, boards_for_surface, register_board_context,
+    register_mcp_tools, tags_for_surface, tool_json_entries_for_surface,
     toolbox_add_builtin_catalog_tool, toolbox_add_single_text_tool_with_dispatcher,
     toolbox_add_single_text_tool_with_dispatcher_managed, toolbox_add_tool,
     toolbox_add_tool_managed, toolbox_add_tool_with_dispatcher,
@@ -94,7 +96,7 @@ pub use toolbox::{
     toolbox_registered_tool, toolbox_tool, toolbox_tool_in_toolkit, toolbox_tool_translations,
     toolbox_toolkit, toolbox_toolkits, toolbox_tools, toolkits_for_surface,
     tools_for_toolkit_on_surface, tools_list_json_for_surface, tools_on_board_for_surface,
-    tools_with_tag_on_surface, validate_toolbox_addition,
+    tools_with_tag_on_surface, validate_mcp_tool_id, validate_toolbox_addition,
 };
 pub use triggers::{
     FiredTrigger, TRIGGER_SOURCES, TriggerBinding, TriggerConditionRequirement, TriggerSource,
@@ -219,12 +221,12 @@ mod tests {
 
     fn meta(id: &'static str) -> ToolMeta {
         ToolMeta {
-            id,
-            toolkit: "test",
-            local_id: local_id_for(id, "test"),
-            tags: &[],
-            display_label: "Test tool",
-            description: "",
+            id: id.into(),
+            toolkit: "test".into(),
+            local_id: local_id_for(id, "test").into(),
+            tags: Vec::new(),
+            display_label: "Test tool".into(),
+            description: String::new(),
             input_spec: InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -234,8 +236,8 @@ mod tests {
             pin: PinKind::Inline,
             pegboard_units: PegboardUnits::U1,
             invoker: Invoker::Function,
-            surfaces: ALL_SURFACES,
-            boards: &[],
+            surfaces: ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         }
     }
 
@@ -364,11 +366,11 @@ mod tests {
     fn runtime_tool_registration_replaces_existing_metadata() {
         let id = "test.runtime.dedupe";
         toolbox_add_tool(ToolMeta {
-            description: "first",
+            description: "first".to_owned(),
             ..meta(id)
         });
         toolbox_add_tool(ToolMeta {
-            description: "second",
+            description: "second".to_owned(),
             ..meta(id)
         });
 
@@ -410,11 +412,11 @@ mod tests {
     fn stale_managed_guard_does_not_remove_new_registration() {
         let id = "test.runtime.managed_generation";
         let old = toolbox_add_tool_managed(ToolMeta {
-            description: "old",
+            description: "old".to_owned(),
             ..meta(id)
         });
         let _new = toolbox_add_tool_managed(ToolMeta {
-            description: "new",
+            description: "new".to_owned(),
             ..meta(id)
         });
         drop(old);
@@ -506,7 +508,7 @@ mod tests {
             pin: PinKind::ControlledEmbed,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: Invoker::Embed,
-            surfaces: &[Surface::Desktop],
+            surfaces: vec![Surface::Desktop],
             ..meta(id)
         });
         register_embed_url(id, "https://example.org/runtime");
@@ -523,7 +525,7 @@ mod tests {
         set_trigger_bindings(
             id,
             vec![TriggerBinding {
-                tool_id: id,
+                tool_id: id.to_owned(),
                 source: "webhook".into(),
                 condition: Some("ok".into()),
             }],
@@ -566,7 +568,7 @@ mod tests {
                     constraints: FieldConstraints::default(),
                 }],
             },
-            primary_output_id: Some("view"),
+            primary_output_id: Some("view".to_owned()),
             effect: upeg_core::ToolEffect::Unknown,
             presentation: None,
             pin: PinKind::Embed,
@@ -577,7 +579,7 @@ mod tests {
         register_embed_url(id, "https://registry.example/fallback");
         assert_eq!(
             embed_url_for(id),
-            Some(url_in_meta),
+            Some(url_in_meta.to_owned()),
             "declarative OutputKind::EmbeddedView must win over the runtime registration"
         );
         clear_embed_url(id);
@@ -598,7 +600,7 @@ mod tests {
         register_embed_url(id, "https://registry.example/only");
         assert_eq!(
             embed_url_for(id),
-            Some("https://registry.example/only"),
+            Some("https://registry.example/only".to_owned()),
             "without EmbeddedView in the meta it must fall back to the runtime registry value"
         );
         clear_embed_url(id);

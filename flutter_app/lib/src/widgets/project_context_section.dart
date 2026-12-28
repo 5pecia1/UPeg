@@ -35,10 +35,20 @@ class _ProjectContextSectionState extends ConsumerState<ProjectContextSection> {
   }
 
   Future<void> _browse() async {
-    final picked = await ref
-        .read(filePickerBridgeProvider)
-        .pickDirectoryPath(dialogTitle: tRead(ref, 'project.browse_title'));
-    if (picked != null && mounted) setState(() => _root.text = picked);
+    try {
+      final picked = await ref
+          .read(filePickerBridgeProvider)
+          .pickDirectoryPath(dialogTitle: tRead(ref, 'project.browse_title'));
+      if (picked != null && mounted) setState(() => _root.text = picked);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = tRead(ref, 'project.operation_failed', {
+            'msg': '$error',
+          }),
+        );
+      }
+    }
   }
 
   Future<void> _activate() async {
@@ -53,18 +63,19 @@ class _ProjectContextSectionState extends ConsumerState<ProjectContextSection> {
       _error = null;
     });
     try {
-      final definition = await ref
-          .read(projectContextProvider.notifier)
-          .validateRoot(root);
-      if (!mounted) return;
-      final choices = await _chooseConflicts(definition);
-      if (choices == null || !mounted) return;
-      for (final entry in choices.entries) {
-        await ref
+      final choices = <String, ProjectToolChoice>{};
+      while (mounted) {
+        if (_runsAreActive()) return;
+        final result = await ref
             .read(projectContextProvider.notifier)
-            .setToolChoice(root: root, toolId: entry.key, choice: entry.value);
+            .open(root, choices);
+        if (!mounted || result is ProjectOpened) return;
+        final selected = await _chooseConflicts(
+          (result as ProjectNeedsChoices).definition,
+        );
+        if (selected == null || !mounted) return;
+        choices.addAll(selected);
       }
-      await ref.read(projectContextProvider.notifier).activate(root);
     } on Object catch (error) {
       if (mounted) {
         setState(
@@ -124,7 +135,11 @@ class _ProjectContextSectionState extends ConsumerState<ProjectContextSection> {
     ProjectDefinition definition,
   ) async {
     final unresolved = definition.conflicts.where((item) => item.needsChoice);
-    if (unresolved.isEmpty) return const {};
+    if (unresolved.isEmpty) {
+      throw StateError(
+        'Project conflicts require a selection but none were provided',
+      );
+    }
     return showDialog<Map<String, ProjectToolChoice>>(
       context: context,
       builder: (_) => _ToolChoiceDialog(conflicts: unresolved.toList()),

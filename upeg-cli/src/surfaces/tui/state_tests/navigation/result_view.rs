@@ -20,13 +20,10 @@ fn follow_up_state_with_availability(
     input: serde_json::Value,
     enabled: Option<bool>,
 ) -> State {
-    let source_id: &'static str =
-        Box::leak(format!("test.source_{target_local_id}").into_boxed_str());
-    let source_local_id: &'static str =
-        Box::leak(format!("source_{target_local_id}").into_boxed_str());
-    let mut source = fixture_tools()[0].clone();
-    source.id = source_id;
-    source.local_id = source_local_id;
+    let source_id = format!("test.source_{target_local_id}");
+    let mut source = (*fixture_tools()[0]).clone();
+    source.id = source_id.clone();
+    source.local_id = format!("source_{target_local_id}");
     source.presentation = Some(ToolPresentation {
         version: upeg_core::PRESENTATION_VERSION_V1,
         output: enabled.map(|_| "result".into()),
@@ -58,9 +55,9 @@ fn follow_up_state_with_availability(
         empty_message_pointer: None,
     });
     upeg_runtime::toolbox_add_tool(source);
-    let mut target = fixture_tools()[0].clone();
-    target.id = target_id;
-    target.local_id = target_local_id;
+    let mut target = (*fixture_tools()[0]).clone();
+    target.id = target_id.to_owned();
+    target.local_id = target_local_id.to_owned();
     target.effect = effect;
     target.input_spec =
         InputSpec::new(vec![string_field("project", true)]).expect("required project input");
@@ -137,11 +134,11 @@ fn incomplete_read_follow_up_opens_prefilled_form() {
         Action::None
     );
     assert!(matches!(
-        state.view,
+        &state.view,
         View::Form {
-            tool_id: "test.follow_read_incomplete",
+            tool_id,
             ..
-        }
+        } if tool_id == "test.follow_read_incomplete"
     ));
 }
 
@@ -167,7 +164,7 @@ fn enter_on_result_reruns_same_tool() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: Vec::new(),
             text: "previous result".into(),
             is_error: false,
@@ -191,7 +188,7 @@ fn f1_on_result_also_reruns() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: Vec::new(),
             text: String::new(),
             is_error: false,
@@ -203,10 +200,7 @@ fn f1_on_result_also_reruns() {
 
     assert!(matches!(
         handle_key(&mut s, Key::F(1), t),
-        Action::Dispatch {
-            tool_id: "test.simple",
-            ..
-        }
+        Action::Dispatch { tool_id, .. } if tool_id == "test.simple"
     ));
 }
 
@@ -216,7 +210,7 @@ fn esc_and_q_on_result_close_to_list() {
         let mut s = State {
             cursor: 0,
             view: View::Result {
-                tool_id: "test.simple",
+                tool_id: "test.simple".to_owned(),
                 outputs: Vec::new(),
                 text: "result".into(),
                 is_error: false,
@@ -240,7 +234,7 @@ fn unconsumed_key_on_result_keeps_result() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: Vec::new(),
             text: "keep result".into(),
             is_error: false,
@@ -263,7 +257,7 @@ fn unconsumed_key_on_result_keeps_result() {
 fn action_navigation_is_bounded_by_actions_available_on_the_result() {
     let mut s = State {
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: Vec::new(),
             text: "result".into(),
             is_error: false,
@@ -283,7 +277,7 @@ fn action_navigation_is_bounded_by_actions_available_on_the_result() {
 #[test]
 fn failed_follow_up_consumes_refresh_intent() {
     let mut s = State {
-        refresh_after_tool: Some("test.simple"),
+        refresh_after_tool: Some("test.simple".to_owned()),
         ..fresh()
     };
     let failure = upeg_core::ToolFailure {
@@ -305,7 +299,7 @@ fn state_with_refreshable_local_origin() -> (State, crate::surfaces::tui::model:
     let origin_run = state.start_active_run("test.origin");
     state.active_run = None;
     state.presentation_origin = Some(PresentationOrigin {
-        tool_id: "test.origin",
+        tool_id: "test.origin".to_owned(),
         inputs: json!({"project": "origin"}),
         selected_row_key: Some("row-1".into()),
         host: PresentationHost::LocalTui,
@@ -313,7 +307,7 @@ fn state_with_refreshable_local_origin() -> (State, crate::surfaces::tui::model:
     });
     state.presentation_frames.push(PresentationFrame {
         view: View::Result {
-            tool_id: "test.origin",
+            tool_id: "test.origin".to_owned(),
             outputs: Vec::new(),
             text: String::new(),
             is_error: false,
@@ -323,7 +317,7 @@ fn state_with_refreshable_local_origin() -> (State, crate::surfaces::tui::model:
         selected_action: 0,
         result_run: Some(origin_run),
     });
-    state.refresh_after_tool = Some("test.follow_up");
+    state.refresh_after_tool = Some("test.follow_up".to_owned());
     let follow_up_run = state.start_active_run("test.follow_up");
     (state, follow_up_run)
 }
@@ -337,25 +331,21 @@ fn local_follow_up_completion_refreshes_a_current_local_origin() {
         Msg::ToolDone {
             run: follow_up_run,
             host: PresentationHost::LocalTui,
-            tool_id: "test.follow_up",
+            tool_id: "test.follow_up".to_owned(),
             outcome: Outcome::Success(crate::domain::execution::dispatch::text_success("done")),
         },
     );
 
     assert!(matches!(
         effect,
-        Action::Dispatch {
-            tool_id: "test.origin",
-            args,
-            ..
-        } if args == json!({"project": "origin"})
+        Action::Dispatch { tool_id, args, .. } if tool_id == "test.origin" && args == json!({"project": "origin"})
     ));
     assert!(matches!(
-        state.view,
+        &state.view,
         View::Running {
-            tool_id: "test.origin",
+            tool_id,
             ..
-        }
+        } if tool_id == "test.origin"
     ));
     assert!(state.presentation_frames.is_empty());
 }
@@ -369,7 +359,7 @@ fn attached_follow_up_completion_does_not_refresh_a_local_origin() {
         Msg::ToolDone {
             run: follow_up_run,
             host: PresentationHost::AttachedUnverified,
-            tool_id: "test.follow_up",
+            tool_id: "test.follow_up".to_owned(),
             outcome: Outcome::Success(crate::domain::execution::dispatch::text_success("done")),
         },
     );
@@ -381,12 +371,8 @@ fn attached_follow_up_completion_does_not_refresh_a_local_origin() {
         Some(PresentationHost::AttachedUnverified)
     );
     assert!(matches!(
-        state.view,
-        View::Result {
-            tool_id: "test.follow_up",
-            is_error: false,
-            ..
-        }
+        &state.view,
+        View::Result { tool_id, is_error: false, .. } if tool_id == "test.follow_up"
     ));
     assert_eq!(state.presentation_frames.len(), 1);
 }
@@ -394,14 +380,14 @@ fn attached_follow_up_completion_does_not_refresh_a_local_origin() {
 #[test]
 fn escape_from_follow_up_form_restores_the_exact_result_frame() {
     let previous = View::Result {
-        tool_id: "test.simple",
+        tool_id: "test.simple".to_owned(),
         outputs: Vec::new(),
         text: "origin".into(),
         is_error: false,
     };
     let mut s = State {
         view: View::Form {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             form: TuiFormState::new(InputSpec::empty()),
         },
         result_inputs: json!({"project":"a"}),
@@ -428,14 +414,14 @@ fn escape_from_follow_up_form_restores_the_exact_result_frame() {
 #[test]
 fn escape_from_follow_up_result_pops_only_one_frame() {
     let previous = View::Result {
-        tool_id: "test.simple",
+        tool_id: "test.simple".to_owned(),
         outputs: Vec::new(),
         text: "previous".into(),
         is_error: false,
     };
     let mut s = State {
         view: View::Result {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             outputs: Vec::new(),
             text: "follow-up".into(),
             is_error: false,
@@ -459,7 +445,7 @@ fn f2_on_result_copies_error_message_first() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: vec![OutputEntry {
                 id: "result".into(),
                 label: None,
@@ -483,7 +469,7 @@ fn f2_on_result_copies_primary_output_text_when_not_error() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: vec![OutputEntry {
                 id: "result".into(),
                 label: None,
@@ -507,7 +493,7 @@ fn f2_on_result_without_output_or_text_copies_nothing() {
     let mut s = State {
         cursor: 0,
         view: View::Result {
-            tool_id: "test.simple",
+            tool_id: "test.simple".to_owned(),
             outputs: Vec::new(),
             text: String::new(),
             is_error: false,

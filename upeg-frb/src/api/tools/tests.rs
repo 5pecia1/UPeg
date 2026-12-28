@@ -29,14 +29,15 @@ fn fixture_meta_with_outputs(
     output_spec: OutputSpec,
 ) -> ToolMeta {
     ToolMeta {
-        id,
-        toolkit: "frb_tool_test",
+        id: id.into(),
+        toolkit: "frb_tool_test".into(),
         local_id: id
             .strip_prefix("frb_tool_test.")
-            .expect("test ToolMeta id must include the test toolkit prefix"),
-        tags: &[],
-        display_label: "frb tool test",
-        description: "",
+            .expect("test ToolMeta id must include the test toolkit prefix")
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "frb tool test".into(),
+        description: String::new(),
         input_spec: InputSpec::empty(),
         output_spec,
         primary_output_id: None,
@@ -46,8 +47,8 @@ fn fixture_meta_with_outputs(
         pin,
         pegboard_units: units,
         invoker,
-        surfaces: ALL_SURFACES,
-        boards: &[],
+        surfaces: ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     }
 }
 
@@ -59,10 +60,7 @@ fn tool_dto_exposes_pin_kind_embed_correctly() {
         Invoker::External,
         PegboardUnits::U1,
     );
-    // ToolDto::from takes `&'static ToolMeta`; leak the local meta
-    // so the conversion can borrow it for the duration of the test.
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
     assert_eq!(dto.pin_kind, PinKindDto::Embed);
     assert_eq!(dto.invoker, InvokerDto::External);
 }
@@ -75,9 +73,8 @@ fn ungated_tool_dto_does_not_require_confirmation() {
         Invoker::Function,
         PegboardUnits::U1,
     );
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
 
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
 
     assert!(!dto.requires_approval);
     assert!(
@@ -96,16 +93,15 @@ fn gated_tool_dto_carries_requires_approval_and_approval_surfaces() {
         Invoker::Chain,
         PegboardUnits::U1,
     );
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
     upeg_runtime::set_tool_approval_policy(
-        leaked.id,
+        &meta.id,
         upeg_runtime::ToolApprovalPolicy::gated(vec![
             upeg_core::Surface::Cli,
             upeg_core::Surface::Desktop,
         ]),
     );
 
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
 
     assert!(dto.requires_approval);
     assert_eq!(
@@ -122,8 +118,7 @@ fn tool_dto_exposes_pegboard_units_u2t_correctly() {
         Invoker::Function,
         PegboardUnits::U2T,
     );
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
     assert_eq!(dto.pegboard_units, PegboardUnitsDto::U2T);
 }
 
@@ -162,8 +157,7 @@ fn tool_dto_exposes_output_fields_with_type_and_label() {
         PegboardUnits::U1,
         spec,
     );
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
 
     assert_eq!(dto.output_fields.len(), 3);
     assert_eq!(dto.output_fields[0].key, "decimal");
@@ -319,8 +313,7 @@ fn tool_dto_exposes_timer_source() {
     meta.source = Source::Timer {
         interval: std::time::Duration::from_millis(30_000),
     };
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
     assert_eq!(
         dto.source,
         SourceDto::Timer {
@@ -337,8 +330,7 @@ fn tool_dto_exposes_user_input_source_by_default() {
         Invoker::Function,
         PegboardUnits::U1,
     );
-    let leaked: &'static ToolMeta = Box::leak(Box::new(meta));
-    let dto = ToolDto::from(leaked);
+    let dto = ToolDto::from(&meta);
     assert_eq!(dto.source, SourceDto::UserInput);
 }
 

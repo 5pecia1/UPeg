@@ -193,7 +193,7 @@ pub(crate) fn context_from_snapshot(
             .filter(|(_, meta)| meta.id != BOARD_CONTEXT_TOOL)
             .map(|(placement, meta)| {
                 tool::inspect(
-                    meta,
+                    &meta,
                     placement.args_preset.as_ref(),
                     &working_directory,
                     board_path,

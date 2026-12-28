@@ -70,9 +70,41 @@ pub(crate) fn record_loaded_sources(config: &RuntimeSourceConfig) {
     }
 }
 
+/// Fingerprints of the exact project bytes used for a catalog transition.
+struct ProjectFingerprints<'a> {
+    config: &'a Path,
+    config_fingerprint: Option<u64>,
+    toolkits: &'a [(PathBuf, u64)],
+}
+
+pub(crate) fn record_project_sources(
+    config: &RuntimeSourceConfig,
+    path: &Path,
+    config_fingerprint: Option<u64>,
+    toolkits: &[(PathBuf, u64)],
+) {
+    if let Some(root) = upeg_core::paths::storage_root() {
+        record_snapshot(
+            &root,
+            capture_sources(
+                config,
+                Some(ProjectFingerprints {
+                    config: path,
+                    config_fingerprint,
+                    toolkits,
+                }),
+            ),
+        );
+    }
+}
+
 fn record_sources_for_root(root: &Path, config: &RuntimeSourceConfig) {
+    record_snapshot(root, capture(config));
+}
+
+fn record_snapshot(root: &Path, result: Result<Snapshot, FailedRead>) {
     let key = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
-    let snapshot = Arc::new(capture(config));
+    let snapshot = Arc::new(result);
     snapshots()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -122,6 +154,13 @@ fn validate_sources_for_root(
 }
 
 fn capture(config: &RuntimeSourceConfig) -> Result<Snapshot, FailedRead> {
+    capture_sources(config, None)
+}
+
+fn capture_sources(
+    config: &RuntimeSourceConfig,
+    loaded_project: Option<ProjectFingerprints<'_>>,
+) -> Result<Snapshot, FailedRead> {
     let project = config
         .project_manifest
         .as_ref()
@@ -160,15 +199,27 @@ fn capture(config: &RuntimeSourceConfig) -> Result<Snapshot, FailedRead> {
         if marker.is_dir() {
             files.insert(marker.clone(), 0);
         }
-        let config = marker.join(upeg_core::PROJECT_CONFIG_FILE);
-        if config.exists() {
-            read_fingerprint(&config, &mut files)?;
+        if let Some(loaded) = &loaded_project {
+            if let Some(fingerprint) = loaded.config_fingerprint {
+                insert_fingerprint(loaded.config, fingerprint, &mut files)?;
+            }
+            for (path, fingerprint) in loaded.toolkits {
+                insert_fingerprint(path, *fingerprint, &mut files)?;
+            }
+        } else {
+            let config = marker.join(upeg_core::PROJECT_CONFIG_FILE);
+            if config.exists() {
+                read_fingerprint(&config, &mut files)?;
+            }
         }
     }
     for (directory, extension) in directories {
         let Some(directory) = directory else {
             continue;
         };
+        if loaded_project.is_some() && Some(directory) == project_toolkits.as_deref() {
+            continue;
+        }
         let entries = match std::fs::read_dir(directory) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -188,9 +239,21 @@ fn capture(config: &RuntimeSourceConfig) -> Result<Snapshot, FailedRead> {
 
 fn read_fingerprint(path: &Path, files: &mut BTreeMap<PathBuf, u64>) -> Result<(), FailedRead> {
     let bytes = std::fs::read(path).map_err(|error| FailedRead::at(path, error))?;
+    insert_fingerprint(path, fingerprint(&bytes), files)
+}
+
+fn insert_fingerprint(
+    path: &Path,
+    fingerprint: u64,
+    files: &mut BTreeMap<PathBuf, u64>,
+) -> Result<(), FailedRead> {
     let path = std::path::absolute(path).map_err(|error| FailedRead::at(path, error))?;
-    let mut hash = DefaultHasher::new();
-    hash.write(&bytes);
-    files.insert(path, hash.finish());
+    files.insert(path, fingerprint);
     Ok(())
+}
+
+pub(crate) fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    hash.write(bytes);
+    hash.finish()
 }

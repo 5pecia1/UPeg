@@ -16,11 +16,10 @@ use upeg_core::ToolId;
 pub use upeg_core::{BindingRole, ControlledEmbedSettings, SelectorBinding};
 
 static EMBED_URLS: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<&'static str, &'static str>>,
+    std::sync::Mutex<std::collections::HashMap<String, String>>,
 > = std::sync::OnceLock::new();
 
-fn embed_urls_lock()
--> &'static std::sync::Mutex<std::collections::HashMap<&'static str, &'static str>> {
+fn embed_urls_lock() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
     EMBED_URLS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
@@ -28,15 +27,15 @@ fn canonical_tool_id(id: &str) {
     ToolId::parse_canonical(id).expect("tool id must be canonical and unpadded");
 }
 
-pub fn register_embed_url(id: &'static str, url: &'static str) {
+pub fn register_embed_url(id: &str, url: &str) {
     canonical_tool_id(id);
     embed_urls_lock()
         .lock()
         .expect("embed url registry poisoned")
-        .insert(id, url);
+        .insert(id.to_owned(), url.to_owned());
 }
 
-pub fn clear_embed_url(id: &'static str) {
+pub fn clear_embed_url(id: &str) {
     canonical_tool_id(id);
     embed_urls_lock()
         .lock()
@@ -44,7 +43,7 @@ pub fn clear_embed_url(id: &'static str) {
         .remove(id);
 }
 
-pub fn embed_url_for(id: &str) -> Option<&'static str> {
+pub fn embed_url_for(id: &str) -> Option<String> {
     // Declarative metadata wins: a static `OutputKind::EmbeddedView { url }`
     // attached to the tool's `ToolMeta` is the canonical embed URL. The
     // runtime side registry below stays available for TOML-loaded tools
@@ -52,18 +51,22 @@ pub fn embed_url_for(id: &str) -> Option<&'static str> {
     if let Some(meta) = crate::toolbox_tool(id) {
         for field in &meta.output_spec.fields {
             if let upeg_core::OutputKind::EmbeddedView { url } = &field.kind {
-                return Some(url.as_str());
+                return Some(url.clone());
             }
         }
     }
+    registered_embed_url_for(id)
+}
+
+pub(crate) fn registered_embed_url_for(id: &str) -> Option<String> {
     embed_urls_lock()
         .lock()
         .expect("embed url registry poisoned")
         .get(id)
-        .copied()
+        .cloned()
 }
 
-type SelectorBindingsMap = std::collections::HashMap<&'static str, Vec<SelectorBinding>>;
+type SelectorBindingsMap = std::collections::HashMap<String, Vec<SelectorBinding>>;
 
 static SELECTOR_BINDINGS: std::sync::OnceLock<std::sync::Mutex<SelectorBindingsMap>> =
     std::sync::OnceLock::new();
@@ -72,12 +75,16 @@ fn selector_bindings_lock() -> &'static std::sync::Mutex<SelectorBindingsMap> {
     SELECTOR_BINDINGS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
-pub fn set_selector_bindings(id: &'static str, bindings: Vec<SelectorBinding>) {
+pub fn set_selector_bindings(id: &str, bindings: Vec<SelectorBinding>) {
     canonical_tool_id(id);
-    selector_bindings_lock()
+    let mut guard = selector_bindings_lock()
         .lock()
-        .expect("selector bindings registry poisoned")
-        .insert(id, bindings);
+        .expect("selector bindings registry poisoned");
+    if bindings.is_empty() {
+        guard.remove(id);
+    } else {
+        guard.insert(id.to_owned(), bindings);
+    }
 }
 
 pub fn selector_bindings_for(id: &str) -> Vec<SelectorBinding> {
@@ -89,7 +96,7 @@ pub fn selector_bindings_for(id: &str) -> Vec<SelectorBinding> {
         .unwrap_or_default()
 }
 
-type ControlledEmbedSettingsMap = std::collections::HashMap<&'static str, ControlledEmbedSettings>;
+type ControlledEmbedSettingsMap = std::collections::HashMap<String, ControlledEmbedSettings>;
 
 static CONTROLLED_EMBED_SETTINGS: std::sync::OnceLock<
     std::sync::Mutex<ControlledEmbedSettingsMap>,
@@ -100,12 +107,16 @@ fn controlled_embed_settings_lock() -> &'static std::sync::Mutex<ControlledEmbed
         .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
-pub fn set_controlled_embed_settings(id: &'static str, settings: ControlledEmbedSettings) {
+pub fn set_controlled_embed_settings(id: &str, settings: ControlledEmbedSettings) {
     canonical_tool_id(id);
-    controlled_embed_settings_lock()
+    let mut guard = controlled_embed_settings_lock()
         .lock()
-        .expect("controlled embed settings registry poisoned")
-        .insert(id, settings);
+        .expect("controlled embed settings registry poisoned");
+    if settings == ControlledEmbedSettings::default() {
+        guard.remove(id);
+    } else {
+        guard.insert(id.to_owned(), settings);
+    }
 }
 
 pub fn controlled_embed_settings_for(id: &str) -> ControlledEmbedSettings {

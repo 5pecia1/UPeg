@@ -285,7 +285,8 @@ fn run_board_call(
     // required inputs too. E-3/B-2: a Chain tool's `approve` is a
     // reserved input here too, so `board <b> call <chain> -a
     // approve=true` behaves like `upeg call`.
-    let input_spec = toolbox_tool(&normalized_tool_id).map(|meta| &meta.input_spec);
+    let metadata = toolbox_tool(&normalized_tool_id);
+    let input_spec = metadata.as_deref().map(|meta| &meta.input_spec);
     let reserved = super::reserved_inputs_for(&normalized_tool_id);
     let context = ExecutionContext::for_optional_board(surface, Some(board.clone()), preset);
     let parsed_args = call_args_for_context(args, arg, input_spec, reserved, &context)?;
@@ -337,7 +338,7 @@ fn unpinned_tool_message(
     let pinned: Vec<String> =
         pegboard::board_entries_on_surface_in(state, board.as_str(), None, surface)
             .into_iter()
-            .map(|(_, tool)| tool.id.to_string())
+            .map(|(_, tool)| tool.id.clone())
             .collect();
     if pinned.is_empty() {
         format!(

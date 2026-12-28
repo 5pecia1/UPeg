@@ -29,11 +29,26 @@ void main() {
       robot.expectFirstTileCentered();
     });
 
+    testWidgets('should show the full pin list on a narrow board', (
+      tester,
+    ) async {
+      final robot = BoardCanvasNavigationRobot(tester);
+      await robot.pumpNarrowBoard();
+
+      robot.expectMobileList();
+      robot.expectJsonVisible();
+
+      await robot.enterMobileEditGrid();
+      await robot.returnToMobileList();
+      robot.expectMobileList();
+    });
+
     testWidgets('should reach the JSON column with a horizontal wheel event', (
       tester,
     ) async {
       final robot = BoardCanvasNavigationRobot(tester);
       await robot.pumpNarrowBoard();
+      await robot.enterMobileEditGrid();
       robot.expectJsonClipped();
 
       await robot.wheelOnBase64();
@@ -46,6 +61,7 @@ void main() {
       (tester) async {
         final robot = BoardCanvasNavigationRobot(tester);
         await robot.pumpNarrowBoard();
+        await robot.enterMobileEditGrid();
         robot.expectJsonClipped();
         robot.expectHorizontalScrollbarVisible();
 

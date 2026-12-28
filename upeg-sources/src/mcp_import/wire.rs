@@ -7,14 +7,69 @@
 //! fields), so the split adds no coupling.
 
 use std::future::Future;
+use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::process::{ChildStdin, ChildStdout, Command};
 use tokio::runtime::RuntimeFlavor;
+use tokio::sync::watch;
 
-use super::{ImportError, MCP_SHUTDOWN_TIMEOUT};
+use super::{ImportError, MCP_SHUTDOWN_TIMEOUT, UpstreamConfig, child_env};
+
+#[cfg(any(unix, windows))]
+pub(super) use command_group::AsyncGroupChild as UpstreamChild;
+#[cfg(not(any(unix, windows)))]
+pub(super) use tokio::process::Child as UpstreamChild;
+
+pub(super) fn spawn_child(
+    config: &UpstreamConfig,
+) -> Result<(UpstreamChild, ChildStdin, ChildStdout), ImportError> {
+    let mut command = Command::new(&config.command);
+    command
+        .args(&config.args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .kill_on_drop(true)
+        .env_remove("UPEG_MCP_IMPORTS_DIR")
+        .env_remove("UPEG_TOOLKITS_DIR")
+        .env_remove("UPEG_WASM_DIR");
+    child_env::stamp(&mut command);
+
+    #[cfg(any(unix, windows))]
+    let spawned = command_group::AsyncCommandGroup::group(&mut command)
+        .kill_on_drop(true)
+        .spawn();
+    #[cfg(not(any(unix, windows)))]
+    let spawned = command.spawn();
+    let mut process = spawned.map_err(|source| ImportError::Spawn {
+        command: config.command.clone(),
+        source,
+    })?;
+    #[cfg(any(unix, windows))]
+    let child = process.inner();
+    #[cfg(not(any(unix, windows)))]
+    let child = &mut process;
+    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = process.start_kill();
+        return Err(ImportError::Protocol("subprocess pipes missing".into()));
+    };
+    Ok((process, stdin, stdout))
+}
+
+pub(super) fn stopping(shutdown: Option<&watch::Receiver<bool>>) -> bool {
+    shutdown.is_some_and(|shutdown| *shutdown.borrow())
+}
+
+async fn wait_for_shutdown(shutdown: Option<&mut watch::Receiver<bool>>) {
+    if let Some(shutdown) = shutdown {
+        let _ = shutdown.wait_for(|stopping| *stopping).await;
+    } else {
+        std::future::pending::<()>().await;
+    }
+}
 
 pub(super) struct PendingRequest {
     pub(super) server: String,
@@ -25,10 +80,10 @@ pub(super) struct PendingRequest {
 }
 
 pub(super) async fn request_async(
-    child: &mut Child,
     stdin: &mut ChildStdin,
     stdout: &mut BufReader<ChildStdout>,
     request: PendingRequest,
+    shutdown: Option<&mut watch::Receiver<bool>>,
 ) -> Result<Value, ImportError> {
     let PendingRequest {
         server,
@@ -38,7 +93,7 @@ pub(super) async fn request_async(
         timeout,
     } = request;
     let timeout_ms = timeout.as_millis().min(u128::from(u64::MAX)) as u64;
-    let result = tokio::time::timeout(timeout, async {
+    let request = async {
         let req = build_request_frame(id, method, params);
         stdin.write_all(req.to_string().as_bytes()).await?;
         stdin.write_all(b"\n").await?;
@@ -59,7 +114,7 @@ pub(super) async fn request_async(
             }
             crate::protocol::LineReadOutcome::Line { .. } => {}
         }
-        let resp: Value = serde_json::from_str(line.trim()).map_err(|e| {
+        let mut resp: Value = serde_json::from_str(line.trim()).map_err(|e| {
             ImportError::Protocol(format!(
                 "invalid JSON line: {e}: {}",
                 super::display_value(&Value::String(line))
@@ -84,19 +139,16 @@ pub(super) async fn request_async(
                 message,
             });
         }
-        Ok(resp.get("result").cloned().unwrap_or(Value::Null))
-    })
-    .await;
-
-    if let Ok(result) = result {
-        result
-    } else {
-        let _ = kill_and_wait(child).await;
-        Err(ImportError::Timeout {
+        Ok(resp.get_mut("result").map_or(Value::Null, Value::take))
+    };
+    tokio::select! {
+        biased;
+        () = wait_for_shutdown(shutdown) => Err(ImportError::Cancelled),
+        result = tokio::time::timeout(timeout, request) => result.unwrap_or(Err(ImportError::Timeout {
             server,
             method,
             timeout_ms,
-        })
+        })),
     }
 }
 
@@ -127,11 +179,20 @@ fn build_request_frame(id: u64, method: &str, params: Value) -> Value {
 pub(super) async fn write_notification_async(
     stdin: &mut ChildStdin,
     method: &'static str,
-) -> std::io::Result<()> {
-    let note = json!({ "jsonrpc": "2.0", "method": method });
-    stdin.write_all(note.to_string().as_bytes()).await?;
-    stdin.write_all(b"\n").await?;
-    stdin.flush().await
+    timeout: Duration,
+    shutdown: Option<&mut watch::Receiver<bool>>,
+) {
+    let write = async {
+        let note = json!({ "jsonrpc": "2.0", "method": method });
+        stdin.write_all(note.to_string().as_bytes()).await?;
+        stdin.write_all(b"\n").await?;
+        stdin.flush().await
+    };
+    tokio::select! {
+        biased;
+        () = wait_for_shutdown(shutdown) => {},
+        _ = tokio::time::timeout(timeout, write) => {},
+    }
 }
 
 async fn read_line_capped_async<R>(
@@ -154,10 +215,9 @@ where
     })
 }
 
-pub(super) async fn kill_and_wait(child: &mut Child) -> std::io::Result<()> {
+pub(super) async fn kill_and_wait(mut child: UpstreamChild) {
     let _ = child.start_kill();
     let _ = tokio::time::timeout(MCP_SHUTDOWN_TIMEOUT, child.wait()).await;
-    Ok(())
 }
 
 pub(super) fn block_on_runtime<F>(runtime: &tokio::runtime::Runtime, future: F) -> F::Output

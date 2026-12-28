@@ -31,7 +31,7 @@ fn rendered_form(form: TuiFormState) -> String {
 
     let state = State {
         view: View::Form {
-            tool_id: "security.password_generate",
+            tool_id: "security.password_generate".to_owned(),
             form,
         },
         ..State::default()

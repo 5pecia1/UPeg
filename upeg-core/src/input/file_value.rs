@@ -196,11 +196,20 @@ impl Serialize for FileContent {
         S: serde::Serializer,
     {
         use serde::ser::SerializeMap;
+
+        struct EncodedBytes<'a>(&'a [u8]);
+
+        impl Serialize for EncodedBytes<'_> {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.collect_str(&base64::display::Base64Display::new(self.0, &STANDARD))
+            }
+        }
+
         let mut map = serializer.serialize_map(Some(2))?;
         match self {
             Self::Bytes(bytes) => {
                 map.serialize_entry(FILE_CONTENT_KEY_KIND, FILE_CONTENT_KIND_BYTES)?;
-                map.serialize_entry(FILE_CONTENT_KEY_BYTES, &STANDARD.encode(bytes))?;
+                map.serialize_entry(FILE_CONTENT_KEY_BYTES, &EncodedBytes(bytes))?;
             }
             Self::Directory(entries) => {
                 map.serialize_entry(FILE_CONTENT_KEY_KIND, FILE_CONTENT_KIND_DIRECTORY)?;
@@ -298,11 +307,30 @@ fn deserialize_base64<'de, D>(deserializer: D) -> Result<Vec<u8>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    use serde::de::Error as _;
+    use serde::de::Visitor;
 
-    let encoded = String::deserialize(deserializer)?;
-    canonical_base64_decoded_len(&encoded).map_err(D::Error::custom)?;
-    STANDARD.decode(encoded).map_err(D::Error::custom)
+    struct Base64;
+
+    impl Visitor<'_> for Base64 {
+        type Value = Vec<u8>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("a string")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, encoded: &str) -> Result<Self::Value, E> {
+            canonical_base64_decoded_len(encoded).map_err(E::custom)?;
+            STANDARD.decode(encoded).map_err(E::custom)
+        }
+
+        fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
+            let encoded = std::str::from_utf8(bytes)
+                .map_err(|_| E::invalid_value(serde::de::Unexpected::Bytes(bytes), &self))?;
+            self.visit_str(encoded)
+        }
+    }
+
+    deserializer.deserialize_string(Base64)
 }
 
 /// Lossless conversion of a [`FileValue`] into a JSON object. Used by

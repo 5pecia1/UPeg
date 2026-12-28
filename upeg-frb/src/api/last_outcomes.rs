@@ -140,6 +140,53 @@ pub fn load_last_outcomes(board_key: String) -> Result<Vec<LastOutcomeDto>, FrbE
         .collect())
 }
 
+/// Load one pin's last result on demand.
+#[flutter_rust_bridge::frb(sync)]
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_last_outcome(
+    board_key: String,
+    pin_id: String,
+) -> Result<Option<LastOutcomeDto>, FrbError> {
+    let _catalog_read = upeg_runtime::project_scope::catalog_read_guard();
+    let key = upeg_sources::pegboard::BoardVisibility::from_process().store_key(&board_key);
+    native::open_store()?
+        .load_last_outcome(&key, &pin_id)
+        .map(|row| row.and_then(native::dto_from_record))
+        .map_err(|err| FrbError::Io {
+            message: format!("load last outcome: {err}"),
+        })
+}
+
+#[flutter_rust_bridge::frb(sync)]
+#[cfg(target_arch = "wasm32")]
+pub fn load_last_outcome(
+    board_key: String,
+    pin_id: String,
+) -> Result<Option<LastOutcomeDto>, FrbError> {
+    Ok(web::load_pin(&board_key, &pin_id)?
+        .and_then(|value| serde_json::from_value::<LastOutcomeDto>(value).ok())
+        .filter(|outcome| outcome.pin_id == pin_id))
+}
+
+/// Native background bridge for result persistence.
+pub fn record_last_outcome_async(
+    board_key: String,
+    pin_id: String,
+    tool_id: String,
+    args_json: Option<String>,
+    result: CanonicalToolResult,
+) -> Result<(), FrbError> {
+    record_last_outcome(board_key, pin_id, tool_id, args_json, result)
+}
+
+/// Native background bridge for loading a single result.
+pub fn load_last_outcome_async(
+    board_key: String,
+    pin_id: String,
+) -> Result<Option<LastOutcomeDto>, FrbError> {
+    load_last_outcome(board_key, pin_id)
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn clear_web_pin_outcome(board_key: &str, pin_id: &str) -> Result<(), FrbError> {
     super::pin_web_storage::clear_pin_work_kind("last_outcomes", board_key, pin_id)
@@ -200,6 +247,39 @@ mod web {
             }
         }
         Ok(rows)
+    }
+
+    pub(super) fn load_pin(
+        board_key: &str,
+        pin_id: &str,
+    ) -> Result<Option<serde_json::Value>, FrbError> {
+        use upeg_pegboard_ui::platform::storage;
+        let key = format!(
+            "{}{}",
+            super::super::pin_web_storage::prefix("last_outcomes", board_key)?,
+            pin_id
+        );
+        let read = |key: &str| {
+            storage::try_get_item(key).map_err(|()| FrbError::Io {
+                message: "read last outcome from browser storage failed".to_string(),
+            })
+        };
+        if let Some(raw) = read(&key)? {
+            return Ok(serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .filter(|v| !v.is_null()));
+        }
+        if super::super::pin_web_storage::epoch(board_key)? != 0 {
+            return Ok(None);
+        }
+        let Some(raw) = read(&legacy_storage_key(board_key))? else {
+            return Ok(None);
+        };
+        let mut legacy: BTreeMap<String, serde_json::Value> =
+            serde_json::from_str(&raw).map_err(|err| FrbError::Io {
+                message: format!("read legacy last outcomes: {err}"),
+            })?;
+        Ok(legacy.remove(pin_id))
     }
 
     pub(super) fn write_pin(

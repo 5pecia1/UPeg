@@ -64,18 +64,24 @@ curl -fsSL https://raw.githubusercontent.com/5pecia1/UPeg/main/install.sh | sh
 최신 공개 CLI를 `~/.local/bin/upeg`에 설치하며 `sudo`나 Rust는 필요하지 않다.
 Linux 아카이브는 glibc 환경을 대상으로 한다. 릴리스별 요구사항과 소스 빌드는
 [Linux 호환성 안내](docs/guides/installation.md#linux-cli-compatibility)를 따른다.
-같은 명령을 다시 실행하면 해당 CLI를 갱신한다. `upeg`를 찾지 못하면 셸 설정에
-`export PATH="$HOME/.local/bin:$PATH"`를 추가하고 새 터미널을 연다.
+CLI 자체 업데이트는 Linux x86_64/ARM64와 Apple Silicon macOS의 v0.7.15부터
+제공된다. v0.7.14 이하의 `~/.local/bin/upeg`를 갱신하려면 설치 명령을 한 번
+실행한다. 이후 `upeg self-update --check`는 설치 없이 최신 버전을 확인하고,
+`upeg self-update`는 해당 경로에서 실행 중인 CLI를 갱신한다. 다른 위치에 설치한
+CLI는 수동으로 갱신한다. `upeg`를 찾지 못하면
+셸 설정에 `export PATH="$HOME/.local/bin:$PATH"`를 추가하고 새 터미널을 연다.
 
 **데스크톱 창**을 사용하려면 [최신 릴리스](https://github.com/5pecia1/UPeg/releases/latest)에서
 universal macOS DMG 또는 Linux x86_64 `.deb` / `.rpm` / AppImage를 선택한다.
-**v0.7.13에는 Windows 패키지가 없다.** Windows 사용자는 [릴리스 페이지](https://github.com/5pecia1/UPeg/releases)에서
-최신 전체 플랫폼 릴리스의 CLI ZIP 또는 데스크톱 MSIX를 선택할 수 있다.
-Intel Mac에는 universal GUI 패키지가 있으며 이 설치 명령은
-Intel Mac용 CLI를 제공하지 않는다. Windows MSIX는 서명되지 않아 일반 Windows
-환경에서 설치가 실패할 수 있다.
-[수동 설치 안내](docs/guides/installation.md#choose-a-download)를 확인한다.
-CLI 설치 명령은 GUI 앱을 설치하거나 갱신하지 않는다.
+v0.7.15는 v0.7.13처럼 Windows 패키지를 포함하지 않는다. Windows 사용자는
+[v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14)에서 CLI ZIP 또는
+데스크톱 MSIX를 내려받는다. MSIX는 서명되지 않아 일반 Windows 환경에서 설치가
+실패할 수 있다. [수동 설치 안내](docs/guides/installation.md#choose-a-download)를
+확인한다. CLI 설치 명령은 데스크톱 앱을 갱신하지 않는다.
+
+데스크톱 앱은 시작할 때 업데이트를 확인한다. v0.7.15에서는 Linux와 Intel 및
+Apple Silicon Mac의 **설정 → 업데이트 확인**에서도 확인할 수 있다. 지원되는
+macOS와 Linux 설치는 앱 안에서 갱신할 수 있으며 Windows에서는 릴리스 페이지를 연다.
 
 체크섬 확인, 수동 설치, 웹 배포 및 소스 빌드는
 [설치 가이드](docs/guides/installation.md)를 따른다.

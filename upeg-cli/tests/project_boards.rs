@@ -50,7 +50,7 @@ fn the_project_manifest_example_declares_boards() {
     assert!(
         tools
             .iter()
-            .all(|(meta, _)| meta.boards.contains(&"demo-app")),
+            .all(|(meta, _)| meta.boards.contains(&"demo-app".to_owned())),
         "every Tool in the example must point at the declared project board"
     );
 }
@@ -75,17 +75,19 @@ fn the_repo_dogfood_manifest_gathers_tools_on_a_dedicated_board() {
         config_raw.contains(&format!("id = \"{PROJECT_BOARD}\"")),
         "the dogfood manifest declares the `{PROJECT_BOARD}` board"
     );
-    let off_board: Vec<&str> = tools
+    let off_board: Vec<String> = tools
         .iter()
-        .filter(|(meta, _)| !meta.boards.contains(&PROJECT_BOARD))
-        .map(|(meta, _)| meta.id)
+        .filter(|(meta, _)| !meta.boards.contains(&PROJECT_BOARD.to_owned()))
+        .map(|(meta, _)| meta.id.clone())
         .collect();
     assert!(
         off_board.is_empty(),
         "every dev tool must be on `{PROJECT_BOARD}`: {off_board:?}"
     );
     assert!(
-        tools.iter().all(|(meta, _)| !meta.boards.contains(&"dev")),
+        tools
+            .iter()
+            .all(|(meta, _)| !meta.boards.contains(&"dev".to_owned())),
         "no tool may be left on the built-in `dev` board"
     );
 }

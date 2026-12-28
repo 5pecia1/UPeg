@@ -13,12 +13,12 @@ fn tool_list_follows_shared_pegboard_layout_order() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     upeg_toolkit_native::register_native_toolkits().expect("register builtins");
     let tools = list_tools();
-    let ids: Vec<&str> = tools.iter().map(|t| t.id).collect();
+    let ids: Vec<_> = tools.iter().map(|t| t.id.clone()).collect();
     let state = upeg_sources::pegboard::load_state();
-    let expected: Vec<&str> =
+    let expected: Vec<String> =
         upeg_sources::pegboard::placements_for_board_and_tag_in(&state, None, None)
             .into_iter()
-            .map(|(_, tool)| tool.id)
+            .map(|(_, tool)| tool.id.clone())
             .collect();
     assert_eq!(ids, expected);
 }
@@ -27,12 +27,12 @@ fn tool_list_follows_shared_pegboard_layout_order() {
 fn tool_list_by_board_and_tag_composes_filters() {
     let id = "test.tui_filter_custom";
     upeg_runtime::toolbox_add_tool(ToolMeta {
-        id,
-        toolkit: "test",
-        local_id: "tui_filter_custom",
-        tags: &["custom"],
-        display_label: "TUI filter custom",
-        description: "Filter composition fixture",
+        id: id.to_owned(),
+        toolkit: "test".to_owned(),
+        local_id: "tui_filter_custom".to_owned(),
+        tags: vec!["custom".into()],
+        display_label: "TUI filter custom".to_owned(),
+        description: "Filter composition fixture".to_owned(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -42,8 +42,8 @@ fn tool_list_by_board_and_tag_composes_filters() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &["dev"],
+        surfaces: vec![Surface::Tui],
+        boards: vec!["dev".into()],
     });
     let mut state = upeg_sources::pegboard::default_state();
     state
@@ -279,12 +279,12 @@ fn keyboard_tag_focus_scrolls_focused_option_into_view() {
         "zz-keyboard-overflow-03",
     ];
     upeg_runtime::toolbox_add_tool(ToolMeta {
-        id: "test.tui_keyboard_tag_scroll",
-        toolkit: "test",
-        local_id: "tui_keyboard_tag_scroll",
-        tags: TAGS,
-        display_label: "Keyboard tag scroll",
-        description: "Forces tag filter bar keyboard overflow",
+        id: "test.tui_keyboard_tag_scroll".to_owned(),
+        toolkit: "test".to_owned(),
+        local_id: "tui_keyboard_tag_scroll".to_owned(),
+        tags: TAGS.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: "Keyboard tag scroll".to_owned(),
+        description: "Forces tag filter bar keyboard overflow".to_owned(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -294,8 +294,8 @@ fn keyboard_tag_focus_scrolls_focused_option_into_view() {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
     });
 
     let mut state = fresh();
@@ -325,7 +325,7 @@ fn right_pane_focus_scrolls_result_with_keyboard() {
     let mut state = State {
         focus: FocusArea::RightPane,
         view: View::Result {
-            tool_id: "x",
+            tool_id: "x".to_owned(),
             outputs: Vec::new(),
             text: "line\n".repeat(20),
             is_error: false,

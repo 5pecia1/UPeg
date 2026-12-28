@@ -1,6 +1,6 @@
 use upeg_core::{
-    InputSpec, Invoker, OutputSpec, PegboardUnits, PinKind, PrimaryOutputIdError, StaticToolMeta,
-    Surface, ToolEffect, ToolId, ToolIdError, ToolKey, ToolMeta, ToolPresentation,
+    InputSpec, Invoker, OutputSpec, PegboardUnits, PinKind, PrimaryOutputIdError, Surface,
+    ToolEffect, ToolId, ToolIdError, ToolKey, ToolMeta, ToolPresentation,
     validate_primary_output_id,
 };
 
@@ -182,27 +182,25 @@ pub fn lower_runtime_tool_manifest(
         .filter(|label| !label.is_empty())
         .map_or_else(|| display_label_from_slug(identity.local()), str::to_string);
 
-    let surfaces = manifest.surfaces;
-
     let local_id = identity.local().to_string();
     Ok(ToolMeta {
-        id: leak_str(manifest.id),
-        toolkit: leak_str(manifest.toolkit),
-        local_id: leak_str(local_id),
-        tags: leak_str_slice(manifest.tags),
-        display_label: leak_str(display_label),
-        description: manifest.description.map_or("", leak_str),
+        id: manifest.id,
+        toolkit: manifest.toolkit,
+        local_id,
+        tags: manifest.tags,
+        display_label,
+        description: manifest.description.unwrap_or_default(),
         input_spec: manifest.input_spec,
         output_spec: manifest.output_spec,
-        primary_output_id: manifest.primary_output_id.map(leak_str),
+        primary_output_id: manifest.primary_output_id,
         effect: manifest.effect,
         presentation: manifest.presentation,
         source: upeg_core::Source::UserInput,
         pin: manifest.pin,
         pegboard_units: manifest.pegboard_units,
         invoker: manifest.invoker,
-        surfaces: Box::leak(surfaces.into_boxed_slice()),
-        boards: leak_str_slice(manifest.boards),
+        surfaces: manifest.surfaces,
+        boards: manifest.boards,
     })
 }
 
@@ -254,11 +252,7 @@ pub fn validate_tool_identity(
     existing: &[ToolMeta],
 ) -> Result<(), CollisionError> {
     let id = full_id_for_key(*key);
-    if crate::toolbox_is_builtin(&id)
-        || upeg_core::inventory::iter::<StaticToolMeta>()
-            .inspect(|tool| tool.assert_valid())
-            .any(|tool| tool.id == id || tool.key() == *key)
-    {
+    if crate::toolbox_is_builtin(&id) {
         return Err(CollisionError::ShadowsBuiltIn {
             id,
             toolkit: key.toolkit().to_string(),
@@ -268,7 +262,6 @@ pub fn validate_tool_identity(
 
     if existing
         .iter()
-        .inspect(|tool| tool.assert_valid())
         .any(|tool| tool.id == id || tool.key() == *key)
     {
         return Err(CollisionError::DuplicateTool {
@@ -364,21 +357,12 @@ fn full_id_for_key(key: ToolKey<'_>) -> String {
     format!("{}.{}", key.toolkit(), key.local())
 }
 
-fn leak_str(value: String) -> &'static str {
-    Box::leak(value.into_boxed_str())
-}
-
-fn leak_str_slice(values: Vec<String>) -> &'static [&'static str] {
-    let leaked: Vec<&'static str> = values.into_iter().map(leak_str).collect();
-    Box::leak(leaked.into_boxed_slice())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     upeg_core::inventory::submit! {
-        StaticToolMeta {
+        upeg_core::StaticToolMeta {
             id: "shadow.fixture",
             toolkit: "shadow",
             local_id: "fixture",

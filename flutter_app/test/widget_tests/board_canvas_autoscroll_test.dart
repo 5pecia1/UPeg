@@ -179,13 +179,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.byType(Pin));
-        await tester.pumpAndSettle();
-
         final findScrollable = find.byType(Scrollable);
         final scrollable = tester.state<ScrollableState>(
           findScrollable.at(1), // inner = vertical scroll
         );
+        scrollable.position.jumpTo(
+          8 * (boardCanvasPinCellHeight + UpegSizing.pinGap),
+        );
+        await tester.pumpAndSettle();
         final initialOffset = scrollable.position.pixels;
         expect(
           initialOffset,

@@ -56,6 +56,7 @@ fn main() -> ExitCode {
             upeg_cli::Command::Paths { .. }
                 | upeg_cli::Command::Storage { .. }
                 | upeg_cli::Command::Settings { .. }
+                | upeg_cli::Command::SelfUpdate { .. }
         )
     ) {
         return print_result(run(cli));

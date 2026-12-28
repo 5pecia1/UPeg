@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde_json::Value;
-use upeg_core::{ProcessErrorStreams, ToolFailure, ToolResult, ToolSuccess};
+use upeg_core::{ProcessErrorStreams, Surface, ToolFailure, ToolResult, ToolSuccess};
 use upeg_runtime::{ProgressEvent, SharedProgressSink, with_progress_sink};
 use upeg_toolkit_native::RegisteredDispatch;
 
@@ -105,15 +105,25 @@ pub enum Outcome {
 }
 
 /// Run the named Tool with the given arguments.
-///
-/// Lookup order:
-///   1. `toolbox_tool(id)` — confirms the tool exists in the registry
-///      (built-in inventory or runtime). Missing → `NotFound`.
-///   2. `try_runtime_dispatch(id, args)` — built-ins, TOML-loaded External
-///      tools, chain Tools, and WASM Toolkits all live here.
-///   3. Tool exists but no dispatcher → `Failure(dispatch not implemented…)`.
-///      Reachable only when meta is registered without a paired dispatcher.
 pub fn dispatch_tool(id: &str, args: &Value) -> Outcome {
+    dispatch_with(id, args, || {
+        Some(upeg_toolkit_native::dispatch_registered(id, args))
+    })
+}
+
+/// Apply the surface gate to the registered execution target. Hidden tools
+/// produce the same outward response as unknown tools.
+pub(crate) fn dispatch_tool_on_surface(id: &str, args: &Value, surface: Surface) -> Outcome {
+    dispatch_with(id, args, || {
+        upeg_toolkit_native::dispatch_registered_on_surface(id, args, surface)
+    })
+}
+
+fn dispatch_with(
+    id: &str,
+    args: &Value,
+    run: impl FnOnce() -> Option<RegisteredDispatch>,
+) -> Outcome {
     let _project_call = match upeg_runtime::project_scope::begin_call() {
         Ok(guard) => guard,
         Err(message) => {
@@ -122,7 +132,10 @@ pub fn dispatch_tool(id: &str, args: &Value) -> Outcome {
     };
     let started = Instant::now();
     let diagnostic_context = crate::adapters::diagnostics::capture_dispatch(id, args);
-    let outcome = match upeg_toolkit_native::dispatch_registered(id, args) {
+    let Some(result) = run() else {
+        return Outcome::NotFound;
+    };
+    let outcome = match result {
         RegisteredDispatch::NotFound => Outcome::NotFound,
         RegisteredDispatch::Ran(ToolResult::Success(success)) => Outcome::Success(success),
         RegisteredDispatch::Ran(ToolResult::Failure(failure)) => Outcome::Failure(failure),
@@ -301,14 +314,15 @@ mod tests {
     fn dispatch_routes_to_runtime_dispatcher_for_non_builtin() {
         let id = "test.dispatch.runtime_echo";
         upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-            id,
-            toolkit: "test",
+            id: id.into(),
+            toolkit: "test".into(),
             local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
                 .expect("test ToolMeta id must be canonical")
-                .local(),
-            tags: &[],
-            display_label: "Test tool",
-            description: "",
+                .local()
+                .to_owned(),
+            tags: Vec::new(),
+            display_label: "Test tool".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -318,8 +332,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: upeg_core::ALL_SURFACES,
-            boards: &[],
+            surfaces: upeg_core::ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         });
         upeg_runtime::register_single_text_runtime_dispatcher(id, |args| {
             let s = args.get("msg").and_then(|v| v.as_str()).unwrap_or("");
@@ -334,14 +348,15 @@ mod tests {
     fn dispatch_propagates_runtime_dispatcher_errors_as_tool_errors() {
         let id = "test.dispatch.runtime_err";
         upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-            id,
-            toolkit: "test",
+            id: id.into(),
+            toolkit: "test".into(),
             local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
                 .expect("test ToolMeta id must be canonical")
-                .local(),
-            tags: &[],
-            display_label: "Test tool",
-            description: "",
+                .local()
+                .to_owned(),
+            tags: Vec::new(),
+            display_label: "Test tool".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -351,8 +366,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: upeg_core::ALL_SURFACES,
-            boards: &[],
+            surfaces: upeg_core::ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         });
         upeg_runtime::register_single_text_runtime_dispatcher(id, |_| Err("plugin said no".into()));
 
@@ -381,14 +396,15 @@ mod tests {
         // Tool is in the toolbox but has no dispatcher and isn't a built-in.
         let id = "test.dispatch.no_handler";
         upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-            id,
-            toolkit: "test",
+            id: id.into(),
+            toolkit: "test".into(),
             local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
                 .expect("test ToolMeta id must be canonical")
-                .local(),
-            tags: &[],
-            display_label: "Test tool",
-            description: "",
+                .local()
+                .to_owned(),
+            tags: Vec::new(),
+            display_label: "Test tool".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -398,8 +414,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: upeg_core::ALL_SURFACES,
-            boards: &[],
+            surfaces: upeg_core::ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         });
         match dispatch_tool(id, &json!({})) {
             Outcome::Failure(failure) => assert!(

@@ -1,6 +1,6 @@
 //! Pure tool search contracts shared by every surface.
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::collections::{HashMap, HashSet};
 
 use crate::{Placement, Surface, ToolMeta};
@@ -101,11 +101,13 @@ pub enum SearchMatchTier {
 
 /// Search result containing the matched tool and V1 match metadata.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchResult<'a> {
-    pub tool: &'a ToolMeta,
+pub struct ToolSearchResult<T> {
+    pub tool: T,
     pub matched_fields: HashSet<SearchField>,
     pub match_tier: SearchMatchTier,
 }
+
+pub type SearchResult<'a> = ToolSearchResult<&'a ToolMeta>;
 
 /// Search tools with deterministic V1 ranking.
 ///
@@ -116,23 +118,23 @@ pub struct SearchResult<'a> {
 /// after literal matches. Then sorts by:
 /// `(not is_pinned, pinned_rank, not is_recent, recent_rank, match_tier, tool.id)`.
 #[must_use]
-pub fn search_tools<'a>(
-    tools: &[&'a ToolMeta],
+pub fn search_tools<T: Borrow<ToolMeta> + Clone>(
+    tools: &[T],
     query: SearchQuery<'_>,
     signals: SearchSignals,
-) -> Vec<SearchResult<'a>> {
+) -> Vec<ToolSearchResult<T>> {
     search_tools_with_localized_labels(tools, query, signals, |_| None)
 }
 
 /// Search by the standard fields plus a caller-supplied display label, using
 /// the same ranking and normalization as the original label.
 #[must_use]
-pub fn search_tools_with_localized_labels<'a>(
-    tools: &[&'a ToolMeta],
+pub fn search_tools_with_localized_labels<'a, T: Borrow<ToolMeta> + Clone>(
+    tools: &'a [T],
     query: SearchQuery<'_>,
     signals: SearchSignals,
     localized_label: impl Fn(&'a ToolMeta) -> Option<Cow<'a, str>>,
-) -> Vec<SearchResult<'a>> {
+) -> Vec<ToolSearchResult<T>> {
     let pinned_ranks = signal_ranks(
         signals
             .pinned
@@ -150,27 +152,39 @@ pub fn search_tools_with_localized_labels<'a>(
 
     let mut results: Vec<_> = tools
         .iter()
-        .copied()
         .filter(|tool| {
             query
                 .surface
-                .is_none_or(|surface| tool.is_on_surface(surface))
+                .is_none_or(|surface| T::borrow(tool).is_on_surface(surface))
         })
-        .filter(|tool| seen_tool_ids.insert(tool.id))
-        .filter_map(|tool| search_result_for_tool(tool, &needle, &localized_label))
+        .filter(|tool| seen_tool_ids.insert(T::borrow(tool).id.as_str()))
+        .filter_map(|tool| {
+            search_result_for_tool(tool.borrow(), &needle, &localized_label).map(|result| {
+                ToolSearchResult {
+                    tool: tool.clone(),
+                    matched_fields: result.matched_fields,
+                    match_tier: result.match_tier,
+                }
+            })
+        })
         .collect();
 
-    results.sort_by_key(|result| {
-        let pinned_rank = pinned_ranks.get(result.tool.id).copied();
-        let recent_rank = recent_ranks.get(result.tool.id).copied();
+    let rank = |result: &ToolSearchResult<T>| {
+        let id = result.tool.borrow().id.as_str();
+        let pinned_rank = pinned_ranks.get(id).copied();
+        let recent_rank = recent_ranks.get(id).copied();
         (
             pinned_rank.is_none(),
             pinned_rank.unwrap_or(usize::MAX),
             recent_rank.is_none(),
             recent_rank.unwrap_or(usize::MAX),
             result.match_tier,
-            result.tool.id,
         )
+    };
+    results.sort_by(|left, right| {
+        rank(left)
+            .cmp(&rank(right))
+            .then_with(|| left.tool.borrow().id.cmp(&right.tool.borrow().id))
     });
 
     if let Some(limit) = query.limit {
@@ -208,7 +222,7 @@ fn search_result_for_tool<'a>(
     let mut match_tier: Option<SearchMatchTier> = None;
 
     record_match(
-        tool.display_label,
+        &tool.display_label,
         needle,
         SearchField::DisplayLabel,
         &mut matched_fields,
@@ -224,27 +238,27 @@ fn search_result_for_tool<'a>(
         );
     }
     record_match(
-        tool.id,
+        &tool.id,
         needle,
         SearchField::Id,
         &mut matched_fields,
         &mut match_tier,
     );
     record_match(
-        tool.local_id,
+        &tool.local_id,
         needle,
         SearchField::LocalId,
         &mut matched_fields,
         &mut match_tier,
     );
     record_match(
-        tool.toolkit,
+        &tool.toolkit,
         needle,
         SearchField::Toolkit,
         &mut matched_fields,
         &mut match_tier,
     );
-    for tag in tool.tags {
+    for tag in &tool.tags {
         record_match(
             tag,
             needle,

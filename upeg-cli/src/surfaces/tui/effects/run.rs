@@ -102,21 +102,21 @@ pub(super) struct RunningDispatch {
     /// setting a flag and walking away.
     worker: JoinHandle<()>,
     run: RunToken,
-    tool_id: &'static str,
+    tool_id: String,
     presentation_host: PresentationHost,
 }
 
 impl RunningDispatch {
     /// Start `tool_id` on a worker thread. Every moved value is `Send`
-    /// by construction: a `&'static str`, an owned `Value`, and the two
+    /// by construction: an owned tool ID, an owned `Value`, and the two
     /// owned board-scope values the UI thread resolved first.
     pub(super) fn spawn(
         run: RunToken,
-        tool_id: &'static str,
+        tool_id: String,
         args: Value,
         scope: super::DispatchScope,
     ) -> Self {
-        let attached_host = (!crate::domain::execution::context::requires_local_dispatch(tool_id))
+        let attached_host = (!crate::domain::execution::context::requires_local_dispatch(&tool_id))
             .then(crate::infrastructure::attach::current_host)
             .flatten();
         let presentation_host = if attached_host.is_some() {
@@ -124,8 +124,9 @@ impl RunningDispatch {
         } else {
             PresentationHost::LocalTui
         };
+        let worker_tool_id = tool_id.clone();
         Self::spawn_with_host(run, tool_id, presentation_host, move || {
-            super::dispatch_through_host_or_local(tool_id, args, scope, attached_host)
+            super::dispatch_through_host_or_local(&worker_tool_id, args, scope, attached_host)
         })
     }
 
@@ -136,7 +137,7 @@ impl RunningDispatch {
     /// is what a test wants to replace.
     fn spawn_with_host(
         run: RunToken,
-        tool_id: &'static str,
+        tool_id: String,
         presentation_host: PresentationHost,
         body: impl FnOnce() -> Outcome + Send + 'static,
     ) -> Self {
@@ -165,14 +166,14 @@ impl RunningDispatch {
     #[cfg(test)]
     fn spawn_with(
         run: RunToken,
-        tool_id: &'static str,
+        tool_id: &str,
         body: impl FnOnce() -> Outcome + Send + 'static,
     ) -> Self {
-        Self::spawn_with_host(run, tool_id, PresentationHost::LocalTui, body)
+        Self::spawn_with_host(run, tool_id.to_owned(), PresentationHost::LocalTui, body)
     }
 
-    pub(super) const fn tool_id(&self) -> &'static str {
-        self.tool_id
+    pub(super) fn tool_id(&self) -> &str {
+        &self.tool_id
     }
 
     pub(super) const fn run(&self) -> RunToken {
@@ -294,7 +295,7 @@ mod tests {
         let mut state = State::default();
         let run = state.start_active_run(tool_id);
         state.view = View::Running {
-            tool_id,
+            tool_id: tool_id.to_owned(),
             tail: LiveTail::default(),
             cancelling: false,
         };

@@ -27,7 +27,7 @@ pub(crate) struct TriggerKey {
 impl TriggerKey {
     pub(crate) fn from_binding(binding: &TriggerBinding) -> Self {
         Self {
-            tool_id: binding.tool_id.to_string(),
+            tool_id: binding.tool_id.clone(),
             source: binding.source.clone(),
             condition: binding.condition.clone(),
         }
@@ -176,7 +176,7 @@ mod tests {
 
     fn trigger_key(source: &str, condition: &str) -> TriggerKey {
         TriggerKey::from_binding(&TriggerBinding {
-            tool_id: "demo.tool",
+            tool_id: "demo.tool".to_owned(),
             source: source.to_string(),
             condition: Some(condition.to_string()),
         })
@@ -185,7 +185,7 @@ mod tests {
     /// Key of a clipboard trigger; two tools may watch the same clipboard.
     fn clipboard_key(tool_id: &'static str) -> TriggerKey {
         TriggerKey::from_binding(&TriggerBinding {
-            tool_id,
+            tool_id: tool_id.to_owned(),
             source: "clipboard".to_string(),
             condition: None,
         })

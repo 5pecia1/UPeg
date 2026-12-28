@@ -210,6 +210,14 @@ Repeated placements of one Tool have independent saved work. For the same
 pin in multiple tabs or app processes, the last storage write wins for each
 draft or result; edits are not merged and open forms do not synchronize live.
 
+Last results load on demand per pin. A fresh in-session result wins over a
+late restore, and persisted results from other boards are evicted from memory.
+Native result reads and writes use the asynchronous bridge. Browser storage
+uses its synchronous web bridge. Per-pin writes are ordered and coalesce pending
+results. Project switches wait for saves and keep the current context available
+for retry if a save fails. Quit waits for in-flight writes and logs failures
+before continuing.
+
 Inline and expanded forms share the editing values within the app. Restoring
 values does not itself run a tool. Timer Tools retain their normal polling,
 input-validation and approval rules; live polling keeps the last successful
@@ -281,6 +289,13 @@ requires an approval-capable surface.
 loopback origins; arbitrary web origins need an exact-match
 `--cors-origin`.
 
+Buffered REST, NDJSON, MCP JSON, and MCP SSE calls share a per-host limit
+of four to sixteen simultaneous tool dispatches, based on available
+parallelism. The host responds with HTTP 503 when every slot is taken.
+The slot covers dispatch and result serialization, and a disconnected
+client requests cancellation. `/healthz` and client heartbeats can still
+respond while all tool slots are in use.
+
 Details: `upeg_cli::surfaces::http` rustdoc
 
 ### Extension board routes
@@ -313,7 +328,14 @@ HTTP host, and it imports upstream MCP servers declared in
 `~/.upeg/mcp-imports/*.toml` as `<server>.<tool>` namespaces. Imports load
 only inside long-lived server processes, reload means restarting the host,
 and `reexport = true` opts a server into re-exposure on upeg's own `mcp`
-surface. A child-process marker prevents self-import recursion.
+surface. The listener starts serving while imports run in the background.
+Clients can subscribe to `GET /mcp` with `Accept: text/event-stream` before
+their first tool list and refresh on `notifications/tools/list_changed`.
+Clients that subscribe later can check `importsPending` on `/healthz`
+and refresh the list once it becomes false. Attached `upeg mcp` stdio
+sessions relay import completion after their initialization response. Explicit host
+shutdown cancels pending imports and closes connected upstream processes.
+A child-process marker keeps an imported `upeg mcp` serving its local tools.
 
 ![The two MCP directions — serve and import](diagrams/mcp-directions.drawio.svg)
 

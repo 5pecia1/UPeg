@@ -1399,7 +1399,7 @@
       "x-doc-order": 12
     },
     "SelectorBindingToml": {
-      "description": "TOML shape for a single selector binding. Mirrors\n`upeg_runtime::SelectorBinding` but lives here so the loader doesn't\nexpose `SelectorBinding`'s `'static`-string semantics to TOML\nauthors. The loader leaks the strings on registration.",
+      "description": "TOML shape for a single selector binding, including manifest defaults.",
       "type": "object",
       "properties": {
         "role": {

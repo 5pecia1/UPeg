@@ -27,12 +27,12 @@ fn test_tool(
     surfaces: &'static [Surface],
 ) -> ToolMeta {
     ToolMeta {
-        id,
-        toolkit,
-        local_id,
-        tags,
-        display_label,
-        description: "description is intentionally not searched",
+        id: id.into(),
+        toolkit: toolkit.into(),
+        local_id: local_id.into(),
+        tags: tags.iter().map(|value| (*value).to_owned()).collect(),
+        display_label: display_label.into(),
+        description: "description is intentionally not searched".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -42,8 +42,8 @@ fn test_tool(
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces,
-        boards: &[],
+        surfaces: surfaces.to_vec(),
+        boards: Vec::new(),
     }
 }
 
@@ -59,8 +59,11 @@ fn query(needle: &str) -> SearchQuery<'_> {
     }
 }
 
-fn result_ids(results: &[upeg_core::SearchResult<'_>]) -> Vec<&'static str> {
-    results.iter().map(|result| result.tool.id).collect()
+fn result_ids<'a>(results: &[upeg_core::SearchResult<'a>]) -> Vec<&'a str> {
+    results
+        .iter()
+        .map(|result| result.tool.id.as_str())
+        .collect()
 }
 
 #[test]

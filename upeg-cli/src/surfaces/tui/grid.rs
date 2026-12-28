@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     text::Span,
@@ -411,11 +413,11 @@ fn placement_hint(index: usize) -> Option<PlacementHint> {
     PLACEMENT_HINTS.with(|cell| cell.borrow().get(index).copied().flatten())
 }
 
-pub(crate) fn pegboard_cells(tools: &[&'static ToolMeta], area: Rect) -> Vec<GridCell> {
+pub(crate) fn pegboard_cells(tools: &[Arc<ToolMeta>], area: Rect) -> Vec<GridCell> {
     pegboard_cells_inner(tools, area)
 }
 
-fn pegboard_cells_inner(tools: &[&'static ToolMeta], area: Rect) -> Vec<GridCell> {
+fn pegboard_cells_inner(tools: &[Arc<ToolMeta>], area: Rect) -> Vec<GridCell> {
     if tools.is_empty() {
         return Vec::new();
     }
@@ -484,7 +486,7 @@ fn pegboard_cells_inner(tools: &[&'static ToolMeta], area: Rect) -> Vec<GridCell
     cells
 }
 
-pub(crate) fn grid_max_scroll(tools: &[&'static ToolMeta], area: Rect) -> u16 {
+pub(crate) fn grid_max_scroll(tools: &[Arc<ToolMeta>], area: Rect) -> u16 {
     let content = grid_content_area(area);
     if content.height == 0 {
         return 0;
@@ -503,7 +505,7 @@ pub(crate) fn grid_max_scroll(tools: &[&'static ToolMeta], area: Rect) -> u16 {
 }
 
 pub(crate) fn clamp_grid_scroll(
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Rect,
     scroll: ScrollOffset<Vertical>,
 ) -> ScrollOffset<Vertical> {
@@ -523,7 +525,7 @@ pub(crate) fn clamp_grid_h_scroll(
 }
 
 pub(crate) fn ensure_grid_cursor_visible(
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Rect,
     cursor: usize,
     scroll: ScrollOffset<Vertical>,
@@ -556,7 +558,7 @@ pub(crate) fn ensure_grid_cursor_visible(
 }
 
 pub(crate) fn ensure_grid_cursor_visible_h(
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Rect,
     cursor: usize,
     scroll: ScrollOffset<Horizontal>,
@@ -649,7 +651,7 @@ pub(crate) fn grid_visible_rect(
 }
 
 pub(crate) fn tool_index_at_grid_cell(
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Rect,
     v_scroll: ScrollOffset<Vertical>,
     h_scroll: ScrollOffset<Horizontal>,
@@ -669,7 +671,7 @@ pub(crate) fn tool_index_at_grid_cell(
 }
 
 pub(crate) fn move_cursor_in_grid(
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     area: Rect,
     cursor: usize,
     direction: GridDirection,

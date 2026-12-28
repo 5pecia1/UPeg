@@ -5,83 +5,48 @@
 //! Persisted to shared UI key `upeg.boards.v1` and included in
 //! `EnvironmentBackup` exports/imports.
 //!
-//! `Board` keeps its `&'static str` fields so existing call sites
-//! (`BOARDS.iter()`, `Vec<&'static str>` layouts keys) compile unchanged.
-//! User-added boards `Box::leak` their key+title — a few dozen bytes per
-//! board, never reclaimed; acceptable for the lifetime of a tab.
-
 use serde::{Deserialize, Serialize};
 use upeg_core::BoardGuidance;
 
-/// One pegboard tab. `key` is the canonical id (slug) used everywhere; only
-/// `title` changes when the user renames.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// One pegboard tab with owned identity and title.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Board {
-    pub key: &'static str,
-    pub title: &'static str,
-    pub guidance: BoardGuidance,
-}
-
-/// Serializable mirror of `Board` — owned strings round-trip through serde.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BoardData {
     pub key: String,
     pub title: String,
     #[serde(default)]
     pub guidance: BoardGuidance,
 }
 
-impl From<&Board> for BoardData {
-    fn from(b: &Board) -> Self {
-        Self {
-            key: b.key.to_string(),
-            title: b.title.to_string(),
-            guidance: b.guidance.clone(),
-        }
-    }
-}
-
-impl From<BoardData> for Board {
-    fn from(d: BoardData) -> Self {
-        // Each user-added board leaks ~50 bytes that live for the rest of
-        // the process. Negligible at the ~10s of boards a user might create.
-        Self {
-            key: Box::leak(d.key.into_boxed_str()),
-            title: Box::leak(d.title.into_boxed_str()),
-            guidance: d.guidance,
-        }
-    }
-}
+/// Serializable board data uses the same owned representation as the UI.
+pub type BoardData = Board;
 
 /// Default boards on a fresh install.
 pub fn default_boards() -> Vec<Board> {
     vec![
         Board {
-            key: "dev",
-            title: "Dev",
+            key: "dev".into(),
+            title: "Dev".into(),
             guidance: BoardGuidance::default(),
         },
         Board {
-            key: "trading",
-            title: "Trading",
+            key: "trading".into(),
+            title: "Trading".into(),
             guidance: BoardGuidance::default(),
         },
         Board {
-            key: "personal",
-            title: "Personal",
+            key: "personal".into(),
+            title: "Personal".into(),
             guidance: BoardGuidance::default(),
         },
     ]
 }
 
 pub fn serialize_boards(boards: &[Board]) -> String {
-    let data: Vec<BoardData> = boards.iter().map(BoardData::from).collect();
-    serde_json::to_string(&data).unwrap_or_else(|_| "[]".into())
+    serde_json::to_string(boards).unwrap_or_else(|_| "[]".into())
 }
 
 pub fn deserialize_boards(json: &str) -> Option<Vec<Board>> {
-    let data: Vec<BoardData> = serde_json::from_str(json).ok()?;
-    Some(data.into_iter().map(Board::from).collect())
+    serde_json::from_str(json).ok()
 }
 
 pub fn save_boards(boards: &[Board]) {
@@ -106,23 +71,21 @@ pub fn load_boards() -> Option<Vec<Board>> {
 /// Add a new board with the given title. Returns the new board's key on
 /// success, or `None` if the title is blank or all-whitespace. The key is a
 /// slugified form of the title, deduped against existing boards.
-pub fn add_board(boards: &mut Vec<Board>, title: &str) -> Option<&'static str> {
+pub fn add_board(boards: &mut Vec<Board>, title: &str) -> Option<String> {
     let title_trimmed = title.trim();
     if title_trimmed.is_empty() {
         return None;
     }
 
-    let title_static: &'static str = Box::leak(title_trimmed.to_string().into_boxed_str());
     let base_key = slugify(title_trimmed);
     let key = dedupe_key(&base_key, boards);
-    let key_static: &'static str = Box::leak(key.into_boxed_str());
 
     boards.push(Board {
-        key: key_static,
-        title: title_static,
+        key: key.clone(),
+        title: title_trimmed.to_owned(),
         guidance: BoardGuidance::default(),
     });
-    Some(key_static)
+    Some(key)
 }
 
 /// Remove a board by key. Returns `true` if a board was removed. Caller is
@@ -135,8 +98,7 @@ pub fn remove_board(boards: &mut Vec<Board>, key: &str) -> bool {
 
 /// Rename a board: replace its `title` (the visible label) while keeping
 /// its `key` (the stable id used by layouts). Returns `true` if the board
-/// existed and the new title was non-blank. The new title is `Box::leak`ed
-/// to satisfy `Board`'s `&'static str` field, mirroring `add_board`.
+/// existed and the new title was non-blank.
 ///
 /// Removed the previous `#[cfg(any(target_arch = "wasm32", test))]`
 /// gate in Phase 7 — native desktop now has a real inline rename UX,
@@ -149,7 +111,7 @@ pub fn rename_board(boards: &mut [Board], key: &str, new_title: &str) -> bool {
     let Some(b) = boards.iter_mut().find(|b| b.key == key) else {
         return false;
     };
-    b.title = Box::leak(trimmed.to_string().into_boxed_str());
+    trimmed.clone_into(&mut b.title);
     true
 }
 
@@ -195,10 +157,27 @@ mod tests {
     }
 
     #[test]
+    fn owned_board_keys_survive_rename_serialization_and_deletion() {
+        let mut boards = default_boards();
+        let key = add_board(&mut boards, "Custom Work").expect("add");
+        assert!(rename_board(&mut boards, &key, "새 제목"));
+        let saved = serialize_boards(&boards);
+        drop(boards);
+        let mut restored = deserialize_boards(&saved).expect("restore");
+        let board = restored
+            .iter()
+            .find(|board| board.key == key)
+            .expect("board");
+        assert_eq!(board.title, "새 제목");
+        assert!(remove_board(&mut restored, &key));
+        assert_eq!(key, "custom-work");
+    }
+
+    #[test]
     fn default_has_three_boards() {
         let b = default_boards();
         assert_eq!(b.len(), 3);
-        let keys: Vec<&str> = b.iter().map(|b| b.key).collect();
+        let keys: Vec<&str> = b.iter().map(|b| b.key.as_str()).collect();
         assert_eq!(keys, vec!["dev", "trading", "personal"]);
     }
 

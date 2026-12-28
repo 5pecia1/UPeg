@@ -609,12 +609,12 @@ fn authenticated_tui_streams_the_requested_pin_and_keeps_board_tool_and_surface_
     )
     .expect("fixture input");
     let _registration = upeg_runtime::toolbox_add_tool_managed(ToolMeta {
-        id: TOOL,
-        toolkit: "httpstream",
-        local_id: "pin_fixture",
-        tags: &[],
-        display_label: "Exact pin stream fixture",
-        description: "",
+        id: TOOL.into(),
+        toolkit: "httpstream".into(),
+        local_id: "pin_fixture".into(),
+        tags: Vec::new(),
+        display_label: "Exact pin stream fixture".into(),
+        description: String::new(),
         input_spec: InputSpec::new(vec![input]).expect("fixture input spec"),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -624,8 +624,8 @@ fn authenticated_tui_streams_the_requested_pin_and_keeps_board_tool_and_surface_
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(TOOL, |args| {
         args.get("message")

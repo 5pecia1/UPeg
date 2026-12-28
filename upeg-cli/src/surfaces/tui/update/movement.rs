@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use upeg_core::{BOARD_COLS, ToolMeta};
 use upeg_core::{KeyboardCommand, NavDirection};
 
 use super::super::effects::Effect;
 use super::super::model::{FocusArea, MoveMode, State, View};
 
-pub(super) fn start_move(state: &mut State, tools: &[&'static ToolMeta]) -> Effect {
+pub(super) fn start_move(state: &mut State, tools: &[Arc<ToolMeta>]) -> Effect {
     let Some(board) = state.filters.board.as_deref().map(str::to_string) else {
         return Effect::None;
     };
@@ -22,7 +24,7 @@ pub(super) fn start_move(state: &mut State, tools: &[&'static ToolMeta]) -> Effe
     state.resize_mode = None;
     state.move_mode = Some(MoveMode {
         board,
-        tool_id: tool.id,
+        tool_id: tool.id.clone(),
         pin_id: current.pin_id,
         target_x: current.x,
         target_y: current.y,
@@ -132,7 +134,7 @@ impl From<MoveDir> for upeg_runtime::pegboard::Direction {
 
 pub(super) fn move_cursor_layout(
     state: &mut State,
-    tools: &[&'static ToolMeta],
+    tools: &[Arc<ToolMeta>],
     dir: MoveDir,
 ) -> Effect {
     let Some(board_key) = state.filters.board.as_deref().map(str::to_string) else {
@@ -163,7 +165,7 @@ pub(super) fn move_cursor_layout(
     Effect::SavePegboard
 }
 
-pub(super) fn toggle_pin_at_cursor(state: &mut State, tools: &[&'static ToolMeta]) -> Effect {
+pub(super) fn toggle_pin_at_cursor(state: &mut State, tools: &[Arc<ToolMeta>]) -> Effect {
     let Some(board_key) = state.filters.board.as_deref().map(str::to_string) else {
         return Effect::None;
     };

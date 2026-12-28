@@ -78,7 +78,7 @@ pub fn clear_tool_provenance(tool_id: &str) {
 /// A surface that merely attaches to a separate host sees 0, which is
 /// the honest answer for its own Toolbox.
 pub fn mcp_import_tool_count() -> usize {
-    provenance_lock()
+    let explicit = provenance_lock()
         .lock()
         .map(|guard| {
             guard
@@ -86,15 +86,14 @@ pub fn mcp_import_tool_count() -> usize {
                 .filter(|provenance| matches!(provenance, ToolProvenance::McpImport { .. }))
                 .count()
         })
-        .unwrap_or(0)
+        .unwrap_or(0);
+    explicit + crate::toolbox::mcp_tool_count()
 }
 
 /// Provenance for `tool_id`. Unregistered ids are [`ToolProvenance::Local`].
 pub fn tool_provenance(tool_id: &str) -> ToolProvenance {
-    provenance_lock()
-        .lock()
-        .ok()
-        .and_then(|guard| guard.get(tool_id).cloned())
+    crate::toolbox::mcp_tool_provenance(tool_id)
+        .or_else(|| provenance_lock().lock().ok()?.get(tool_id).cloned())
         .unwrap_or(ToolProvenance::Local)
 }
 
@@ -189,12 +188,12 @@ mod tests {
 
         let id = "test.provenance.json_field";
         let meta = upeg_core::ToolMeta {
-            id,
-            toolkit: "test",
-            local_id: "provenance.json_field",
-            tags: &[],
-            display_label: "Provenance fixture",
-            description: "",
+            id: id.into(),
+            toolkit: "test".into(),
+            local_id: "provenance.json_field".into(),
+            tags: Vec::new(),
+            display_label: "Provenance fixture".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -204,8 +203,8 @@ mod tests {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: upeg_core::ALL_SURFACES,
-            boards: &[],
+            surfaces: upeg_core::ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         };
 
         assert_eq!(meta.to_json_object("name")["source"], "local");

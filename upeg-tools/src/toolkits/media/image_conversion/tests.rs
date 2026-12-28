@@ -185,6 +185,20 @@ fn lossless_webp_preserves_translucent_pixels() {
 }
 
 #[test]
+fn jpeg_rgb8_matches_composited_opaque_rgba() {
+    let options = ImageConversionOptions::new("jpeg", 80, "#AB24CC", 0).unwrap();
+    let rgb = DynamicImage::ImageRgb8(image::RgbImage::from_fn(32, 16, |x, y| {
+        image::Rgb([u8::try_from(x).unwrap(), u8::try_from(y).unwrap(), 175])
+    }));
+    let rgba = DynamicImage::ImageRgba8(rgb.to_rgba8());
+    let expected = encode(rgba, options, MAX_MEDIA_OUTPUT_BYTES).unwrap();
+    assert_eq!(
+        encode(rgb, options, MAX_MEDIA_OUTPUT_BYTES).unwrap(),
+        expected
+    );
+}
+
+#[test]
 fn jpeg_background_color_is_selectable_for_transparent_images() {
     let mut bytes = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(image::RgbaImage::new(8, 8))
@@ -597,7 +611,7 @@ fn vectorization_rejects_high_frequency_one_megapixel_input_before_tracing() {
     });
     let raster = DynamicImage::ImageRgba8(image);
     let options = ImageConversionOptions::new("svg", 90, "#FFFFFF", 0).unwrap();
-    let error = encode(&raster, options, MAX_MEDIA_OUTPUT_BYTES).unwrap_err();
+    let error = encode(raster, options, MAX_MEDIA_OUTPUT_BYTES).unwrap_err();
     assert!(error.contains("edge tracing limit"), "{error}");
 }
 
@@ -610,7 +624,7 @@ fn binary_trace_rejects_high_frequency_pixels_across_threshold() {
     let raster = DynamicImage::ImageRgba8(image);
     let options =
         ImageConversionOptions::new_extended("svg", 90, "#FFFFFF", 0, 144.0, "bw").unwrap();
-    let error = encode(&raster, options, MAX_MEDIA_OUTPUT_BYTES).unwrap_err();
+    let error = encode(raster, options, MAX_MEDIA_OUTPUT_BYTES).unwrap_err();
     assert!(error.contains("edge tracing limit"), "{error}");
 }
 

@@ -479,7 +479,7 @@ fn the_repo_dogfood_project_manifest_honours_the_loader_contract() {
     // Every Chain step must point at a tool the same manifest declares
     // (the `dev.*` namespace) — a dangling step would only surface at
     // dispatch time otherwise.
-    let declared: Vec<&str> = tools.iter().map(|(meta, _)| meta.id).collect();
+    let declared: Vec<&str> = tools.iter().map(|(meta, _)| meta.id.as_str()).collect();
     for (meta, toml) in &tools {
         let Some(steps) = toml.steps.as_ref() else {
             continue;

@@ -63,12 +63,14 @@ Controlled Embed debug remains a separate workbench.
 - WASM plugin commands (`upeg plugin install`, `upeg wasm`) are absent only
   from `--no-default-features` builds — `wasm-plugin` is a default feature.
   `upeg doctor` lists enabled features.
-- MCP-imported tools can be missing for a few seconds right after a
-  desktop-embedded host starts — it serves before imports finish loading.
-  Poll `importsPending` on `/healthz` (`upeg host status --json` shows it as
-  `mcpImports`), watch for `notifications/tools/list_changed` on an SSE
-  stream, or just re-read `tools/list` a little later. Reloading an import
-  always means restarting the host.
+- A newly started host can serve local tools while it imports upstream MCP
+  tools. Read `tools/list` after `importsPending` becomes false on
+  `/healthz` or `upeg host status --json` (`mcpImports.importsPending`).
+  To refresh on `notifications/tools/list_changed`, open `GET /mcp` with
+  `Accept: text/event-stream` before the first `tools/list`. Check
+  `importsPending` and refresh the list if you subscribed later. Attached
+  `upeg mcp` stdio sessions receive the notification after initialization.
+  Restart the host to re-import.
 
 ## Host, token, and HTTP problems
 

@@ -7,19 +7,19 @@ const OLD_NINE_RESULT_CAP: usize = 9;
 const OVERFLOW_TOOL_COUNT: usize = OLD_NINE_RESULT_CAP + 1;
 
 fn register_tui_picker_tool(
-    id: &'static str,
-    toolkit: &'static str,
-    local_id: &'static str,
-    tags: &'static [&'static str],
-    display_label: &'static str,
-) -> impl Drop {
+    id: &str,
+    toolkit: &str,
+    local_id: &str,
+    tags: &[&str],
+    display_label: &str,
+) -> upeg_runtime::ToolboxRegistration {
     upeg_runtime::toolbox_add_tool_managed(ToolMeta {
-        id,
-        toolkit,
-        local_id,
-        tags,
-        display_label,
-        description: "TUI picker shared search fixture",
+        id: id.to_owned(),
+        toolkit: toolkit.to_owned(),
+        local_id: local_id.to_owned(),
+        tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        display_label: display_label.to_owned(),
+        description: "TUI picker shared search fixture".to_owned(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -29,13 +29,9 @@ fn register_tui_picker_tool(
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Tui],
-        boards: &[],
+        surfaces: vec![Surface::Tui],
+        boards: Vec::new(),
     })
-}
-
-fn leaked_static_string(value: String) -> &'static str {
-    Box::leak(value.into_boxed_str())
 }
 
 fn missing_recent_log_path(name: &str) -> std::path::PathBuf {
@@ -177,7 +173,7 @@ fn tool_picker_sorts_active_board_pinned_tools_first() {
     )
     .into_iter()
     .take(2)
-    .map(|tool| tool.id)
+    .map(|tool| tool.id.clone())
     .collect();
     assert_eq!(ids, vec![pinned_id, unpinned_id]);
 }
@@ -189,11 +185,11 @@ fn tool_picker_does_not_truncate_search_results_over_nine() {
     for index in 0..OVERFLOW_TOOL_COUNT {
         let ordinal = format!("{index:02}");
         guards.push(register_tui_picker_tool(
-            leaked_static_string(format!("zz_tui_no_cap.{ordinal}")),
+            &format!("zz_tui_no_cap.{ordinal}"),
             "zz_tui_no_cap",
-            leaked_static_string(ordinal.clone()),
+            &ordinal,
             TAGS,
-            leaked_static_string(format!("No cap tool {ordinal}")),
+            &format!("No cap tool {ordinal}"),
         ));
     }
     assert_eq!(guards.len(), OVERFLOW_TOOL_COUNT);
@@ -210,7 +206,7 @@ fn tool_picker_does_not_truncate_search_results_over_nine() {
         t.as_slice(),
     )
     .into_iter()
-    .map(|tool| tool.id)
+    .map(|tool| tool.id.clone())
     .collect();
     assert_eq!(
         ids.len(),

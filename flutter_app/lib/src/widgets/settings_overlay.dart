@@ -13,9 +13,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
+import 'package:upeg/src/platform/desktop_update.dart';
 import 'package:upeg/src/rust/api/keyboard.dart';
-import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/state/desktop_update_provider.dart';
 import 'package:upeg/src/state/diagnostics_provider.dart';
+import 'package:upeg/src/state/project_context_provider.dart';
+import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/widgets/desktop_update_button.dart';
 import 'package:upeg/src/widgets/no_transition_dialog.dart';
 import 'package:upeg/src/widgets/tweaks_form.dart';
 
@@ -115,14 +119,13 @@ class _SettingsModalState extends ConsumerState<_SettingsModal> {
 
   KeyEventResult _handleCloseKey(FocusNode node, KeyEvent event) {
     if (isKeyboardActivationEvent(event)) {
-      Navigator.of(context).pop();
-      return KeyEventResult.handled;
+      return _close();
     }
     return KeyEventResult.ignored;
   }
 
   KeyEventResult _close() {
-    Navigator.of(context).pop();
+    if (!ref.read(projectContextChangingProvider)) Navigator.of(context).pop();
     return KeyEventResult.handled;
   }
 
@@ -139,101 +142,184 @@ class _SettingsModalState extends ConsumerState<_SettingsModal> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
-    return FocusTraversalGroup(
-      policy: WidgetOrderTraversalPolicy(),
-      child: Focus(
-        canRequestFocus: false,
-        onKeyEvent: _handleSettingsKey,
-        child: Dialog(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          insetPadding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-              decoration: BoxDecoration(
-                color: tokens.surface,
-                border: Border.all(color: tokens.line),
-                borderRadius: BorderRadius.circular(UpegSizing.radius3),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x66000000),
-                    blurRadius: 64,
-                    offset: Offset(0, 24),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        t(ref, 'settings.title').toUpperCase(),
-                        style: TextStyle(
-                          fontFamily: upegMonoFontFamily,
-                          fontFamilyFallback: upegMonoFontFamilyFallback,
-                          fontSize: 10,
-                          letterSpacing: 0.6,
-                          color: tokens.fg3,
-                        ),
-                      ),
-                      const Spacer(),
-                      Focus(
-                        focusNode: _closeFocusNode,
-                        autofocus: true,
-                        descendantsAreFocusable: false,
-                        descendantsAreTraversable: false,
-                        onFocusChange: (_) => setState(() {}),
-                        onKeyEvent: _handleCloseKey,
-                        child: SizedBox(
-                          key: const Key('settings-close-focus'),
-                          child: TextButton(
-                            key: const Key('settings-close-btn'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: tokens.fg2,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                side: BorderSide(
-                                  color: _closeFocusNode.hasPrimaryFocus
-                                      ? tokens.accent
-                                      : tokens.line,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  UpegSizing.radius1,
-                                ),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: Text(t(ref, 'settings.close')),
+    final changing = ref.watch(projectContextChangingProvider);
+    return PopScope(
+      canPop: !changing,
+      child: FocusTraversalGroup(
+        policy: WidgetOrderTraversalPolicy(),
+        child: Focus(
+          canRequestFocus: false,
+          onKeyEvent: _handleSettingsKey,
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            insetPadding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                decoration: BoxDecoration(
+                  color: tokens.surface,
+                  border: Border.all(color: tokens.line),
+                  borderRadius: BorderRadius.circular(UpegSizing.radius3),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x66000000),
+                      blurRadius: 64,
+                      offset: Offset(0, 24),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          t(ref, 'settings.title').toUpperCase(),
+                          style: TextStyle(
+                            fontFamily: upegMonoFontFamily,
+                            fontFamilyFallback: upegMonoFontFamilyFallback,
+                            fontSize: 10,
+                            letterSpacing: 0.6,
+                            color: tokens.fg3,
                           ),
                         ),
+                        const Spacer(),
+                        Focus(
+                          focusNode: _closeFocusNode,
+                          autofocus: true,
+                          descendantsAreFocusable: false,
+                          descendantsAreTraversable: false,
+                          onFocusChange: (_) => setState(() {}),
+                          onKeyEvent: _handleCloseKey,
+                          child: SizedBox(
+                            key: const Key('settings-close-focus'),
+                            child: TextButton(
+                              key: const Key('settings-close-btn'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: tokens.fg2,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  side: BorderSide(
+                                    color: _closeFocusNode.hasPrimaryFocus
+                                        ? tokens.accent
+                                        : tokens.line,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    UpegSizing.radius1,
+                                  ),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontFamily: upegMonoFontFamily,
+                                  fontFamilyFallback:
+                                      upegMonoFontFamilyFallback,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              onPressed: changing ? null : () => _close(),
+                              child: Text(t(ref, 'settings.close')),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    // Settings now hosts Theme / Layout / Language / Backup /
+                    // Services — the combined height exceeds the modal's
+                    // viewport on small displays, so wrap in a Flexible +
+                    // SingleChildScrollView so the form scrolls instead of
+                    // overflowing the Dialog.
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const TweaksForm(),
+                            if (supportsDesktopUpdates) const _UpdateSettings(),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  // Settings now hosts Theme / Layout / Language / Backup /
-                  // Services — the combined height exceeds the modal's
-                  // viewport on small displays, so wrap in a Flexible +
-                  // SingleChildScrollView so the form scrolls instead of
-                  // overflowing the Dialog.
-                  Flexible(
-                    child: SingleChildScrollView(child: const TweaksForm()),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _UpdateSettings extends ConsumerWidget {
+  const _UpdateSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(desktopUpdateProvider);
+    final tokens = context.upeg;
+    final status = update.checking
+        ? 'desktop.update.checking'
+        : switch (update.checkStatus) {
+            UpdateCheckStatus.upToDate => 'desktop.update.up_to_date',
+            UpdateCheckStatus.failed => 'desktop.update.check_failed',
+            UpdateCheckStatus.available => 'desktop.update.available',
+            null => null,
+          };
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t(ref, 'desktop.update.installed', {
+              'version': update.currentVersion ?? '…',
+            }),
+          ),
+          const SizedBox(height: 6),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: tokens.fg2,
+              side: BorderSide(color: tokens.line),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(UpegSizing.radius1),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              textStyle: const TextStyle(
+                fontFamily: upegMonoFontFamily,
+                fontFamilyFallback: upegMonoFontFamilyFallback,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            onPressed:
+                update.currentVersion == null || update.checking || update.busy
+                ? null
+                : () async {
+                    await ref
+                        .read(desktopUpdateProvider.notifier)
+                        .checkManually();
+                    if (context.mounted &&
+                        ModalRoute.of(context)?.isCurrent == true &&
+                        ref.read(desktopUpdateProvider).checkStatus ==
+                            UpdateCheckStatus.available) {
+                      await showDesktopUpdateDialog(context);
+                    }
+                  },
+            child: Text(t(ref, 'desktop.update.check')),
+          ),
+          if (status != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: Semantics(liveRegion: true, child: Text(t(ref, status))),
+            ),
+        ],
       ),
     );
   }

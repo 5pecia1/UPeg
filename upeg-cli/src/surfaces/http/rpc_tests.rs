@@ -62,14 +62,15 @@ fn register_fixtures() {
 
 fn register(id: &'static str, surfaces: &'static [Surface]) {
     upeg_runtime::toolbox_add_tool(ToolMeta {
-        id,
-        toolkit: TOOLKIT,
+        id: id.into(),
+        toolkit: TOOLKIT.into(),
         local_id: ToolId::parse_canonical_in_toolkit(id, TOOLKIT)
             .expect("fixture id is canonical")
-            .local(),
-        tags: &[],
-        display_label: "RPC lane fixture",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "RPC lane fixture".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -79,8 +80,8 @@ fn register(id: &'static str, surfaces: &'static [Surface]) {
         pin: PinKind::Inline,
         pegboard_units: PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces,
-        boards: &[],
+        surfaces: surfaces.to_vec(),
+        boards: Vec::new(),
     });
 }
 

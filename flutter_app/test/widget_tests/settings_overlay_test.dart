@@ -6,32 +6,44 @@
 /// modal shell renders + the close button pops the route.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../shared/fake_image_file_bridge.dart';
+import '../test_helpers/popup_page_harness.dart';
+import 'package:flutter/foundation.dart';
 import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/pages/popup_page.dart';
+import 'package:upeg/src/platform/desktop_update.dart';
+import 'package:upeg/src/platform/file_picker_bridge.dart';
 import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
+import 'package:upeg/src/rust/api/palette.dart';
+import 'package:upeg/src/rust/api/pegboard.dart';
+import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/rust/api/tweaks.dart';
+import 'package:upeg/src/state/app_state.dart';
+import 'package:upeg/src/state/desktop_update_provider.dart';
 import 'package:upeg/src/state/diagnostics_provider.dart';
 import 'package:upeg/src/state/project_context_provider.dart';
 import 'package:upeg/src/state/tweaks_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
-import 'package:upeg/src/widgets/settings_overlay.dart';
 import 'package:upeg/src/widgets/desktop_app_commands.dart';
 import 'package:upeg/src/widgets/notification_results_dialog.dart';
-import 'package:flutter/foundation.dart';
+import 'package:upeg/src/widgets/settings_overlay.dart';
 import 'package:upeg/src/widgets/tweaks_form.dart';
-import 'package:upeg/src/pages/popup_page.dart';
-import 'package:upeg/src/state/app_state.dart';
-import 'package:upeg/src/rust/api/pegboard.dart';
-import 'package:upeg/src/rust/api/tools.dart';
-import 'package:upeg/src/rust/api/palette.dart';
-import '../test_helpers/popup_page_harness.dart';
 
 class _FakeProjectApi implements ProjectContextApi {
   const _FakeProjectApi();
+
+  @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  ) => throw UnimplementedError();
 
   @override
   Future<ProjectDefinition?> current() async => null;
@@ -52,6 +64,23 @@ class _FakeProjectApi implements ProjectContextApi {
 
   @override
   Future<void> close() => throw UnimplementedError();
+}
+
+class _DelayedProjectApi extends _FakeProjectApi {
+  _DelayedProjectApi();
+  final Completer<ProjectOpenResult> pending = Completer<ProjectOpenResult>();
+  @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  ) => pending.future;
+}
+
+class _DelayedDirectoryPicker extends FakeImageFileBridge {
+  final Completer<String?> pending = Completer<String?>();
+  @override
+  Future<String?> pickDirectoryPath({String dialogTitle = 'Pick a folder'}) =>
+      pending.future;
 }
 
 class _FakeDiagnosticsApi implements DiagnosticsApi {
@@ -135,11 +164,19 @@ Widget _hostHarness({
   TweaksDto initial = _defaultDto,
   void Function(TweaksDto value)? onSave,
   DiagnosticsApi? diagnosticsApi,
+  ProjectContextApi? projectApi,
+  FilePickerBridge? picker,
   Widget? home,
+  DesktopUpdateService? updateService,
+  Future<String?> Function()? dismissedUpdate,
 }) {
   return ProviderScope(
     overrides: [
       ...basePopupOverrides(),
+      if (updateService != null)
+        desktopUpdateServiceProvider.overrideWithValue(updateService),
+      if (dismissedUpdate != null)
+        updateDismissalReaderProvider.overrideWithValue(dismissedUpdate),
       boardsLoaderProvider.overrideWith(
         (ref) =>
             () => const <BoardDto>[],
@@ -176,7 +213,10 @@ Widget _hostHarness({
       i18nTranslateArgsOverride.overrideWithValue(_fakeTranslateArgs),
       // The status bar reads this — the FRB-defaulted version would
       // crash because the dylib never loads in widget tests.
-      projectContextApiProvider.overrideWithValue(const _FakeProjectApi()),
+      projectContextApiProvider.overrideWithValue(
+        projectApi ?? const _FakeProjectApi(),
+      ),
+      if (picker != null) filePickerBridgeProvider.overrideWithValue(picker),
       diagnosticsApiProvider.overrideWithValue(
         diagnosticsApi ?? _FakeDiagnosticsApi(),
       ),
@@ -202,8 +242,165 @@ Widget _hostHarness({
   );
 }
 
+class _UpdateSettingsRobot {
+  _UpdateSettingsRobot(this.tester);
+  final WidgetTester tester;
+  Finder get check => find.text('desktop.update.check');
+  Future<void> open() async {
+    await tester.tap(find.byKey(const Key('open-settings-btn')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(check);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapCheck() async {
+    await tester.tap(check);
+    await tester.pump();
+  }
+
+  void expectVisible(String key) => expect(find.text(key), findsOneWidget);
+  void expectAbsent(String key) => expect(find.text(key), findsNothing);
+}
+
 void main() {
   group('showSettingsOverlay', () {
+    testWidgets(
+      'should not open update dialog after settings is closed during check',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final gate = Completer<Uri?>();
+        var calls = 0;
+        final service = DesktopUpdateService(
+          resolveLatest: () {
+            calls++;
+            return calls == 1
+                ? Future.value(
+                    Uri.parse(
+                      'https://github.com/5pecia1/UPeg/releases/tag/v1.0.0',
+                    ),
+                  )
+                : gate.future;
+          },
+        );
+        await tester.pumpWidget(_hostHarness(updateService: service));
+        final container = ProviderScope.containerOf(
+          tester.element(find.byKey(const Key('open-settings-btn'))),
+        );
+        await container.read(desktopUpdateProvider.notifier).check('1.0.0');
+        final robot = _UpdateSettingsRobot(tester);
+        await robot.open();
+        await robot.tapCheck();
+        await tester.tap(find.byKey(const Key('settings-close-btn')));
+        await tester.pumpAndSettle();
+        gate.complete(
+          Uri.parse('https://github.com/5pecia1/UPeg/releases/tag/v2.0.0'),
+        );
+        await tester.pumpAndSettle();
+        robot.expectAbsent('desktop.update.approve');
+        expect(container.read(desktopUpdateProvider).version, '2.0.0');
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+
+    testWidgets('should hide manual update setting on unsupported platforms', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await tester.pumpWidget(_hostHarness());
+      await tester.tap(find.byKey(const Key('open-settings-btn')));
+      await tester.pumpAndSettle();
+      _UpdateSettingsRobot(tester).expectAbsent('desktop.update.check');
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('should open approval for a newer version without installing', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      tester.view.physicalSize = const Size(320, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      var installs = 0;
+      final service = DesktopUpdateService(
+        resolveLatest: () async {
+          return Uri.parse(
+            'https://github.com/5pecia1/UPeg/releases/tag/v2.0.0',
+          );
+        },
+        nativeUpdate: (_) async {
+          installs++;
+          return 'installed';
+        },
+      );
+      await tester.pumpWidget(
+        _hostHarness(
+          updateService: service,
+          dismissedUpdate: () async => '2.0.0',
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('open-settings-btn'))),
+      );
+      await container.read(desktopUpdateProvider.notifier).check('1.0.0');
+      expect(container.read(desktopUpdateProvider).dismissed, isTrue);
+      final robot = _UpdateSettingsRobot(tester);
+      await robot.open();
+      await robot.tapCheck();
+      await tester.pumpAndSettle();
+      robot.expectVisible('desktop.update.approve');
+      robot.expectVisible('desktop.update.later');
+      expect(installs, 0);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('should show manual check progress and retry after failure', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final gate = Completer<Uri?>();
+      var calls = 0;
+      final service = DesktopUpdateService(
+        resolveLatest: () {
+          calls++;
+          if (calls == 1) {
+            return Future.value(
+              Uri.parse('https://github.com/5pecia1/UPeg/releases/tag/v1.0.0'),
+            );
+          }
+          if (calls == 2) return gate.future;
+          return Future.value(
+            Uri.parse('https://github.com/5pecia1/UPeg/releases/tag/v1.0.0'),
+          );
+        },
+      );
+      await tester.pumpWidget(_hostHarness(updateService: service));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('open-settings-btn'))),
+      );
+      await container.read(desktopUpdateProvider.notifier).check('1.0.0');
+      final robot = _UpdateSettingsRobot(tester);
+      await robot.open();
+      robot.expectVisible('desktop.update.installed');
+      await robot.tapCheck();
+      robot.expectVisible('desktop.update.checking');
+      gate.completeError(Exception('offline'));
+      await tester.pumpAndSettle();
+      robot.expectAbsent('desktop.update.checking');
+      robot.expectVisible('desktop.update.check_failed');
+      await robot.tapCheck();
+      await tester.pumpAndSettle();
+      robot.expectAbsent('desktop.update.check_failed');
+      robot.expectVisible('desktop.update.up_to_date');
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('desktop shortcut and native menu open one settings dialog', (
       tester,
     ) async {
@@ -280,6 +477,129 @@ void main() {
       expect(FocusManager.instance.primaryFocus, originalFocus);
       debugDefaultTargetPlatformOverride = null;
     });
+
+    testWidgets('settings unlocks after a project open completes', (
+      tester,
+    ) async {
+      final api = _DelayedProjectApi();
+      await tester.pumpWidget(_hostHarness(projectApi: api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-settings-btn')));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('settings-close-btn'))),
+      );
+      final opening = container
+          .read(projectContextProvider.notifier)
+          .open('/project', {});
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+            .onPressed,
+        isNull,
+      );
+      api.pending.complete(
+        const ProjectNeedsChoices(
+          ProjectDefinition(
+            root: '/project',
+            name: 'Test',
+            boardCount: 0,
+            toolkits: [],
+          ),
+        ),
+      );
+      await opening;
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+            .onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.byKey(const Key('settings-close-btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings-close-btn')), findsNothing);
+    });
+
+    testWidgets(
+      'pending directory picker does not lock settings and late failure is handled',
+      (tester) async {
+        final picker = _DelayedDirectoryPicker();
+        await tester.pumpWidget(_hostHarness(picker: picker));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('open-settings-btn')));
+        await tester.pumpAndSettle();
+        final workSection = find.byKey(const Key('settings-work-environment'));
+        await tester.ensureVisible(workSection);
+        await tester.pumpAndSettle();
+        await tester.tap(workSection);
+        await tester.pumpAndSettle();
+        final browse = find.byKey(const Key('project-context-browse'));
+        await tester.ensureVisible(browse);
+        await tester.pumpAndSettle();
+        await tester.tap(browse);
+        await tester.pump();
+        expect(
+          tester
+              .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+              .onPressed,
+          isNotNull,
+        );
+        await tester.tap(find.byKey(const Key('settings-close-btn')));
+        await tester.pumpAndSettle();
+        picker.pending.completeError(StateError('picker failed'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('settings-close-btn')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'settings cannot close during a pending project change and unlocks on error',
+      (tester) async {
+        final api = _DelayedProjectApi();
+        await tester.pumpWidget(_hostHarness(projectApi: api));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('open-settings-btn')));
+        await tester.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          tester.element(find.byKey(const Key('settings-close-btn'))),
+        );
+        final opening = container
+            .read(projectContextProvider.notifier)
+            .open('/project', {});
+        final failure = expectLater(opening, throwsStateError);
+        await tester.pump();
+        expect(
+          tester
+              .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+              .onPressed,
+          isNull,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.byKey(const Key('settings-close-btn')), findsOneWidget);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pump();
+        expect(find.byKey(const Key('settings-close-btn')), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byKey(const Key('settings-close-btn')), findsOneWidget);
+        api.pending.completeError(StateError('open failed'));
+        await failure;
+        await tester.pump();
+        expect(
+          tester
+              .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+              .onPressed,
+          isNotNull,
+        );
+        await tester.tap(find.byKey(const Key('settings-close-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('settings-close-btn')), findsNothing);
+      },
+    );
 
     testWidgets('settingsOverlay_renders_the_title_and_close_button', (
       tester,
@@ -394,6 +714,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(FocusManager.instance.primaryFocus, isNot(priorFocus));
       expect(input.controller?.text, '/tmp/project');
+      await tester.ensureVisible(
+        find.byKey(const Key('settings-work-environment')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-work-environment')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-work-environment')));

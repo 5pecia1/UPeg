@@ -6,7 +6,8 @@ use crate::invoker_metadata::RUNTIME_INVOKERS;
 use crate::{LoadError, ToolEntryToml, ToolToml, ToolkitToml, model::chain_step_key};
 use upeg_core::{
     InputFieldSpec, InputSpec, Invoker, OutputFieldSpec, OutputSpec, PegboardUnits, PinKind,
-    Surface, ToolEffect, ToolId, ToolIdError, ToolMeta, ToolkitMeta, validate_primary_output_id,
+    RuntimeToolkitMeta, Surface, ToolEffect, ToolId, ToolIdError, ToolMeta,
+    validate_primary_output_id,
 };
 use upeg_runtime::manifest::{
     RuntimeToolManifest, lower_runtime_tool_manifest, validate_tool_identity,
@@ -34,7 +35,7 @@ use controlled_embed::{
 /// hole the operator has no way to name.
 #[derive(Debug)]
 pub struct ToolkitParse {
-    pub toolkit: ToolkitMeta,
+    pub toolkit: RuntimeToolkitMeta,
     pub tools: Vec<(ToolMeta, ToolToml)>,
     /// Empty on every machine that can honour everything the file
     /// declared — the common case, and the reason surfaces should only
@@ -58,7 +59,7 @@ pub fn parse_toolkit_with_skips(input: &str) -> Result<ToolkitParse, LoadError> 
 
 pub fn parse_toolkit_full(
     input: &str,
-) -> Result<(ToolkitMeta, Vec<(ToolMeta, ToolToml)>), LoadError> {
+) -> Result<(RuntimeToolkitMeta, Vec<(ToolMeta, ToolToml)>), LoadError> {
     let parsed = parse_toolkit_with_skips(input)?;
     Ok((parsed.toolkit, parsed.tools))
 }
@@ -123,7 +124,7 @@ pub struct SkippedTool {
 /// One manifest's `[[tools]]` lowered, after this host has had its say.
 #[derive(Debug)]
 pub(crate) struct LoweredToolkit {
-    pub(crate) toolkit: ToolkitMeta,
+    pub(crate) toolkit: RuntimeToolkitMeta,
     pub(crate) tools: Vec<(ToolMeta, ToolToml)>,
     pub(crate) skipped: Vec<SkippedTool>,
 }
@@ -131,7 +132,7 @@ pub(crate) struct LoweredToolkit {
 /// A whole Toolkit manifest file, lowered.
 #[derive(Debug)]
 pub(crate) struct ParsedManifest {
-    pub(crate) toolkit: ToolkitMeta,
+    pub(crate) toolkit: RuntimeToolkitMeta,
     pub(crate) tools: Vec<(ToolMeta, ToolToml)>,
     /// Tools this host cannot run — see [`SkippedTool`]. Empty on every
     /// machine that can honour everything the file declared.
@@ -139,8 +140,13 @@ pub(crate) struct ParsedManifest {
 }
 
 pub(crate) fn parse_manifest(input: &str) -> Result<ParsedManifest, LoadError> {
-    reject_retired_fields(input)?;
-    let parsed: ToolkitToml = toml::from_str(input).map_err(LoadError::Toml)?;
+    let value: toml::Value = toml::from_str(input).map_err(LoadError::Toml)?;
+    reject_retired_fields(&value)?;
+    // Keep source spans for diagnostics from the typed deserializer.
+    let parsed: ToolkitToml = value
+        .try_into()
+        .or_else(|_| toml::from_str(input))
+        .map_err(LoadError::Toml)?;
     let lowered = toolkit_to_meta_and_tools(&parsed, HostCapabilities::CURRENT)?;
     Ok(ParsedManifest {
         toolkit: lowered.toolkit,
@@ -149,8 +155,7 @@ pub(crate) fn parse_manifest(input: &str) -> Result<ParsedManifest, LoadError> {
     })
 }
 
-fn reject_retired_fields(input: &str) -> Result<(), LoadError> {
-    let value: toml::Value = toml::from_str(input).map_err(LoadError::Toml)?;
+fn reject_retired_fields(value: &toml::Value) -> Result<(), LoadError> {
     let Some(table) = value.as_table() else {
         return Ok(());
     };
@@ -235,13 +240,13 @@ pub(crate) fn toolkit_to_meta_and_tools(
         .unwrap_or_default()
         .into_iter()
         .collect();
-    let toolkit_meta = ToolkitMeta {
-        id: leak_str(toolkit_id.to_string()),
-        tags: leak_string_slice(toolkit_tags.clone()),
+    let toolkit_meta = RuntimeToolkitMeta {
+        id: toolkit_id.to_owned(),
+        tags: toolkit_tags.clone(),
         description: parsed
             .description
-            .clone()
-            .map_or("", |description| leak_str(description.trim().to_string())),
+            .as_deref()
+            .map_or_else(String::new, |description| description.trim().to_owned()),
     };
 
     let mut tools = Vec::with_capacity(parsed.tools.len());
@@ -856,10 +861,9 @@ fn missing_string(value: &Option<String>) -> bool {
     value.as_deref().is_none_or(|s| s.trim().is_empty())
 }
 
-/// Convert an already-parsed `ToolToml` into a `ToolMeta`. Same leak
-/// semantics as `parse_str`. Pulled out so `load_and_register_dir` can
-/// keep the original `ToolToml` around to build an External dispatcher
-/// without re-parsing the file.
+/// Convert a parsed `ToolToml` into owned `ToolMeta`.
+/// The loader keeps the original declaration to build the dispatcher
+/// without parsing the TOML again.
 pub(crate) fn toml_to_meta(parsed: &ToolToml) -> Result<ToolMeta, LoadError> {
     let identity = ToolId::parse_canonical_in_toolkit(&parsed.id, &parsed.toolkit)
         .map_err(|error| load_error_for_tool_id(error, &parsed.id, &parsed.toolkit))?;
@@ -983,13 +987,4 @@ fn resolve_invoker(value: Option<&str>) -> Result<Invoker, LoadError> {
         return Err(LoadError::EmptyInvoker);
     }
     Invoker::parse(value).ok_or_else(|| LoadError::UnknownInvoker(value.to_string()))
-}
-
-fn leak_str(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
-}
-
-fn leak_string_slice(v: Vec<String>) -> &'static [&'static str] {
-    let leaked_strs: Vec<&'static str> = v.into_iter().map(leak_str).collect();
-    Box::leak(leaked_strs.into_boxed_slice())
 }

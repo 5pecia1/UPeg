@@ -47,7 +47,7 @@ def safe_name(name: object) -> str:
 def full_profile_for_tag(tag: str) -> str:
     if not tag.startswith('v') or not VERSION_PATTERN.fullmatch(tag[1:]):
         raise GateError(f'invalid release tag: {tag!r}')
-    return 'linux-macos' if tag == 'v0.7.13' else 'full'
+    return 'linux-macos' if tag in {'v0.7.13', 'v0.7.15'} else 'full'
 
 
 def expected_files(version: str, tag: str, components: list[str]) -> list[str]:

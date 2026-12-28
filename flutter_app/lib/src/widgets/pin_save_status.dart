@@ -51,17 +51,14 @@ class PinSaveStatus extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final drafts = ref.watch(inlineDraftProvider);
     final outcome = ref.watch(pinLastOutcomeProvider(pinKey));
-    // Observe map updates as well as this pin's result: failed hydration has
-    // no result value to publish, but still needs a visible retry action.
-    ref.watch(lastOutcomeProvider);
+    final outcomeLoadFailed = ref.watch(pinOutcomeLoadFailureProvider(pinKey));
     final outcomes = ref.read(lastOutcomeProvider.notifier);
     return ListenableBuilder(
       listenable: drafts,
       builder: (context, _) {
         final resultFailed =
             outcome is FreshOutcome && outcome.persisted == false;
-        final loadFailed =
-            drafts.hasLoadFailure(pinKey) || outcomes.hasLoadFailure(pinKey.$1);
+        final loadFailed = drafts.hasLoadFailure(pinKey) || outcomeLoadFailed;
         if (!drafts.hasSaveFailure(pinKey) && !loadFailed && !resultFailed) {
           return const SizedBox.shrink();
         }
@@ -71,9 +68,7 @@ class PinSaveStatus extends ConsumerWidget {
         );
         void retry() {
           drafts.retry(pinKey);
-          if (outcomes.hasLoadFailure(pinKey.$1)) {
-            outcomes.hydrateForBoard(pinKey.$1);
-          }
+          if (outcomeLoadFailed) outcomes.retryPinLoad(pinKey);
           if (resultFailed) outcomes.retry(pinKey, toolId);
         }
 

@@ -12,11 +12,11 @@
 //!     context application with the surface visibility gate.
 
 use serde_json::Value;
-use upeg_core::{EXECUTION_CONTEXT_ARG, EXECUTION_CONTEXT_CWD, Surface};
+use upeg_core::{EXECUTION_CONTEXT_ARG, EXECUTION_CONTEXT_CWD};
 pub(crate) use upeg_runtime::ExecutionContext;
-use upeg_runtime::toolbox_tool;
 
 use crate::domain::execution::dispatch;
+pub(crate) use crate::domain::execution::dispatch::dispatch_tool_on_surface;
 
 /// Apply `context` (+ optional trigger annotation) to `args` using the
 /// filesystem-backed project probe shared by all native surfaces.
@@ -31,30 +31,6 @@ pub(crate) fn prepare_tool_args(
         context,
         trigger,
     )
-}
-
-/// Dispatch with a surface gate. A registered tool that is *not* on the
-/// caller's surface is collapsed into `Outcome::NotFound` — the same
-/// outcome an unknown id produces.
-///
-/// Why the conflation: the MCP and HTTP protocols must not reveal which
-/// tools exist on other surfaces. A distinct "blocked for this surface"
-/// response is a side channel an attacker can use to enumerate the
-/// registry (`tool exists` vs `tool does not exist`). Surfaces that
-/// want a richer diagnostic (e.g. CLI's `ensure_cli_surface`) probe
-/// the registry directly *before* dispatching and produce their own
-/// human-facing error.
-pub(crate) fn dispatch_tool_on_surface(
-    tool_id: &str,
-    args: &Value,
-    surface: Surface,
-) -> dispatch::Outcome {
-    if let Some(meta) = toolbox_tool(tool_id)
-        && !meta.is_on_surface(surface)
-    {
-        return dispatch::Outcome::NotFound;
-    }
-    dispatch::dispatch_tool(tool_id, args)
 }
 
 /// Context-applied, surface-gated dispatch: the one call every surface

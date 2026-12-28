@@ -729,10 +729,7 @@ fn embedded_view_output_kind(
     Ok(OutputKind::EmbeddedView { url })
 }
 
-/// TOML shape for a single selector binding. Mirrors
-/// `upeg_runtime::SelectorBinding` but lives here so the loader doesn't
-/// expose `SelectorBinding`'s `'static`-string semantics to TOML
-/// authors. The loader leaks the strings on registration.
+/// TOML shape for a single selector binding, including manifest defaults.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(

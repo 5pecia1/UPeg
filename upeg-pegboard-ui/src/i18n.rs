@@ -65,27 +65,20 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
     }
 }
 
-/// Tool-metadata translation with static-default fallback.
+/// Translate a tool label or fall back to its runtime metadata.
 ///
-/// Each `ToolMeta` ships English `display_label` / `description` as
-/// part of its registration. The render layer asks this helper for the
-/// active-locale text and falls through to the static metadata if no
-/// translation exists. The key shape is `tool.<id>.label` /
-/// `tool.<id>.description`.
-pub fn tool_display_label(tool: &ToolMeta, locale: Locale) -> &'static str {
-    lookup_tool_meta(tool.id, "label", tool.display_label, locale)
+/// The selected locale and English catalogs are checked before using
+/// the tool's own label or description. Catalog keys use the forms
+/// `tool.<id>.label` and `tool.<id>.description`.
+pub fn tool_display_label(tool: &ToolMeta, locale: Locale) -> &str {
+    lookup_tool_meta(&tool.id, "label", &tool.display_label, locale)
 }
 
-pub fn tool_description(tool: &ToolMeta, locale: Locale) -> &'static str {
-    lookup_tool_meta(tool.id, "description", tool.description, locale)
+pub fn tool_description(tool: &ToolMeta, locale: Locale) -> &str {
+    lookup_tool_meta(&tool.id, "description", &tool.description, locale)
 }
 
-fn lookup_tool_meta(
-    tool_id: &str,
-    field: &str,
-    fallback: &'static str,
-    locale: Locale,
-) -> &'static str {
+fn lookup_tool_meta<'a>(tool_id: &str, field: &str, fallback: &'a str, locale: Locale) -> &'a str {
     // Build the catalog key in a stack-local String — the lookup hands
     // back the `&'static str` from the phf map, not a reference into
     // the temporary key.
@@ -183,6 +176,7 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.settings"          => "settings",
     "desktop.tab.done"              => "✓ done",
     "desktop.tab.edit"              => "✎ edit",
+    "board.mobile.back_to_list"     => "Back to list",
     "desktop.tags.header"           => "tags",
     "desktop.edit.banner"           => "EDIT MODE · m move · hjkl/arrows focus · [ ] swap · p pin · D delete",
     "desktop.edit.moving_banner"    => "MOVING {tool} · hjkl/arrows move · Enter commit · Esc cancel",
@@ -191,6 +185,11 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.status.pinned_suffix"  => " · {pinned}/{total} pinned",
     "desktop.status.project_global" => "global",
     "desktop.status.project" => "project {name}",
+    "desktop.update.check" => "Check for updates",
+    "desktop.update.installed" => "Installed version: {version}",
+    "desktop.update.checking" => "Checking for updates…",
+    "desktop.update.up_to_date" => "You are up to date.",
+    "desktop.update.check_failed" => "Could not check for updates. Try again.",
     "desktop.update.available" => "Update available",
     "desktop.update.title" => "Update available: v{version}",
     "desktop.update.message" => "Install and restart? If automatic installation is unavailable, the official release page will open.",
@@ -393,6 +392,12 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.status.toolkit_retrying" => "retrying tool download…",
     "desktop.status.toolkit_offline" => "tool download needs internet",
     "desktop.status.toolkit_failed" => "tool download failed",
+    "desktop.status.toolkit_catalog_failed" => "tool catalog unavailable",
+    "desktop.status.toolkit_initialization_failed" => "tool could not initialize",
+    "desktop.status.toolkit_execution_failed" => "tool execution failed",
+    "desktop.status.toolkit_unavailable" => "browser tool unavailable",
+    "desktop.status.toolkit_initializing" => "tool initializing",
+    "desktop.status.toolkit_executing" => "tool running",
     // Board tab bar dialogs/menus (flutter_app/lib/src/widgets/board_tabs.dart).
     "desktop.tab.load_failed"          => "failed to load boards: {msg}",
     "desktop.tab.menu_rename"          => "Rename…",
@@ -556,10 +561,9 @@ static EN: Map<&'static str, &'static str> = phf_map! {
 
     // Pin context menu key hints reuse `keys.cmd.*` above.
 
-    // Tool metadata translations. Keys take the shape
-    // `tool.<tool_id>.label` / `tool.<tool_id>.description`. Missing
-    // keys fall through to the static `ToolMeta` strings — adding a
-    // tool here is optional.
+    // Tool metadata translations. Keys use the forms
+    // `tool.<tool_id>.label` and `tool.<tool_id>.description`.
+    // Missing translations fall back to the tool's runtime metadata.
     "tool.num.hex_to_decimal.label"       => "Hex → Decimal",
     "tool.num.hex_to_decimal.description" => "Convert a hexadecimal value to its decimal equivalent.",
     "tool.id.uuid_v7.label"                => "UUID v7",
@@ -650,6 +654,7 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.settings"          => "설정",
     "desktop.tab.done"              => "✓ 완료",
     "desktop.tab.edit"              => "✎ 편집",
+    "board.mobile.back_to_list"     => "목록으로 돌아가기",
     "desktop.tags.header"           => "태그",
     "desktop.edit.banner"           => "편집 모드 · m 이동 · hjkl/화살표 포커스 · [ ] 교환 · p 핀 · D 삭제",
     "desktop.edit.moving_banner"    => "{tool} 이동 중 · hjkl/화살표 이동 · Enter 확정 · Esc 취소",
@@ -658,6 +663,11 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.status.pinned_suffix"  => " · {pinned}/{total} 핀됨",
     "desktop.status.project_global" => "전역",
     "desktop.status.project" => "프로젝트 {name}",
+    "desktop.update.check" => "업데이트 확인",
+    "desktop.update.installed" => "설치된 버전: {version}",
+    "desktop.update.checking" => "업데이트 확인 중…",
+    "desktop.update.up_to_date" => "최신 버전을 사용 중입니다.",
+    "desktop.update.check_failed" => "업데이트를 확인하지 못했습니다. 다시 시도해 주세요.",
     "desktop.update.available" => "업데이트 사용 가능",
     "desktop.update.title" => "업데이트 사용 가능: v{version}",
     "desktop.update.message" => "설치 후 다시 시작할까요? 자동 설치를 사용할 수 없으면 공식 릴리스 페이지가 열립니다.",
@@ -829,6 +839,12 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.status.toolkit_retrying" => "도구 다운로드 재시도 중…",
     "desktop.status.toolkit_offline" => "도구 다운로드에 인터넷 연결이 필요함",
     "desktop.status.toolkit_failed" => "도구 다운로드 실패",
+    "desktop.status.toolkit_catalog_failed" => "도구 목록을 불러올 수 없음",
+    "desktop.status.toolkit_initialization_failed" => "도구를 초기화할 수 없음",
+    "desktop.status.toolkit_execution_failed" => "도구 실행 실패",
+    "desktop.status.toolkit_unavailable" => "브라우저에서 도구를 사용할 수 없음",
+    "desktop.status.toolkit_initializing" => "도구 초기화 중",
+    "desktop.status.toolkit_executing" => "도구 실행 중",
 
     "desktop.tab.load_failed"          => "보드 목록을 불러오지 못했습니다: {msg}",
     "desktop.tab.menu_rename"          => "이름 바꾸기…",
@@ -977,9 +993,7 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "tool.text.regex_match.description"     => "문자열에 대해 정규식 패턴을 테스트하고 일치 결과를 반환합니다.",
 };
 
-/// Locales that ship with this catalog. The order is the order
-/// surfaces should offer in any locale picker (English first as the
-/// canonical fallback, Korean as the second shipping locale).
+/// Picker order: English is the fallback, followed by Korean.
 pub const SUPPORTED_LOCALES: &[Locale] = &[Locale::En, Locale::Ko];
 
 #[cfg(test)]

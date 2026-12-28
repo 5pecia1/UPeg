@@ -41,8 +41,12 @@ command = "git"
     .expect("the fixed manifest parses")
 }
 
-fn loaded_ids(lowered: &LoweredToolkit) -> Vec<&'static str> {
-    lowered.tools.iter().map(|(meta, _toml)| meta.id).collect()
+fn loaded_ids(lowered: &LoweredToolkit) -> Vec<&str> {
+    lowered
+        .tools
+        .iter()
+        .map(|(meta, _toml)| meta.id.as_str())
+        .collect()
 }
 
 fn lower(pty: &str, host: HostCapabilities) -> LoweredToolkit {
@@ -169,7 +173,11 @@ pty = true
     )
     .expect("the manifest is valid");
 
-    let ids: Vec<&'static str> = result.tools.iter().map(|(meta, _)| meta.id).collect();
+    let ids: Vec<&str> = result
+        .tools
+        .iter()
+        .map(|(meta, _)| meta.id.as_str())
+        .collect();
     if HOST_SUPPORTS_PTY {
         assert_eq!(ids, [TERMINAL_TOOL]);
         assert!(result.skipped.is_empty());

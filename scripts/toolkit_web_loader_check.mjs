@@ -33,6 +33,25 @@ const jcs = (value) => {
 };
 const sleep = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 
+const failureFixture = {
+  js: '/toolkits/test-trap.js',
+  wasm: '/toolkits/test-trap.wasm',
+  // A valid module exporting trap(), whose first instruction is unreachable.
+  wasmBytes: Buffer.from(
+    '0061736d0100000001040160000003020100070801047472617000000a05010300000b',
+    'hex',
+  ),
+};
+const failureFixtureGlue = () => Buffer.from(`
+  let instance;
+  export default async function (bytes) {
+    ({ instance } = await WebAssembly.instantiate(bytes));
+    ${mode === 'initialization-fixture' ? 'instance.exports.trap();' : ''}
+  }
+  export function dispatch() { instance.exports.trap(); }
+`);
+const usingFailureFixture = () => mode.endsWith('-fixture');
+
 const catalogPath = join(root, 'toolkits/catalog.json');
 const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 const num = catalog.toolkits.find((toolkit) => toolkit.id === 'num');
@@ -56,6 +75,21 @@ const safeFile = (url) => {
 };
 const catalogJson = () => {
   const copy = structuredClone(catalog);
+  if (usingFailureFixture()) {
+    const glue = failureFixtureGlue();
+    const toolkit = copy.toolkits.find((entry) => entry.id === 'num');
+    toolkit.web = {
+      ...toolkit.web,
+      js: failureFixture.js,
+      js_sha256: sha256(glue),
+      js_size: glue.length,
+      wasm: failureFixture.wasm,
+      sha256: sha256(failureFixture.wasmBytes),
+      size: failureFixture.wasmBytes.length,
+    };
+    delete copy.catalog_digest;
+    copy.catalog_digest = sha256(jcs(copy));
+  }
   if (mode === 'same-version-catalog-update') {
     delete copy.catalog_digest;
     copy.catalog_digest = sha256(jcs(copy));
@@ -73,6 +107,19 @@ const server = createServer((request, response) => {
   if (path === '/toolkits/catalog.json') {
     response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     response.end(catalogJson());
+    return;
+  }
+  if (path === failureFixture.js || path === failureFixture.wasm) {
+    increment(path);
+    if (mode === 'missing-fixture' && path === failureFixture.wasm) {
+      response.writeHead(404).end();
+    } else if (path === failureFixture.wasm) {
+      response.writeHead(200, { 'content-type': 'application/wasm' });
+      response.end(failureFixture.wasmBytes);
+    } else {
+      response.writeHead(200, { 'content-type': 'text/javascript' });
+      response.end(failureFixtureGlue());
+    }
     return;
   }
   try {
@@ -119,6 +166,68 @@ const syncAndDispatch = (toolkit, toolId, argsJson) => `
   })()
 `;
 
+async function checkTimeTools(session) {
+  const dispatchTime = async (toolId, argsJson = '{}') => {
+    const response = await session.evaluate(syncAndDispatch('time', toolId, argsJson));
+    const result = JSON.parse(response.resultJson);
+    if (!result.outputs?.length) {
+      throw new Error(`${toolId} returned no outputs: ${response.resultJson}`);
+    }
+    return result.outputs;
+  };
+  const checkEpoch = (outputs) => {
+    const values = Object.fromEntries(outputs.map(({ id, value }) => [id, value]));
+    if (!Number.isSafeInteger(values.epoch) || Date.parse(values.iso) !== values.epoch * 1000) {
+      throw new Error(`time.epoch fields disagree: ${JSON.stringify(values)}`);
+    }
+    return values.epoch;
+  };
+  const before = Math.floor(Date.now() / 1000);
+  const first = checkEpoch(await dispatchTime('time.epoch'));
+  const [epochNow] = await dispatchTime('time.epoch_now');
+  const [isoNow] = await dispatchTime('time.iso_now');
+  const after = Math.floor(Date.now() / 1000);
+  for (const [id, seconds] of [
+    ['time.epoch', first],
+    ['time.epoch_now', Number(epochNow.value)],
+    ['time.iso_now', Date.parse(isoNow.value) / 1000],
+  ]) {
+    if (!Number.isSafeInteger(seconds) || seconds < before || seconds > after) {
+      throw new Error(`${id} did not return current epoch seconds: ${seconds}`);
+    }
+  }
+  await sleep(1100);
+  if (checkEpoch(await dispatchTime('time.epoch')) <= first) {
+    throw new Error('time.epoch did not advance between ticks');
+  }
+  const [converted] = await dispatchTime('time.from_epoch', '{"input":"0"}');
+  if (converted.value !== '1970-01-01T00:00:00Z') {
+    throw new Error(`time.from_epoch changed: ${converted.value}`);
+  }
+
+  // Use the same compiled pack with a clock that advances across a second
+  // boundary on its second read. Restore the page clock before returning.
+  const pack = catalog.toolkits.find(({ id }) => id === 'time').web;
+  const boundaryResult = await session.evaluate(`(async () => {
+    const pack = await import(${JSON.stringify(pack.js)});
+    await pack.default({ module_or_path: ${JSON.stringify(pack.wasm)} });
+    const realNow = Date.now;
+    const start = 1704067258999;
+    let millis = start;
+    Date.now = () => millis++;
+    try {
+      const result = JSON.parse(pack.dispatch('time.epoch', '{}'));
+      return { outputs: result.outputs, reads: millis - start };
+    } finally {
+      Date.now = realNow;
+    }
+  })()`);
+  const tick = checkEpoch(boundaryResult.outputs ?? []);
+  if (tick !== 1704067258 || boundaryResult.reads !== 1) {
+    throw new Error(`time.epoch used the wrong clock sample: ${tick} from ${boundaryResult.reads} reads`);
+  }
+}
+
 const profile = join(tmpdir(), `upeg-toolkit-browser-${process.pid}`);
 mkdirSync(profile, { recursive: true });
 const port = await findFreePort(8190, 30);
@@ -161,8 +270,46 @@ try {
     throw new Error('catalog sync eagerly downloaded a toolkit');
   }
 
+  for (const [fixtureMode, expectedCode, expectedPhase] of [
+    ['missing-fixture', 'download_failed', 'retrying'],
+    ['initialization-fixture', 'toolkit_initialization_failed', 'initializing'],
+    ['execution-fixture', 'toolkit_execution_failed', 'executing'],
+  ]) {
+    mode = fixtureMode;
+    const result = await session.evaluate(`
+      (async () => {
+        const { catalog } = await UpegToolkitLoader.sync();
+        const states = [];
+        try {
+          await UpegToolkitLoader.dispatch({
+            catalogDigest: catalog.catalog_digest,
+            toolkitId: 'num',
+            toolId: 'num.hex_to_decimal',
+            argsJson: '{}',
+          }, (event) => states.push(event.state));
+        } catch (error) {
+          return { code: error.code, message: error.message, states };
+        }
+        return { states };
+      })()
+    `);
+    if (result.code !== expectedCode || !result.states.includes(expectedPhase) || result.message.includes('unreachable')) {
+      throw new Error(`unexpected outcome for ${fixtureMode}: ${JSON.stringify(result)}`);
+    }
+    if (fixtureMode !== 'execution-fixture' && result.states.includes('executing')) {
+      throw new Error(`worker began execution in ${fixtureMode}`);
+    }
+  }
+  mode = 'normal';
+
   const first = await session.evaluate(syncAndDispatch('num', 'num.hex_to_decimal', '{"input":"0xff"}'));
   if (JSON.parse(first.resultJson).outputs[0].value !== 255) throw new Error('num pack did not return 255');
+  const guestFailure = await session.evaluate(syncAndDispatch('num', 'num.hex_to_decimal', '{'));
+  const guestResult = JSON.parse(guestFailure.resultJson);
+  if (guestResult.ok !== false || guestResult.error?.code !== 'invalid_args_json' ||
+      typeof guestResult.error.message !== 'string' || guestResult.error.message.length === 0) {
+    throw new Error('canonical guest error did not pass through the worker');
+  }
   const downloadedJs = count(num.web.js);
   const downloadedWasm = count(num.web.wasm);
 
@@ -185,6 +332,8 @@ try {
   mode = 'normal';
   const retry = await session.evaluate(syncAndDispatch('num', 'num.hex_to_decimal', '{"input":"0xff"}'));
   if (JSON.parse(retry.resultJson).outputs[0].value !== 255) throw new Error('retry after tamper failed');
+
+  await checkTimeTools(session);
 
   const pdf = await checkPdfCompression({
     session, connection,
@@ -276,7 +425,7 @@ try {
   if (shellCaches.some((url) => new URL(url).pathname.startsWith('/toolkits/'))) {
     throw new Error('app-shell service-worker cache captured a toolkit artifact');
   }
-  console.log('ok toolkit loader: service-worker isolation, lazy, hash, update cache, retry, concurrent, offline');
+  console.log('ok toolkit loader: lazy downloads, failure phases, canonical errors, integrity, concurrent loads, offline cache');
 } finally {
   if (connection) connection.close();
   if (browser?.process?.exitCode === null) {

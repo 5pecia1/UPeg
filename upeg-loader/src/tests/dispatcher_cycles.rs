@@ -25,12 +25,12 @@ fn chain_dispatcher_breaks_direct_self_reference_cycle() {
     // stack at runtime. The `--resolve-chain` validate flag would
     // catch it but is opt-in; runtime needs its own guard.
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "iter171.cycle_self",
-        toolkit: "iter171",
-        local_id: "cycle_self",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "iter171.cycle_self".into(),
+        toolkit: "iter171".into(),
+        local_id: "cycle_self".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -40,8 +40,8 @@ fn chain_dispatcher_breaks_direct_self_reference_cycle() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     let parsed = toml::from_str::<ToolToml>(
         r#"id = "iter171.cycle_self"
@@ -81,14 +81,15 @@ fn chain_dispatcher_breaks_indirect_cycle() {
     // uniformly.
     for id in ["iter171.cycle_a", "iter171.cycle_b"] {
         upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-            id,
-            toolkit: "iter171",
+            id: id.into(),
+            toolkit: "iter171".into(),
             local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "iter171")
                 .expect("cycle test tool id must be canonical")
-                .local(),
-            tags: &[],
-            display_label: "Test tool",
-            description: "",
+                .local()
+                .to_owned(),
+            tags: Vec::new(),
+            display_label: "Test tool".into(),
+            description: String::new(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -98,8 +99,8 @@ fn chain_dispatcher_breaks_indirect_cycle() {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: upeg_core::ALL_SURFACES,
-            boards: &[],
+            surfaces: upeg_core::ALL_SURFACES.to_vec(),
+            boards: Vec::new(),
         });
     }
     let parsed_a = toml::from_str::<ToolToml>(
@@ -171,12 +172,12 @@ fn chain_dispatcher_breaks_fanout_recursive_cycle() {
 #[test]
 fn chain_depth_counter_resets_after_repeated_depth_limit_errors() {
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "iter258.cycle_self",
-        toolkit: "iter258",
-        local_id: "cycle_self",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        id: "iter258.cycle_self".into(),
+        toolkit: "iter258".into(),
+        local_id: "cycle_self".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -186,8 +187,8 @@ fn chain_depth_counter_resets_after_repeated_depth_limit_errors() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     let cycle = toml::from_str::<ToolToml>(
         r#"id = "iter258.cycle_self"

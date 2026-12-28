@@ -93,7 +93,7 @@ pub(super) fn inspect(
                 .push(format!("Invalid saved inputs: {}", error.message()));
         }
     }
-    let credentials = upeg_runtime::tool_credential_names(meta.id);
+    let credentials = upeg_runtime::tool_credential_names(&meta.id);
     if !credentials.is_empty() {
         if readiness.status == BoardToolReadinessStatus::Ready {
             readiness.status = BoardToolReadinessStatus::Unchecked;
@@ -104,8 +104,8 @@ pub(super) fn inspect(
         ));
     }
     BoardAgentTool {
-        id: meta.id.into(),
-        description: meta.description.into(),
+        id: meta.id.clone(),
+        description: meta.description.clone(),
         input_schema,
         defaults: Value::Object(defaults),
         working_directory,
@@ -118,9 +118,9 @@ fn prerequisites(
     directory: &Path,
     board_path: Option<&str>,
 ) -> (Option<PathBuf>, BoardToolReadiness) {
-    if tool_execution_requirements(meta.id).is_some()
+    if tool_execution_requirements(&meta.id).is_some()
         && let Some(readiness) = inspect_tool_readiness(
-            meta.id,
+            &meta.id,
             &ToolReadinessContext {
                 working_directory: directory.to_path_buf(),
                 search_path: board_path.map(Into::into),

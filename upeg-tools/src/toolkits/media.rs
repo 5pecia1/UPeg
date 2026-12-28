@@ -15,7 +15,7 @@
 //! lives in `media/tests.rs`. The file metadata inspector uses ExifTool on native
 //! targets. The conversion and extraction engines are pure Rust.
 
-use std::io::{Seek, Write};
+use std::io::Write;
 
 use upeg_core::{FileContent, FileValue, tool};
 
@@ -101,12 +101,14 @@ pub const PDF_DEFAULT_STEM: &str = "pdf";
 /// Fallback stem for an image-zip input with no usable name stem.
 pub const IMAGES_DEFAULT_STEM: &str = "images";
 
+const EXPECTED_FILE: &str = "input must be a file, not a directory";
+
 /// Borrow a `File` input's raw bytes, rejecting a directory payload (the
 /// media/QR tools all operate on a single archive/image file).
 pub(crate) fn file_input_bytes(input: &FileValue) -> Result<&[u8], String> {
     match &input.content {
         FileContent::Bytes(bytes) => Ok(bytes),
-        FileContent::Directory(_) => Err("input must be a file, not a directory".to_string()),
+        FileContent::Directory(_) => Err(EXPECTED_FILE.to_string()),
     }
 }
 
@@ -178,31 +180,24 @@ pub(crate) fn dedupe_zip_name(
 }
 
 fn pack_named_images_zip_capped(
-    images: &[(String, Vec<u8>)],
+    images: impl IntoIterator<Item = Result<(String, Vec<u8>), String>>,
     notes: Option<&str>,
     max_bytes: usize,
     label: &'static str,
 ) -> Result<Vec<u8>, String> {
     let buffer = limits::LatchedCappedBuffer::new(max_bytes, label);
-    let buffer = write_named_images_zip(zip::ZipWriter::new(buffer), images, notes)?;
-    buffer.into_bytes()
-}
-
-fn write_named_images_zip<W: Write + Seek>(
-    mut writer: zip::ZipWriter<W>,
-    images: &[(String, Vec<u8>)],
-    notes: Option<&str>,
-) -> Result<W, String> {
+    let mut writer = zip::ZipWriter::new(buffer);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
     let mut used = std::collections::BTreeSet::<String>::new();
-    for (name, bytes) in images {
-        let unique = dedupe_zip_name(name, &mut used);
+    for image in images {
+        let (name, bytes) = image?;
+        let unique = dedupe_zip_name(&name, &mut used);
         writer
             .start_file(&unique, options)
             .map_err(|e| format!("could not add `{unique}` to output zip: {e}"))?;
         writer
-            .write_all(bytes)
+            .write_all(&bytes)
             .map_err(|e| format!("could not write `{unique}` to output zip: {e}"))?;
     }
     if let Some(notes) = notes {
@@ -215,7 +210,8 @@ fn write_named_images_zip<W: Write + Seek>(
     }
     writer
         .finish()
-        .map_err(|e| format!("could not finalize output zip: {e}"))
+        .map_err(|e| format!("could not finalize output zip: {e}"))?
+        .into_bytes()
 }
 
 #[tool(
@@ -241,29 +237,32 @@ fn write_named_images_zip<W: Write + Seek>(
 /// unsupported filter/colorspace/bit depth are skipped, never corrupted; their
 /// reasons are recorded in an [`EXTRACTION_NOTES_FILENAME`] entry in the zip.
 pub fn pdf_extract_images(input: &FileValue) -> Result<String, String> {
+    let file = pdf_extract_images_to_file(input)?;
+    serde_json::to_string(&file).map_err(|e| format!("failed to serialize output file: {e}"))
+}
+
+pub(crate) fn pdf_extract_images_to_file(input: &FileValue) -> Result<FileValue, String> {
     let bytes = file_input_bytes(input)?;
     let stem = file_stem(&input.name, PDF_DEFAULT_STEM);
     let outcome = pdf_extract::extract_embedded_images(bytes, stem)?;
 
     let notes = pdf_skip_notes(outcome.skipped());
-    let images: Vec<(String, Vec<u8>)> = outcome
+    let images = outcome
         .into_images()
         .into_iter()
-        .map(|image| (image.name, image.bytes))
-        .collect();
+        .map(|image| Ok((image.name, image.bytes)));
     let zip = pack_named_images_zip_capped(
-        &images,
+        images,
         notes.as_deref(),
         limits::MAX_PDF_EXTRACT_ZIP_BYTES,
         PDF_EXTRACTION_OUTPUT_ZIP_LABEL,
     )?;
 
-    let file = FileValue {
+    Ok(FileValue {
         name: images_zip_name(&input.name, PDF_DEFAULT_STEM),
         content: FileContent::Bytes(zip),
         mime: Some(IMAGES_ZIP_MIME.to_string()),
-    };
-    serde_json::to_string(&file).map_err(|e| format!("failed to serialize output file: {e}"))
+    })
 }
 
 /// Format the per-image skip reasons as a notes block, or `None` when nothing

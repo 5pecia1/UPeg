@@ -4,6 +4,22 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.15
+
+- This release includes Linux, macOS, and web packages. Like v0.7.13, it has
+  no Windows packages. Download the Windows CLI ZIP or unsigned desktop MSIX
+  from [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+  The unsigned MSIX may not install on standard Windows.
+- Update the CLI with `upeg self-update` on Linux and Apple Silicon macOS.
+  Use `upeg self-update --check` to check without installing. On Linux and
+  both Intel and Apple Silicon Macs, check for desktop updates from Settings.
+  Improve Linux desktop relaunch after installing an update.
+- Keep large boards and presentations responsive, save project context more
+  reliably, and check whether MCP tools are still loading with
+  `upeg host status --json`.
+- Use the web time tools and Transform.tools, and work with a compact,
+  interactive board on mobile.
+
 ## v0.7.14
 
 - Browse and search all tools by toolkit, open a tool, or add it to a board.

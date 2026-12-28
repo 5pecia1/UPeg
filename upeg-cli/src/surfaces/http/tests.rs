@@ -237,17 +237,18 @@ fn toolkit_tag_board_routes_expose_first_class_resources() {
 
                 let dotted_id = "github.com.http.admin.tools.list";
                 upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-                    id: dotted_id,
-                    toolkit: "github.com",
+                    id: dotted_id.into(),
+                    toolkit: "github.com".into(),
                     local_id: upeg_core::ToolId::parse_canonical_in_toolkit(
                         dotted_id,
                         "github.com",
                     )
                     .expect("test ToolMeta id must be canonical")
-                    .local(),
-                    tags: &[],
-                    display_label: "Test tool",
-                    description: "dotted structured key",
+                    .local()
+                    .to_owned(),
+                    tags: Vec::new(),
+                    display_label: "Test tool".into(),
+                    description: "dotted structured key".into(),
                     input_spec: upeg_core::InputSpec::empty(),
                     output_spec: upeg_core::OutputSpec::empty(),
                     primary_output_id: None,
@@ -257,8 +258,8 @@ fn toolkit_tag_board_routes_expose_first_class_resources() {
                     pin: upeg_core::PinKind::Inline,
                     pegboard_units: upeg_core::PegboardUnits::U1,
                     invoker: upeg_core::Invoker::External,
-                    surfaces: &[upeg_core::Surface::Http],
-                    boards: &[],
+                    surfaces: vec![upeg_core::Surface::Http],
+                    boards: Vec::new(),
                 });
                 let body =
                     get_ok_json(app.clone(), "/v1/toolkits/github.com/http.admin.tools.list").await;
@@ -308,12 +309,12 @@ fn board_context_route_dispatches_tools_gated_by_user_pins() {
         project_manifest: Some("/tmp/upeg.ctx-dev/upeg.toml".into()),
     });
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "ctx.echo",
-        toolkit: "ctx",
-        local_id: "echo",
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Echo board context",
+        id: "ctx.echo".into(),
+        toolkit: "ctx".into(),
+        local_id: "echo".into(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Echo board context".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -323,8 +324,8 @@ fn board_context_route_dispatches_tools_gated_by_user_pins() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &["ctx-dev"],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: vec!["ctx-dev".into()],
     });
     upeg_runtime::register_single_text_runtime_dispatcher("ctx.echo", |args| {
         let context = args
@@ -440,14 +441,15 @@ async fn trigger_route_dispatches_a_declared_webhook_trigger_with_context() {
     CALLS.store(0, Ordering::SeqCst);
 
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: ID,
-        toolkit: "httptrigger",
+        id: ID.into(),
+        toolkit: "httptrigger".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(ID, "httptrigger")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Webhook trigger echo",
+            .local()
+            .to_owned(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Webhook trigger echo".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -457,8 +459,8 @@ async fn trigger_route_dispatches_a_declared_webhook_trigger_with_context() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(ID, |args| {
         CALLS.fetch_add(1, Ordering::SeqCst);
@@ -474,7 +476,7 @@ async fn trigger_route_dispatches_a_declared_webhook_trigger_with_context() {
     upeg_runtime::set_trigger_bindings(
         ID,
         vec![upeg_runtime::TriggerBinding {
-            tool_id: ID,
+            tool_id: ID.to_owned(),
             source: "webhook".into(),
             condition: None,
         }],
@@ -498,14 +500,15 @@ async fn trigger_route_rejects_http_tools_without_a_webhook_trigger_binding() {
 
     for id in [PLAIN_ID, HOTKEY_ID] {
         upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-            id,
-            toolkit: "httptrigger",
+            id: id.into(),
+            toolkit: "httptrigger".into(),
             local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "httptrigger")
                 .expect("test ToolMeta id must be canonical")
-                .local(),
-            tags: &["test"],
-            display_label: "Test tool",
-            description: "HTTP trigger guard fixture",
+                .local()
+                .to_owned(),
+            tags: vec!["test".into()],
+            display_label: "Test tool".into(),
+            description: "HTTP trigger guard fixture".into(),
             input_spec: upeg_core::InputSpec::empty(),
             output_spec: upeg_core::OutputSpec::empty(),
             primary_output_id: None,
@@ -515,8 +518,8 @@ async fn trigger_route_rejects_http_tools_without_a_webhook_trigger_binding() {
             pin: upeg_core::PinKind::Inline,
             pegboard_units: upeg_core::PegboardUnits::U1,
             invoker: upeg_core::Invoker::Function,
-            surfaces: &[upeg_core::Surface::Http],
-            boards: &[],
+            surfaces: vec![upeg_core::Surface::Http],
+            boards: Vec::new(),
         });
         upeg_runtime::register_single_text_runtime_dispatcher(id, |_| {
             CALLS.fetch_add(1, Ordering::SeqCst);
@@ -527,7 +530,7 @@ async fn trigger_route_rejects_http_tools_without_a_webhook_trigger_binding() {
     upeg_runtime::set_trigger_bindings(
         HOTKEY_ID,
         vec![upeg_runtime::TriggerBinding {
-            tool_id: HOTKEY_ID,
+            tool_id: HOTKEY_ID.to_owned(),
             source: "hotkey".into(),
             condition: Some("Ctrl+Shift+H".into()),
         }],
@@ -580,12 +583,12 @@ fn unconfigured_board_context_detects_the_nearest_project_manifest() {
     std::fs::create_dir_all(&manifest).unwrap();
 
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id: "ctxproj.echo",
-        toolkit: "ctxproj",
-        local_id: "echo",
-        tags: &["test"],
-        display_label: "Test tool",
-        description: "Echo auto-detected project manifest",
+        id: "ctxproj.echo".into(),
+        toolkit: "ctxproj".into(),
+        local_id: "echo".into(),
+        tags: vec!["test".into()],
+        display_label: "Test tool".into(),
+        description: "Echo auto-detected project manifest".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -595,8 +598,8 @@ fn unconfigured_board_context_detects_the_nearest_project_manifest() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: &[upeg_core::Surface::Http],
-        boards: &["auto-project"],
+        surfaces: vec![upeg_core::Surface::Http],
+        boards: vec!["auto-project".into()],
     });
     upeg_runtime::register_single_text_runtime_dispatcher("ctxproj.echo", |args| {
         let context = args

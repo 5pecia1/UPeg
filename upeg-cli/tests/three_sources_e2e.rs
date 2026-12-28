@@ -71,7 +71,7 @@ type = "string""#,
     let wasm_ids =
         upeg_wasm::register_from_bytes(WASM_FIXTURE).expect("wasm plugin should register");
     assert!(
-        wasm_ids.contains(&"test.wasm.echo"),
+        wasm_ids.contains(&"test.wasm.echo".to_owned()),
         "wasm fixture must declare test.wasm.echo, got {wasm_ids:?}"
     );
 

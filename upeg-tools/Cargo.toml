@@ -63,6 +63,9 @@ vtracer = { workspace = true, optional = true, features = ["wasm"] }
 getrandom = { workspace = true, features = ["wasm_js"], optional = true }
 uuid = { workspace = true, features = ["v4", "v7", "js"], optional = true }
 
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = { version = "0.3", optional = true }
+
 # Native-only tools — `ureq`/`rusqlite`/`dirs` need real sockets/filesystem,
 # absent in the wasm32 sandbox.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -88,7 +91,7 @@ num = []
 qr = ["dep:qrcode", "dep:rqrr", "dep:image"]
 security = ["dep:getrandom", "dep:zxcvbn"]
 text = ["dep:regex", "dep:similar"]
-time = ["dep:jiff", "dep:croner", "dep:time"]
+time = ["dep:jiff", "dep:croner", "dep:time", "dep:js-sys"]
 weather = ["dep:ureq", "dep:urlencoding"]
 
 # `unsafe_code = "deny"` is inherited from `[workspace.lints.rust]` via

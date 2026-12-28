@@ -18,32 +18,32 @@ use upeg_runtime::{
 /// Guard that always clears the registered approval policy when the
 /// test ends. Even on panic the policy does not leak into the next
 /// test.
-struct PolicyGuard(&'static str);
+struct PolicyGuard(String);
 
 impl PolicyGuard {
-    fn gated(tool_id: &'static str, surfaces: Vec<Surface>) -> Self {
+    fn gated(tool_id: &str, surfaces: Vec<Surface>) -> Self {
         set_tool_approval_policy(tool_id, ToolApprovalPolicy::gated(surfaces));
-        Self(tool_id)
+        Self(tool_id.to_owned())
     }
 }
 
 impl Drop for PolicyGuard {
     fn drop(&mut self) {
-        set_tool_approval_policy(self.0, ToolApprovalPolicy::none());
+        set_tool_approval_policy(&self.0, ToolApprovalPolicy::none());
     }
 }
 
 /// A no-arg tool with a unique id. Since the policy registry is
 /// global, each test must use a different id to avoid
 /// cross-contamination.
-fn no_input_tool(id: &'static str) -> &'static ToolMeta {
-    Box::leak(Box::new(ToolMeta {
-        id,
-        toolkit: "test",
-        local_id: "approval",
-        tags: &[],
-        display_label: "Approval tool",
-        description: "chain with an approval step",
+fn no_input_tool(id: &'static str) -> std::sync::Arc<ToolMeta> {
+    std::sync::Arc::new(ToolMeta {
+        id: id.to_owned(),
+        toolkit: "test".to_owned(),
+        local_id: "approval".to_owned(),
+        tags: Vec::new(),
+        display_label: "Approval tool".to_owned(),
+        description: "chain with an approval step".to_owned(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -53,9 +53,9 @@ fn no_input_tool(id: &'static str) -> &'static ToolMeta {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Chain,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    }))
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    })
 }
 
 fn progress(chunk: &str) -> ProgressEvent {
@@ -92,7 +92,7 @@ fn running_state_with_run(tool_id: &'static str) -> (State, RunToken) {
     };
     let run = state.start_active_run(tool_id);
     state.view = View::Running {
-        tool_id,
+        tool_id: tool_id.to_owned(),
         tail: LiveTail::default(),
         cancelling: false,
     };
@@ -120,8 +120,8 @@ fn tail_lines(state: &State) -> Vec<String> {
 #[test]
 fn tool_requiring_approval_opens_approval_screen_instead_of_running() {
     let tool = no_input_tool("test.approval.tui.opens_prompt");
-    let _guard = PolicyGuard::gated(tool.id, vec![Surface::Tui]);
-    let tools = [tool];
+    let _guard = PolicyGuard::gated(&tool.id, vec![Surface::Tui]);
+    let tools = [std::sync::Arc::clone(&tool)];
     let mut s = State::default();
 
     let effect = handle_key(&mut s, Key::Enter, &tools);
@@ -143,13 +143,13 @@ fn tool_requiring_approval_opens_approval_screen_instead_of_running() {
 #[test]
 fn confirm_on_approval_screen_sends_dispatch_carrying_approve_true() {
     let tool = no_input_tool("test.approval.tui.confirm_keys");
-    let _guard = PolicyGuard::gated(tool.id, vec![Surface::Tui]);
-    let tools = [tool];
+    let _guard = PolicyGuard::gated(&tool.id, vec![Surface::Tui]);
+    let tools = [std::sync::Arc::clone(&tool)];
 
     for key in [Key::Enter, Key::Char('y'), Key::F(1)] {
         let mut s = State {
             view: View::ConfirmApproval {
-                tool_id: tool.id,
+                tool_id: tool.id.clone(),
                 args: json!({ "target": "prod" }),
             },
             ..State::default()
@@ -176,13 +176,13 @@ fn confirm_on_approval_screen_sends_dispatch_carrying_approve_true() {
 #[test]
 fn esc_on_approval_screen_returns_to_list_without_running_anything() {
     let tool = no_input_tool("test.approval.tui.cancel");
-    let _guard = PolicyGuard::gated(tool.id, vec![Surface::Tui]);
-    let tools = [tool];
+    let _guard = PolicyGuard::gated(&tool.id, vec![Surface::Tui]);
+    let tools = [std::sync::Arc::clone(&tool)];
 
     for key in [Key::Esc, Key::Char('n')] {
         let mut s = State {
             view: View::ConfirmApproval {
-                tool_id: tool.id,
+                tool_id: tool.id.clone(),
                 args: json!({}),
             },
             ..State::default()
@@ -199,8 +199,8 @@ fn esc_on_approval_screen_returns_to_list_without_running_anything() {
 fn ungated_tool_runs_immediately_without_approve_key() {
     let tool = no_input_tool("test.approval.tui.ungated");
     // No policy is registered: the default state of an ungated tool.
-    assert!(!tool_approval_policy(tool.id).requires_approval());
-    let tools = [tool];
+    assert!(!tool_approval_policy(&tool.id).requires_approval());
+    let tools = [std::sync::Arc::clone(&tool)];
     let mut s = State::default();
 
     match handle_key(&mut s, Key::Enter, &tools) {
@@ -220,8 +220,8 @@ fn ungated_tool_runs_immediately_without_approve_key() {
 #[test]
 fn approval_policy_not_honoring_tui_only_shows_explanation() {
     let tool = no_input_tool("test.approval.tui.not_honored");
-    let _guard = PolicyGuard::gated(tool.id, vec![Surface::Cli, Surface::Http]);
-    let tools = [tool];
+    let _guard = PolicyGuard::gated(&tool.id, vec![Surface::Cli, Surface::Http]);
+    let tools = [std::sync::Arc::clone(&tool)];
     let mut s = State::default();
 
     let effect = handle_key(&mut s, Key::Enter, &tools);
@@ -253,7 +253,7 @@ fn form_path_also_passes_through_approval_gate() {
     let tools = fixture_tools();
     let mut s = State {
         view: View::Form {
-            tool_id,
+            tool_id: tool_id.to_owned(),
             form: string_form("input", "0xff", true),
         },
         ..State::default()
@@ -283,7 +283,7 @@ fn approval_on_form_path_forwards_form_built_args_verbatim() {
     let tools = tools.as_slice();
     let mut s = State {
         view: View::Form {
-            tool_id,
+            tool_id: tool_id.to_owned(),
             form: string_form("input", "0xff", true),
         },
         ..State::default()
@@ -351,7 +351,7 @@ fn progress_events_while_not_running_are_ignored() {
     // After the final envelope already arrived and the model released
     // the run.
     s.view = View::Result {
-        tool_id: "test.live.late",
+        tool_id: "test.live.late".to_owned(),
         outputs: Vec::new(),
         text: "finished result".into(),
         is_error: false,
@@ -506,7 +506,7 @@ fn tool_done_replaces_running_view_with_result() {
         Msg::ToolDone {
             run,
             host: PresentationHost::LocalTui,
-            tool_id: "test.live.done",
+            tool_id: "test.live.done".to_owned(),
             outcome: Outcome::Success(success),
         },
     );
@@ -529,7 +529,7 @@ fn running_view_dominates_right_pane() {
     let running = running_state("test.live.presentation");
     let result = State {
         view: View::Result {
-            tool_id: "test.live.presentation",
+            tool_id: "test.live.presentation".to_owned(),
             outputs: Vec::new(),
             text: String::new(),
             is_error: false,
@@ -560,7 +560,7 @@ fn model_keeps_run_alive_after_leaving_running_pane() {
 
     assert_eq!(s.view, View::List);
     assert_eq!(
-        s.active_run.map(|active| active.run),
+        s.active_run.as_ref().map(|active| active.run),
         Some(run),
         "the run continues even after leaving the pane"
     );
@@ -574,7 +574,7 @@ fn second_run_is_rejected_while_run_remains() {
 
     assert_eq!(effect, Action::None, "the second dispatch never goes out");
     assert_eq!(
-        s.active_run.map(|active| active.run),
+        s.active_run.as_ref().map(|active| active.run),
         Some(run),
         "the earlier run stays intact"
     );
@@ -615,14 +615,14 @@ fn stale_run_progress_events_do_not_enter_next_run_tail() {
         Msg::ToolDone {
             run: first_run,
             host: PresentationHost::LocalTui,
-            tool_id: "test.live.stale_first",
+            tool_id: "test.live.stale_first".to_owned(),
             outcome: Outcome::Success(success),
         },
     );
 
     let second_run = s.start_active_run("test.live.stale_second");
     s.view = View::Running {
-        tool_id: "test.live.stale_second",
+        tool_id: "test.live.stale_second".to_owned(),
         tail: LiveTail::default(),
         cancelling: false,
     };
@@ -639,7 +639,7 @@ fn stale_final_envelope_cannot_replace_a_newer_run() {
     let (mut s, stale_run) = running_state_with_run("test.live.same_tool");
     let current_run = s.start_active_run("test.live.same_tool");
     s.view = View::Running {
-        tool_id: "test.live.same_tool",
+        tool_id: "test.live.same_tool".to_owned(),
         tail: LiveTail::default(),
         cancelling: false,
     };
@@ -649,7 +649,7 @@ fn stale_final_envelope_cannot_replace_a_newer_run() {
         Msg::ToolDone {
             run: stale_run,
             host: PresentationHost::LocalTui,
-            tool_id: "test.live.same_tool",
+            tool_id: "test.live.same_tool".to_owned(),
             outcome: Outcome::Success(crate::domain::execution::dispatch::text_success("stale")),
         },
     );
@@ -670,7 +670,7 @@ fn completed_result_records_an_unverified_attached_host() {
         Msg::ToolDone {
             run,
             host: PresentationHost::AttachedUnverified,
-            tool_id: "test.live.attached",
+            tool_id: "test.live.attached".to_owned(),
             outcome: Outcome::Success(crate::domain::execution::dispatch::text_success("done")),
         },
     );
@@ -688,7 +688,7 @@ fn model_releases_run_when_final_envelope_arrives() {
         Msg::ToolDone {
             run,
             host: PresentationHost::LocalTui,
-            tool_id: "test.live.release",
+            tool_id: "test.live.release".to_owned(),
             outcome: Outcome::Success(success),
         },
     );
@@ -704,7 +704,7 @@ fn can_run_again_after_run_finishes() {
         Msg::ToolDone {
             run,
             host: PresentationHost::LocalTui,
-            tool_id: "test.live.rerun",
+            tool_id: "test.live.rerun".to_owned(),
             outcome: Outcome::NotFound,
         },
     );
@@ -714,10 +714,7 @@ fn can_run_again_after_run_finishes() {
     assert!(
         matches!(
             effect,
-            Action::Dispatch {
-                tool_id: "test.simple",
-                ..
-            }
+            Action::Dispatch { tool_id, .. } if tool_id == "test.simple"
         ),
         "a Run after completion goes out normally"
     );

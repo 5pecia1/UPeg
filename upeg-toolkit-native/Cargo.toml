@@ -13,15 +13,17 @@ build = "build.rs"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 flate2.workspace = true
-command-group.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 ureq.workspace = true
 upeg-core = { workspace = true, features = ["serde"] }
-upeg-runtime.workspace = true
+upeg-runtime = { workspace = true, features = ["async-cancellation"] }
 upeg-toolkit-catalog.workspace = true
 
 [lints]
 workspace = true
 
-[dev-dependencies]
-tempfile.workspace = true
+[target.'cfg(any(unix, windows))'.dependencies]
+command-group = { workspace = true, features = ["with-tokio"] }

@@ -69,7 +69,13 @@ const NAVIGATE_REQUEST_MODE = 'navigate';
 //
 // 오프라인에서 잃는 것은 없다: network-first는 fetch가 실패하면 캐시로
 // 떨어진다.
-const NETWORK_FIRST_FILE_NAMES = ['flutter_bootstrap.js', 'main.dart.js', 'upeg_public_catalog.js'];
+const NETWORK_FIRST_FILE_NAMES = [
+  'flutter_bootstrap.js',
+  'main.dart.js',
+  'upeg_public_catalog.js',
+  'upeg_toolkit_loader.js',
+  'upeg_toolkit_loader_worker.js',
+];
 const NETWORK_FIRST_PATHS = new Set(
   NETWORK_FIRST_FILE_NAMES.map(
     (name) => new URL(name, self.location.href).pathname,

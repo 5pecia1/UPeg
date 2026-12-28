@@ -31,6 +31,7 @@ use axum::{
 use serde_json::{Value, json};
 use upeg_core::{BoardKey, Principal, Surface};
 
+use crate::infrastructure::mcp_imports::{self, IMPORTS_PENDING_MCP_META};
 use crate::surfaces::mcp::{self, McpLogWriter};
 
 use super::{BOARD_SCOPE_HEADER, HttpState, principal_on_surface};
@@ -65,13 +66,34 @@ async fn mcp_rpc(State(state): State<HttpState>, headers: HeaderMap, body: Bytes
             return (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response();
         }
     };
-    let request: Value = match serde_json::from_slice(&body) {
-        Ok(value) => value,
-        Err(e) => {
-            return (StatusCode::BAD_REQUEST, Json(mcp::parse_error_response(e))).into_response();
-        }
+    let request: Value = match state
+        .queries
+        .run(move |_| {
+            serde_json::from_slice(&body).map_err(|error| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(mcp::parse_error_response(error)),
+                )
+                    .into_response()
+            })
+        })
+        .await
+    {
+        Ok(Ok(request)) => request,
+        Ok(Err(response)) => return response,
+        Err(error) => return error.into_response(),
     };
     let principal = principal_on_surface(&state, &headers, MCP_LANE_SURFACE);
+    let pool =
+        if request.get(mcp::FIELD_METHOD).and_then(Value::as_str) == Some(mcp::METHOD_TOOLS_CALL) {
+            &state.dispatch
+        } else {
+            &state.queries
+        };
+    let slot = match pool.reserve() {
+        Ok(slot) => slot,
+        Err(error) => return error.into_response(),
+    };
 
     // A handshake that named no session gets one. Nothing else mints an
     // id, and nothing anywhere refuses a request for lacking one — see
@@ -89,34 +111,38 @@ async fn mcp_rpc(State(state): State<HttpState>, headers: HeaderMap, body: Bytes
         mcp::expects_response(&request),
     ) {
         (ResponseShape::EventStream, true) => {
-            mcp_sse::streamed_response(request, principal, board, session)
+            mcp_sse::streamed_response(slot, request, principal, board, session)
         }
-        _ => buffered_response(request, principal, board.as_ref(), session.as_ref()),
+        _ => {
+            // JSON callers have no notification stream, but share the session's log floor.
+            // Keeping a writer also advertises the transport's logging capability.
+            slot.run(move |cancel| {
+                let log = McpLogWriter::discarding(mcp_sse::session_gate(session.as_ref()));
+                match handle_http_frame(request, principal, board.as_ref(), &log) {
+                    Some(response) if !cancel.is_cancelled() => Json(response).into_response(),
+                    _ => StatusCode::NO_CONTENT.into_response(),
+                }
+            })
+            .await
+            .unwrap_or_else(IntoResponse::into_response)
+        }
     };
     mcp_sse::with_session_header(response, issued.as_ref())
 }
 
-/// The lane as it has always been: dispatch, then one JSON response (or
-/// `204` for a notification).
-///
-/// The log writer discards: this request opened no stream, so the frames
-/// a running tool produces have nowhere to go. It is still a writer, not
-/// `None`, because `None` on this lane would mean "the `/mcp` transport
-/// cannot push at all" — and it can. That is what lets `initialize`
-/// advertise `capabilities.logging` and `logging/setLevel` move this
-/// session's floor from a plain JSON request, for the SSE requests that
-/// follow it.
-fn buffered_response(
+fn handle_http_frame(
     request: Value,
     principal: Principal,
     board: Option<&BoardKey>,
-    session: Option<&mcp_sse::SessionId>,
-) -> Response {
-    let log = McpLogWriter::discarding(mcp_sse::session_gate(session));
-    match mcp::handle_with_log(request, principal, board, Some(&log)) {
-        Some(response) => (StatusCode::OK, Json(response)).into_response(),
-        None => StatusCode::NO_CONTENT.into_response(),
+    log: &McpLogWriter,
+) -> Option<Value> {
+    let initializing = mcp::is_initialize_request(&request);
+    let mut response = mcp::handle_with_log(request, principal, board, Some(log))?;
+    if initializing && let Some(result) = response.get_mut(mcp::FIELD_RESULT) {
+        result["capabilities"]["tools"]["listChanged"] = true.into();
+        result["_meta"][IMPORTS_PENDING_MCP_META] = mcp_imports::import_phase().is_pending().into();
     }
+    Some(response)
 }
 
 /// Optional board scope on JSON-RPC requests (`x-upeg-board`), set by

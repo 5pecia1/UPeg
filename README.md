@@ -68,19 +68,28 @@ It installs the latest published CLI at `~/.local/bin/upeg` without `sudo` or
 Rust. Linux archives target glibc; see the guide's
 [Linux compatibility notes](docs/guides/installation.md#linux-cli-compatibility)
 for release-specific requirements and source builds.
-Run the same command again to update that CLI. If `upeg` is not on your
+CLI self-update first ships in v0.7.15 for Linux x86_64/ARM64 and Apple
+Silicon macOS. Run the installer once to replace a v0.7.14 or earlier CLI at
+`~/.local/bin/upeg`. Then `upeg self-update --check` checks for a release
+without installing it, and `upeg self-update` updates the running CLI at that
+path. Other installation locations require a manual update.
+If `upeg` is not on your
 `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration
 and open a new terminal.
 
 For a **desktop window**, choose a GUI package from the
 [latest release](https://github.com/5pecia1/UPeg/releases/latest): the universal
-macOS DMG or a Linux x86_64 `.deb` / `.rpm` / AppImage. **v0.7.13 has no Windows
-packages**; Windows users can choose the CLI ZIP or desktop MSIX from the latest
-full-platform release on the [Releases page](https://github.com/5pecia1/UPeg/releases). Intel Macs
-have the universal GUI package; the CLI installer has no Intel Mac build. The
-Windows MSIX is unsigned and may fail to install on standard Windows; see the
+macOS DMG or a Linux x86_64 `.deb` / `.rpm` / AppImage. v0.7.15, like
+v0.7.13, has no Windows packages. Windows users can download the CLI ZIP or
+desktop MSIX from [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+The MSIX is unsigned and may fail to install on standard Windows. See the
 [manual installation steps](docs/guides/installation.md#choose-a-download).
-The CLI installer does not install or update the GUI app.
+The CLI installer does not update the desktop app.
+
+The desktop app checks for updates at startup. In v0.7.15, **Settings → Check
+for updates** also checks on demand on Linux and both Intel and Apple Silicon
+Macs. Supported macOS and Linux installations offer in-app installation.
+Windows opens the release page.
 
 For checksum checks, manual installs, web deployment, or building from source,
 see the [installation guide](docs/guides/installation.md).

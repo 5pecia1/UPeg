@@ -89,7 +89,8 @@ pub use manifest::{
     ALL_SURFACES_EXCEPT_MCP, BoardExecutionContext, EXECUTION_CONTEXT_APPROVED_STEPS,
     EXECUTION_CONTEXT_ARG, EXECUTION_CONTEXT_CWD, EXECUTION_CONTEXT_PIN_ID,
     EXECUTION_CONTEXT_PIN_TOOL_ID, EXECUTION_CONTEXT_PRINCIPAL, EXECUTION_CONTEXT_SURFACE,
-    PrimaryOutputIdError, StaticToolMeta, ToolMeta, ToolkitMeta, validate_primary_output_id,
+    PrimaryOutputIdError, RuntimeToolkitMeta, StaticToolMeta, ToolMeta, ToolkitMeta,
+    validate_primary_output_id,
 };
 pub use manifest_validate::{
     EmbedPairingError, validate_embed_binding_shape, validate_embed_pairing,
@@ -123,7 +124,7 @@ pub use project_board::{
 };
 pub use search::{
     PinnedSignal, RecentSignal, SearchField, SearchMatchTier, SearchQuery, SearchResult,
-    SearchSignals, search_tools,
+    SearchSignals, ToolSearchResult, search_tools,
 };
 pub use source::{Source, StaticSource};
 pub use toolbox::inventory;

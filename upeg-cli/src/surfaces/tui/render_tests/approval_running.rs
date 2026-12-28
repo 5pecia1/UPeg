@@ -32,7 +32,7 @@ fn tail_of(chunks: &[&str]) -> LiveTail {
 fn approval_dialog_shows_title_tool_id_and_choices() {
     let state = State {
         view: View::ConfirmApproval {
-            tool_id: "deploy.prod",
+            tool_id: "deploy.prod".to_owned(),
             args: serde_json::json!({}),
         },
         ..fresh()
@@ -70,7 +70,7 @@ fn approval_dialog_shows_title_tool_id_and_choices() {
 fn running_pane_shows_tail_lines() {
     let state = State {
         view: View::Running {
-            tool_id: "slow.tool",
+            tool_id: "slow.tool".to_owned(),
             tail: tail_of(&["step one\n", "step two\n", "step th"]),
             cancelling: false,
         },
@@ -108,7 +108,7 @@ fn running_pane_shows_tail_lines() {
 fn running_pane_without_output_shows_placeholder() {
     let state = State {
         view: View::Running {
-            tool_id: "slow.tool",
+            tool_id: "slow.tool".to_owned(),
             tail: LiveTail::default(),
             cancelling: false,
         },
@@ -128,7 +128,7 @@ fn running_pane_without_output_shows_placeholder() {
 fn running_pane_with_cancel_requested_says_cancelling() {
     let running = State {
         view: View::Running {
-            tool_id: "slow.tool",
+            tool_id: "slow.tool".to_owned(),
             tail: tail_of(&["working\n"]),
             cancelling: false,
         },
@@ -137,7 +137,7 @@ fn running_pane_with_cancel_requested_says_cancelling() {
     };
     let cancelling = State {
         view: View::Running {
-            tool_id: "slow.tool",
+            tool_id: "slow.tool".to_owned(),
             tail: tail_of(&["working\n"]),
             cancelling: true,
         },

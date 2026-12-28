@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 use upeg_core::{
     ControlledEmbedSettings, ControlledEmbedUserAgent, ControlledEmbedViewport,
-    ControlledEmbedViewportPreset, ToolMeta, ToolkitMeta,
+    ControlledEmbedViewportPreset, RuntimeToolkitMeta, ToolMeta,
 };
 use upeg_runtime::{
     SelectorBinding, TriggerBinding, clear_embed_url, register_embed_url,
@@ -23,7 +23,7 @@ use upeg_runtime::{
 };
 
 #[cfg(test)]
-pub(crate) type ParsedToolkit = (ToolkitMeta, Vec<(ToolMeta, ToolToml)>);
+pub(crate) type ParsedToolkit = (RuntimeToolkitMeta, Vec<(ToolMeta, ToolToml)>);
 
 /// Parse every `*.toml` file under `dir` into Toolkit manifests. Files that fail
 /// to parse are returned as `Err` entries so callers can decide whether
@@ -53,7 +53,7 @@ pub(crate) fn load_dir(
 /// with the path and a `LoadError` describing the cause.
 #[derive(Debug, Default)]
 pub struct LoadOutcome {
-    pub loaded: Vec<&'static str>,
+    pub loaded: Vec<String>,
     pub failed: Vec<(std::path::PathBuf, LoadError)>,
     /// Tools that parsed and validated cleanly and still cannot run on
     /// this machine — see [`SkippedTool`]. Their file is *not* a
@@ -63,7 +63,7 @@ pub struct LoadOutcome {
 
 fn register_parsed_toolkit<S: std::hash::BuildHasher>(
     out: &mut LoadOutcome,
-    toolkit: ToolkitMeta,
+    toolkit: RuntimeToolkitMeta,
     tools: Vec<(ToolMeta, ToolToml)>,
     origin: Option<&ManifestOrigin>,
     selected_ids: Option<&std::collections::HashSet<String, S>>,
@@ -75,7 +75,7 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
     }
 
     for (meta, mut parsed) in tools {
-        if selected_ids.is_some_and(|ids| !ids.contains(meta.id)) {
+        if selected_ids.is_some_and(|ids| !ids.contains(&meta.id)) {
             continue;
         }
         // Register runtime metadata and dispatcher from the same id source.
@@ -84,7 +84,7 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
         // leave a visible-but-uncallable "ghost" Tool. Parse-time validation
         // should make the final `else` unreachable; keep it as a fail-closed
         // guard for future invoker additions.
-        let id_static: &'static str = meta.id;
+        let id = meta.id.clone();
         let execution_requirements =
             crate::execution_requirements::external_execution_requirements(&parsed, origin);
         let controlled_embed_settings = controlled_embed_settings_from_toml(
@@ -93,7 +93,7 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
                 .as_ref()
                 .and_then(|ce| ce.browser.as_ref()),
         )?;
-        set_controlled_embed_settings(id_static, controlled_embed_settings);
+        set_controlled_embed_settings(&id, controlled_embed_settings);
         // Capture pin + invoker before moving `meta` into the dispatcher
         // chain — `validate_embed_pairing` further down needs both.
         let meta_pin = meta.pin;
@@ -102,19 +102,19 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
         let register_metadata = || toolbox_add_tool_with_translations(meta, translations);
         if let Some(d) = chain_dispatcher_for(&parsed) {
             register_metadata();
-            register_runtime_dispatcher(id_static, d);
+            register_runtime_dispatcher(&id, d);
         } else if let Some(d) = external_dispatcher_for(&parsed, origin) {
             register_metadata();
-            register_runtime_dispatcher(id_static, d);
+            register_runtime_dispatcher(&id, d);
         } else if let Some(d) = http_dispatcher_for(&parsed) {
             register_metadata();
-            register_runtime_dispatcher(id_static, d);
+            register_runtime_dispatcher(&id, d);
         } else if let Some(d) = llm_dispatcher_for(&parsed) {
             register_metadata();
-            register_runtime_dispatcher(id_static, d);
+            register_runtime_dispatcher(&id, d);
         } else if let Some(d) = wasm_dispatcher_for(&parsed) {
             register_metadata();
-            register_runtime_dispatcher(id_static, d);
+            register_runtime_dispatcher(&id, d);
         } else if let Some(d) = controlled_embed_dispatcher_for(&parsed) {
             // Controlled Embed (pin=ControlledEmbed, invoker=Embed):
             // dispatcher drives the page through the registered
@@ -122,15 +122,15 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
             // the `controlled-embed` feature is on; NoopBackend
             // otherwise — friendly disabled error).
             register_metadata();
-            register_runtime_dispatcher(id_static, d);
+            register_runtime_dispatcher(&id, d);
         } else if let Some(d) = static_dispatcher_for(&parsed) {
             // Passive Embed: webview is the tool. Headless callers get
             // an explanatory error instead of "dispatch not implemented".
             register_metadata();
-            register_single_text_runtime_dispatcher(id_static, d);
+            register_single_text_runtime_dispatcher(&id, d);
         } else {
             return Err(LoadError::MissingDispatcher {
-                id: id_static.to_string(),
+                id,
                 invoker: parsed.invoker.unwrap_or_default(),
             });
         }
@@ -138,17 +138,10 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
         // WebView/iframe surfaces, while the Embed dispatcher above returns
         // a capability-explicit error for headless callers.
         //
-        // Iter 244: trim before leaking. Pre-iter-244 a padded URL
-        // (`embed_url = "https://x.com "`) made it into the iframe
-        // src verbatim — browsers tolerate it but the value drifts
-        // from what the author wrote in the TOML. Whitespace-only is
-        // already rejected by validate_toml's iter-244 check, so the
-        // .trim() here can never produce an empty string at runtime.
         if let Some(url) = parsed.embed_url {
-            let url_static: &'static str = Box::leak(url.trim().to_string().into_boxed_str());
-            register_embed_url(id_static, url_static);
+            register_embed_url(&id, url.trim());
         } else {
-            clear_embed_url(id_static);
+            clear_embed_url(&id);
         }
         // Selector bindings (iter 92). Replace-semantics matches the
         // registry's contract — re-loading the same TOML gives a fresh
@@ -186,19 +179,19 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
         // already covered the pin/invoker pairing without bindings;
         // this second pass folds the binding-shape rules in once the
         // loader has the parsed list.
-        upeg_core::validate_embed_pairing(id_static, meta_pin, meta_invoker, &bindings)?;
-        set_selector_bindings(id_static, bindings);
+        upeg_core::validate_embed_pairing(&id, meta_pin, meta_invoker, &bindings)?;
+        set_selector_bindings(&id, bindings);
         let triggers: Vec<TriggerBinding> = parsed
             .triggers
             .unwrap_or_default()
             .into_iter()
             .map(|trigger| TriggerBinding {
-                tool_id: id_static,
+                tool_id: id.clone(),
                 source: trigger.source.trim().to_string(),
                 condition: trigger.condition.map(|c| c.trim().to_string()),
             })
             .collect();
-        set_trigger_bindings(id_static, triggers);
+        set_trigger_bindings(&id, triggers);
         // Logical credential names, registered so presentation surfaces
         // (FRB `ToolDto.credential_name`) can point at the exact
         // `upeg credential add <name>` command. Names only — secret
@@ -211,19 +204,19 @@ fn register_parsed_toolkit<S: std::hash::BuildHasher>(
             .map(|credential| credential.name.trim().to_string())
             .filter(|name| !name.is_empty())
             .collect();
-        set_tool_credential_names(id_static, credential_names);
+        set_tool_credential_names(&id, credential_names);
         upeg_runtime::execution_requirements::set_tool_execution_requirements(
-            id_static,
+            &id,
             execution_requirements,
         );
-        out.loaded.push(id_static);
+        out.loaded.push(id);
     }
     Ok(())
 }
 
 #[cfg(test)]
 pub(crate) fn register_parsed_toolkit_for_tests(
-    toolkit: ToolkitMeta,
+    toolkit: RuntimeToolkitMeta,
     tools: Vec<(ToolMeta, ToolToml)>,
 ) -> Result<LoadOutcome, LoadError> {
     let mut out = LoadOutcome::default();
@@ -355,12 +348,8 @@ pub fn inspect_project_toolkit(path: &Path) -> Result<ProjectToolkitInspection, 
     let content = std::fs::read_to_string(path)?;
     let parsed = parse_manifest(&content)?;
     Ok(ProjectToolkitInspection {
-        toolkit_id: parsed.toolkit.id.to_string(),
-        tool_ids: parsed
-            .tools
-            .into_iter()
-            .map(|(meta, _)| meta.id.to_string())
-            .collect(),
+        toolkit_id: parsed.toolkit.id,
+        tool_ids: parsed.tools.into_iter().map(|(meta, _)| meta.id).collect(),
         skipped: parsed.skipped,
     })
 }
@@ -372,22 +361,29 @@ pub fn load_project_toolkit_file_verbose<S: std::hash::BuildHasher>(
     root: &Path,
     selected_ids: &std::collections::HashSet<String, S>,
 ) -> LoadOutcome {
-    let mut out = LoadOutcome::default();
-    let content = match std::fs::read_to_string(path) {
-        Ok(content) => content,
-        Err(error) => {
-            out.failed.push((path.to_path_buf(), LoadError::Io(error)));
-            return out;
-        }
+    match std::fs::read_to_string(path)
+        .map_err(LoadError::Io)
+        .and_then(|content| crate::parse_toolkit_with_skips(&content))
+    {
+        Ok(parsed) => register_project_toolkit(path, root, selected_ids, parsed),
+        Err(error) => LoadOutcome {
+            failed: vec![(path.to_path_buf(), error)],
+            ..LoadOutcome::default()
+        },
+    }
+}
+
+/// Register a project toolkit from the same validated bytes that were inspected.
+pub fn register_project_toolkit<S: std::hash::BuildHasher>(
+    path: &Path,
+    root: &Path,
+    selected_ids: &std::collections::HashSet<String, S>,
+    parsed: crate::ToolkitParse,
+) -> LoadOutcome {
+    let mut out = LoadOutcome {
+        skipped: parsed.skipped,
+        ..LoadOutcome::default()
     };
-    let parsed = match parse_manifest(&content) {
-        Ok(parsed) => parsed,
-        Err(error) => {
-            out.failed.push((path.to_path_buf(), error));
-            return out;
-        }
-    };
-    out.skipped = parsed.skipped;
     let origin = ManifestOrigin::project_root(root);
     if let Err(error) = register_parsed_toolkit(
         &mut out,

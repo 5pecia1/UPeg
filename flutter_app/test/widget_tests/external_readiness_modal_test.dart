@@ -213,7 +213,7 @@ Future<void> _pump(
         if (webDispatch != null)
           toolkitDispatchProvider.overrideWithValue(webDispatch),
         currentBoardKeyProvider.overrideWith(_SeededBoard.new),
-        lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+        lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
         lastOutcomePersistProvider.overrideWithValue(
           ({
             required boardKey,
@@ -274,7 +274,7 @@ ProviderContainer _duplicatePinContainer(_AttachRecorder client) =>
             ],
           ),
         ),
-        lastOutcomeLoadProvider.overrideWithValue((_) => const []),
+        lastOutcomeLoadProvider.overrideWithValue((_, _) => null),
         lastOutcomePersistProvider.overrideWithValue(
           ({
             required boardKey,

@@ -562,6 +562,8 @@ class UpegTray with TrayListener, WidgetsBindingObserver {
   }
 
   Future<void> _openUpdate() async {
+    final update = _ref.read(desktopUpdateProvider);
+    if (update.version == null || update.checking) return;
     await openPegboardFromTray(_ref.container);
     await showDesktopUpdateDialog();
   }

@@ -6,6 +6,8 @@
 //! Surfaces render placements by reading `(x, y)` directly; shared pegboard
 //! helpers reconcile coordinates after every mutation.
 
+use std::sync::Arc;
+
 use std::collections::{BTreeMap, HashMap};
 
 use upeg_core::{Placement, SearchSignals, Surface, ToolMeta};
@@ -17,13 +19,10 @@ use crate::features::boards::Board;
 
 pub const ALL_TAG: &str = "all";
 
-pub type BoardLayouts = HashMap<&'static str, Vec<Placement>>;
+pub type BoardLayouts = HashMap<String, Vec<Placement>>;
 
 pub fn serialize_layouts(layouts: &BoardLayouts) -> String {
-    let serializable: BTreeMap<String, Vec<Placement>> = layouts
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), v.clone()))
-        .collect();
+    let serializable: BTreeMap<_, _> = layouts.iter().collect();
     serde_json::to_string(&serializable).unwrap_or_else(|_| "{}".into())
 }
 
@@ -36,14 +35,14 @@ pub fn deserialize_layouts(json: &str, valid_boards: &[Board]) -> Option<BoardLa
     let parsed = serde_json::from_str::<BTreeMap<String, Vec<Placement>>>(json).ok()?;
     let mut out: BoardLayouts = HashMap::new();
     for (board_key, raw_placements) in parsed {
-        let Some(board) = valid_boards.iter().find(|b| b.key == board_key) else {
+        if !valid_boards.iter().any(|board| board.key == board_key) {
             continue;
-        };
+        }
         let desktop_placements = raw_placements.into_iter().filter(|placement| {
             toolbox_tool(&placement.tool_id)
                 .is_some_and(|tool| tool.is_on_surface(Surface::Desktop))
         });
-        out.insert(board.key, reconcile_placements(desktop_placements));
+        out.insert(board_key, reconcile_placements(desktop_placements));
     }
     Some(out)
 }
@@ -70,17 +69,20 @@ pub fn load_layouts(valid_boards: &[Board]) -> Option<BoardLayouts> {
 pub fn default_layouts(boards: &[Board]) -> BoardLayouts {
     let mut out: BoardLayouts = HashMap::new();
     for b in boards {
-        let ids: Vec<&'static str> = toolbox_tools()
+        let ids: Vec<String> = toolbox_tools()
             .filter(|t| t.is_on_surface(Surface::Desktop))
-            .filter(|t| t.is_on_board(b.key))
-            .map(|t| t.id)
+            .filter(|t| t.is_on_board(&b.key))
+            .map(|t| t.id.clone())
             .collect();
-        out.insert(b.key, placements_from_ordered_ids(ids.into_iter()));
+        out.insert(
+            b.key.clone(),
+            placements_from_ordered_ids(ids.iter().map(String::as_str)),
+        );
     }
     out
 }
 
-pub fn tag_options(tools: &[&'static ToolMeta]) -> Vec<String> {
+pub fn tag_options(tools: &[Arc<ToolMeta>]) -> Vec<String> {
     let mut tags: Vec<String> = tools.iter().flat_map(|t| t.tag_labels()).collect();
     tags.sort();
     tags.dedup();
@@ -90,18 +92,18 @@ pub fn tag_options(tools: &[&'static ToolMeta]) -> Vec<String> {
     out
 }
 
-pub fn tools_for_tag(tools: &[&'static ToolMeta], selected_tag: &str) -> Vec<&'static ToolMeta> {
+pub fn tools_for_tag(tools: &[Arc<ToolMeta>], selected_tag: &str) -> Vec<Arc<ToolMeta>> {
     if selected_tag == ALL_TAG {
         return tools.to_vec();
     }
     tools
         .iter()
-        .copied()
         .filter(|t| t.has_tag(selected_tag))
+        .cloned()
         .collect()
 }
 
-pub fn count_for_tag(tools: &[&'static ToolMeta], tag: &str) -> usize {
+pub fn count_for_tag(tools: &[Arc<ToolMeta>], tag: &str) -> usize {
     if tag == ALL_TAG {
         return tools.len();
     }
@@ -153,11 +155,34 @@ mod tests {
     use crate::features::boards::default_boards;
 
     #[test]
+    fn custom_layout_keys_outlive_the_board_list() {
+        let mut boards = default_boards();
+        let key = crate::features::boards::add_board(&mut boards, "Custom Work").expect("add");
+        let json = format!(r#"{{"{key}":[]}}"#);
+        let layouts = deserialize_layouts(&json, &boards).expect("parse");
+        drop(boards);
+        assert!(layouts.contains_key(key.as_str()));
+        assert_eq!(serialize_layouts(&layouts), json);
+    }
+
+    #[test]
+    fn serialize_layouts_keeps_sorted_keys() {
+        let layouts = BoardLayouts::from([
+            ("z-custom".to_owned(), vec![]),
+            ("a-custom".to_owned(), vec![]),
+        ]);
+        assert_eq!(
+            serialize_layouts(&layouts),
+            r#"{"a-custom":[],"z-custom":[]}"#
+        );
+    }
+
+    #[test]
     fn deserialize_after_serialize_restores_original() {
         let boards = default_boards();
         let mut layouts: BoardLayouts = HashMap::new();
         layouts.insert(
-            "dev",
+            "dev".into(),
             vec![
                 Placement::new("num.hex_to_decimal", 0, 0),
                 Placement::new("id.uuid_v7", 1, 0),
@@ -204,7 +229,7 @@ mod tests {
     fn correctly_detects_whether_tool_is_pinned_in_layout() {
         let mut layouts: BoardLayouts = HashMap::new();
         layouts.insert(
-            "dev",
+            "dev".into(),
             vec![Placement::new("a", 0, 0), Placement::new("b", 1, 0)],
         );
         assert!(tool_is_pinned_in_layout(&layouts, "dev", "a"));
@@ -216,7 +241,7 @@ mod tests {
     fn pinned_search_signals_for_board_builds_ranking_from_layout_map() {
         let mut layouts: BoardLayouts = HashMap::new();
         layouts.insert(
-            "dev",
+            "dev".into(),
             vec![
                 Placement::new("z.tool", 2, 1),
                 Placement::new("a.tool", 1, 0),
@@ -241,7 +266,7 @@ mod tests {
     #[test]
     fn tag_options_include_all_and_sorted_unique_tags() {
         // Minimal ToolMeta-like setup via real tools from the toolbox.
-        let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+        let tools: Vec<Arc<ToolMeta>> = toolbox_tools().collect();
         let tags = tag_options(&tools);
         assert_eq!(tags.first().unwrap(), ALL_TAG);
         let rest = &tags[1..];
@@ -253,14 +278,14 @@ mod tests {
 
     #[test]
     fn all_tag_filter_returns_all_tools() {
-        let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+        let tools: Vec<Arc<ToolMeta>> = toolbox_tools().collect();
         let filtered = tools_for_tag(&tools, ALL_TAG);
         assert_eq!(filtered.len(), tools.len());
     }
 
     #[test]
     fn specific_tag_filter_returns_only_tools_with_that_tag() {
-        let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+        let tools: Vec<Arc<ToolMeta>> = toolbox_tools().collect();
         let filtered = tools_for_tag(&tools, "convert");
         for t in &filtered {
             assert!(t.has_tag("convert"));
@@ -276,7 +301,7 @@ mod tests {
 
     #[test]
     fn count_for_tag_matches_filtered_result_length() {
-        let tools: Vec<&'static ToolMeta> = toolbox_tools().collect();
+        let tools: Vec<Arc<ToolMeta>> = toolbox_tools().collect();
         let n = count_for_tag(&tools, ALL_TAG);
         assert_eq!(n, tools.len());
     }

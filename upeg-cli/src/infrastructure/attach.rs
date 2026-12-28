@@ -90,18 +90,22 @@ pub(crate) use stream::{
     dispatch_tool_streamed,
 };
 
-/// Forward a single JSON-RPC line to the host's `/mcp` endpoint and
-/// return the response body verbatim. Errors map to `io::Error` so the
-/// caller can decide whether to fall through to in-process dispatch.
+pub(crate) enum McpPostResponse {
+    Frame(String),
+    Busy,
+}
+
+/// Forward one JSON-RPC line to the host's `/mcp` endpoint. An explicit
+/// UPeg admission refusal is safe to report without changing the session.
 /// An optional board scope rides the `x-upeg-board` request header
 /// (see the host's `/mcp` route) so a board-scoped `upeg mcp --board
 /// <b>` proxy session keeps its pin gate and preset merge when the
 /// dispatch happens host-side.
-pub fn post_mcp_with_board(
+pub(crate) fn post_mcp_with_board(
     server: &DiscoveredHost,
     body: &str,
     board: Option<&upeg_core::BoardKey>,
-) -> std::io::Result<String> {
+) -> std::io::Result<McpPostResponse> {
     let board_header;
     let extra_headers: &[(&str, &str)] = match board {
         Some(board) => {
@@ -114,14 +118,21 @@ pub fn post_mcp_with_board(
         http_request_discovered("POST", &server.mcp_endpoint, server, extra_headers, body)?;
     if status == 204 {
         // JSON-RPC notification — no body owed.
-        return Ok(String::new());
+        return Ok(McpPostResponse::Frame(String::new()));
+    }
+    if status == 503
+        && let Ok(failure) = serde_json::from_str::<Value>(&response)
+        && failure["ok"] == false
+        && failure["error"]["code"] == crate::surfaces::http::HOST_BUSY_CODE
+    {
+        return Ok(McpPostResponse::Busy);
     }
     if !(200..300).contains(&status) {
         return Err(std::io::Error::other(format!(
             "host returned HTTP {status} for /mcp: {response}"
         )));
     }
-    Ok(response)
+    Ok(McpPostResponse::Frame(response))
 }
 
 /// Select a discovered host only when its process and `/healthz` probe

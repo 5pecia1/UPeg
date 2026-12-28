@@ -9,6 +9,7 @@ import 'package:upeg/src/widgets/expanded_modal/localized_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:upeg/src/features/toolkits/toolkit_loader_contract.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart' show ToolId;
 import 'package:upeg/src/rust/api/dispatch_stream.dart';
@@ -253,7 +254,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
     final pin = widget.pinKey;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.pinKey != pin) return;
-      ref.read(lastOutcomeProvider.notifier).ensureHydrated(pin.$1);
+      ref.read(lastOutcomeProvider.notifier).ensurePinHydrated(pin);
     });
   }
 
@@ -895,7 +896,11 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
   Widget _renderResult(CanonicalToolResult result, UpegTokens tokens) {
     if (!result.ok) {
       return Text(
-        t(ref, 'inline.dispatch_failed'),
+        t(
+          ref,
+          ToolkitFailureKind.messageKeyForCanonicalCode(result.error?.code) ??
+              'inline.dispatch_failed',
+        ),
         maxLines: _inlineErrorMaxLines,
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(

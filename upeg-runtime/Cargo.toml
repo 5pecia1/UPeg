@@ -9,6 +9,7 @@ repository.workspace = true
 description = "Application runtime boundary for upeg registries, dispatchers, triggers, embeds, and execution context."
 
 [dependencies]
+indexmap = "2"
 schemars = { workspace = true, optional = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
@@ -28,6 +29,7 @@ futures-util = { version = "0.3", optional = true, default-features = false }
 tempfile = { workspace = true }
 
 [features]
+async-cancellation = ["dep:tokio"]
 manifest-schema = ["dep:schemars"]
 # Wires the Chromium-DevTools-Protocol-backed Controlled Embed
 # implementation. CLI/release binaries enable this so headless surfaces

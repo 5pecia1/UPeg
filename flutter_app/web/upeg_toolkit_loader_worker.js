@@ -12,6 +12,7 @@ const PACK_CACHE_NAME = 'upeg-toolkit-packs-v1';
 const CATALOG_CACHE_NAME = 'upeg-toolkit-catalog-v1';
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 250;
+const PROGRESS_THROTTLE_MS = 100;
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 const TOOLKIT_PATH = '/toolkits/';
 const MAX_TOOLKIT_BYTES = 25 * 1024 * 1024;
@@ -27,10 +28,66 @@ function reply(requestId, event, value = {}) {
   self.postMessage({ requestId, event, ...value });
 }
 
+function createProgressRelay(load) {
+  let pending = null;
+  let timer = null;
+  let lastSentAt = 0;
+
+  const send = (progress) => {
+    lastSentAt = Date.now();
+    for (const id of load.requestIds) reply(id, 'progress', progress);
+  };
+
+  const report = (update) => {
+    const progress = { label: 'toolkit', ...update };
+    if (update.state !== 'ready') load.progress = progress;
+
+    // State changes and the initial zero-byte notification are immediate.
+    // Intermediate download progress is coalesced to at most one event per
+    // throttle window, while the final `ready` event always wins immediately.
+    if (update.state !== 'downloading' || update.loaded === 0) {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      pending = null;
+      send(progress);
+      return;
+    }
+
+    pending = progress;
+    const wait = PROGRESS_THROTTLE_MS - (Date.now() - lastSentAt);
+    if (wait <= 0) {
+      pending = null;
+      send(progress);
+    } else if (timer === null) {
+      timer = setTimeout(() => {
+        timer = null;
+        const latest = pending;
+        pending = null;
+        if (latest !== null) send(latest);
+      }, wait);
+    }
+  };
+
+  const flush = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    const latest = pending;
+    pending = null;
+    if (latest !== null) send(latest);
+  };
+
+  return { report, flush };
+}
+
+class ToolkitError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
 function userError(code, message) {
-  const error = new Error(message);
-  error.code = code;
-  return error;
+  return new ToolkitError(code, message);
 }
 
 function sameOriginToolkitUrl(value) {
@@ -141,20 +198,19 @@ async function readVerifiedCached(cache, key, artifact) {
   return bytes;
 }
 
-async function fetchVerifiedArtifact(artifact, requestId, label) {
+async function fetchVerifiedArtifact(artifact, onProgress) {
   const cache = await caches.open(PACK_CACHE_NAME);
   const key = cacheKey(artifact);
   const cached = await readVerifiedCached(cache, key, artifact);
   if (cached) {
-    reply(requestId, 'progress', { label, state: 'ready', loaded: artifact.size, total: artifact.size });
+    onProgress({ state: 'ready', loaded: artifact.size, total: artifact.size });
     return cached;
   }
 
   let lastError;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
     try {
-      reply(requestId, 'progress', {
-        label,
+      onProgress({
         state: attempt === 0 ? 'downloading' : 'retrying',
         attempt,
         loaded: 0,
@@ -165,26 +221,24 @@ async function fetchVerifiedArtifact(artifact, requestId, label) {
         throw userError('download_failed', 'Toolkit download failed.');
       }
       const reader = response.body.getReader();
-      const chunks = [];
+      // The catalog size is already validated and capped. Allocate once and
+      // copy each incoming chunk directly into its final offset so a complete
+      // second artifact-sized buffer is not retained alongside chunk arrays.
+      const bytes = new Uint8Array(artifact.size);
       let loaded = 0;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        chunks.push(value);
-        loaded += value.byteLength;
-        if (loaded > artifact.size) {
+        if (loaded + value.byteLength > artifact.size) {
+          try { await reader.cancel(); } catch (_) { /* the stream already failed */ }
           throw userError('integrity_failed', 'Toolkit download could not be verified.');
         }
-        reply(requestId, 'progress', { label, state: 'downloading', loaded, total: artifact.size });
+        bytes.set(value, loaded);
+        loaded += value.byteLength;
+        onProgress({ state: 'downloading', loaded, total: artifact.size });
       }
       if (loaded !== artifact.size) {
         throw userError('integrity_failed', 'Toolkit download could not be verified.');
-      }
-      const bytes = new Uint8Array(loaded);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
       }
       if (await sha256(bytes) !== artifact.sha256) {
         throw userError('integrity_failed', 'Toolkit download could not be verified.');
@@ -192,14 +246,14 @@ async function fetchVerifiedArtifact(artifact, requestId, label) {
       await cache.put(key, new Response(bytes, {
         headers: { 'content-type': 'application/octet-stream' },
       }));
-      reply(requestId, 'progress', { label, state: 'ready', loaded, total: artifact.size });
+      onProgress({ state: 'ready', loaded, total: artifact.size });
       return bytes.buffer;
     } catch (error) {
       lastError = error;
       if (attempt < MAX_RETRIES) await pause(RETRY_DELAY_MS * (2 ** attempt));
     }
   }
-  if (lastError && lastError.code) throw lastError;
+  if (lastError instanceof ToolkitError) throw lastError;
   if (self.navigator && self.navigator.onLine === false) {
     throw userError(
       'offline_download_required',
@@ -226,10 +280,13 @@ async function fetchCatalog(catalogUrl, expectedAbiDigest) {
     }));
     return catalog;
   } catch (error) {
-    if (error && error.code) throw error;
+    if (error instanceof ToolkitError) throw error;
     const cached = await cache.match(request);
     if (!cached) {
-      throw userError('offline_catalog_required', 'Toolkit updates need an internet connection.');
+      if (self.navigator?.onLine === false) {
+        throw userError('offline_catalog_required', 'Toolkit updates need an internet connection.');
+      }
+      throw userError('catalog_failed', 'Toolkit catalog could not be loaded.');
     }
     payload = await cached.text();
   }
@@ -257,18 +314,27 @@ async function loadToolkit(catalog, toolkit, requestId) {
   }
   const pendingKey = `${catalog.catalog_digest}:${toolkit.id}:${toolkit.version}`;
   const pending = pendingLoads.get(pendingKey);
-  if (pending) return pending;
+  if (pending) {
+    pending.requestIds.add(requestId);
+    if (pending.progress) reply(requestId, 'progress', pending.progress);
+    return pending.work;
+  }
 
-  const work = (async () => {
+  const load = { requestIds: new Set([requestId]), progress: null };
+  const progressRelay = createProgressRelay(load);
+  const onProgress = progressRelay.report;
+
+  load.work = (async () => {
     const [glueBytes, wasmBytes] = await Promise.all([
-      fetchVerifiedArtifact(toolkit.web.js, requestId, 'toolkit'),
-      fetchVerifiedArtifact(toolkit.web.wasm, requestId, 'toolkit'),
+      fetchVerifiedArtifact(toolkit.web.js, onProgress),
+      fetchVerifiedArtifact(toolkit.web.wasm, onProgress),
     ]);
+    onProgress({ state: 'initializing' });
     const glueUrl = URL.createObjectURL(new Blob([glueBytes], { type: 'text/javascript' }));
     try {
       const module = await import(glueUrl);
       if (typeof module.default !== 'function' || typeof module.dispatch !== 'function') {
-        throw userError('invalid_toolkit', 'Toolkit could not be loaded.');
+        throw new TypeError('Toolkit exports are missing.');
       }
       await module.default(wasmBytes);
       const instance = {
@@ -278,16 +344,23 @@ async function loadToolkit(catalog, toolkit, requestId) {
       };
       loadedToolkits.set(toolkit.id, instance);
       return instance;
+    } catch (_) {
+      throw userError('toolkit_initialization_failed', 'Toolkit could not be initialized.');
     } finally {
       URL.revokeObjectURL(glueUrl);
     }
-  })().finally(() => pendingLoads.delete(pendingKey));
-  pendingLoads.set(pendingKey, work);
-  return work;
+  })().finally(() => {
+    progressRelay.flush();
+    pendingLoads.delete(pendingKey);
+  });
+  pendingLoads.set(pendingKey, load);
+  return load.work;
 }
 
 async function handle(message) {
   const { requestId, action } = message;
+  let fallbackCode = 'catalog_failed';
+  let fallbackMessage = 'Toolkit catalog could not be loaded.';
   try {
     if (action === 'sync') {
       const catalog = await fetchCatalog(message.catalogUrl, message.abiDigest || '');
@@ -307,13 +380,21 @@ async function handle(message) {
         throw userError('unsupported_tool', 'Tool is unavailable in the browser.');
       }
     }
+    fallbackCode = 'toolkit_load_failed';
+    fallbackMessage = 'Toolkit pack could not be loaded.';
     const instance = await loadToolkit(catalog, toolkit, requestId);
     if (action === 'load') {
       reply(requestId, 'done', { toolkitId: toolkit.id, version: toolkit.version });
       return;
     }
     if (action === 'dispatch') {
-      const resultJson = await instance.dispatch(message.toolId, message.argsJson);
+      reply(requestId, 'progress', { state: 'executing' });
+      let resultJson;
+      try {
+        resultJson = await instance.dispatch(message.toolId, message.argsJson);
+      } catch (_) {
+        throw userError('toolkit_execution_failed', 'Toolkit execution failed.');
+      }
       if (typeof resultJson !== 'string') {
         throw userError('invalid_toolkit_result', 'Toolkit returned an invalid result.');
       }
@@ -323,8 +404,8 @@ async function handle(message) {
     throw userError('invalid_request', 'Toolkit request is invalid.');
   } catch (error) {
     reply(requestId, 'error', {
-      code: error && error.code ? error.code : 'toolkit_failed',
-      message: error && error.message ? error.message : 'Toolkit could not be loaded.',
+      code: error instanceof ToolkitError ? error.code : fallbackCode,
+      message: error instanceof ToolkitError ? error.message : fallbackMessage,
     });
   }
 }

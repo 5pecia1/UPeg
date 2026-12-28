@@ -160,14 +160,14 @@ pub(super) fn save_boards_and_layouts(
         boards: boards
             .iter()
             .map(|board| upeg_sources::pegboard::BoardData {
-                key: board.key.to_string(),
-                title: board.title.to_string(),
+                key: board.key.clone(),
+                title: board.title.clone(),
                 guidance: board.guidance.clone(),
             })
             .collect(),
         layouts: layouts
             .iter()
-            .map(|(key, placements)| ((*key).to_string(), placements.clone()))
+            .map(|(key, placements)| (key.clone(), placements.clone()))
             .collect(),
         selection: upeg_sources::pegboard::selection_value(),
     };

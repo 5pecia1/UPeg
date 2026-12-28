@@ -95,7 +95,7 @@ pub fn load_board_details(board_key: String) -> Result<BoardDetailsDto, FrbError
 
     Ok(BoardDetailsDto {
         board_key,
-        title: board.title.to_string(),
+        title: board.title.clone(),
         description: board.guidance.description.clone(),
         instructions: board.guidance.instructions.clone(),
         project_manifest_path,

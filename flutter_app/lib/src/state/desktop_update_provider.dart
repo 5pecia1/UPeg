@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/platform/desktop_update.dart';
 import 'package:upeg/src/platform/update_dismissal.dart';
@@ -10,12 +9,18 @@ class DesktopUpdateState {
     this.busy = false,
     this.failed = false,
     this.error,
+    this.currentVersion,
+    this.checking = false,
+    this.checkStatus,
   });
   final String? version;
   final bool dismissed;
   final bool busy;
   final bool failed;
   final String? error;
+  final String? currentVersion;
+  final bool checking;
+  final UpdateCheckStatus? checkStatus;
   bool get unread => version != null && !dismissed;
   DesktopUpdateState copyWith({
     String? version,
@@ -23,12 +28,19 @@ class DesktopUpdateState {
     bool? busy,
     bool? failed,
     String? error,
+    String? currentVersion,
+    bool? checking,
+    UpdateCheckStatus? checkStatus,
+    bool clearVersion = false,
   }) => DesktopUpdateState(
-    version: version ?? this.version,
+    version: clearVersion ? null : version ?? this.version,
     dismissed: dismissed ?? this.dismissed,
     busy: busy ?? this.busy,
     failed: failed ?? this.failed,
     error: error,
+    currentVersion: currentVersion ?? this.currentVersion,
+    checking: checking ?? this.checking,
+    checkStatus: checkStatus ?? this.checkStatus,
   );
 }
 
@@ -52,26 +64,49 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdateState> {
   @override
   DesktopUpdateState build() => const DesktopUpdateState();
 
+  Future<UpdateCheckResult>? _inFlight;
+
   Future<void> check(String currentVersion) async {
-    if (_started ||
-        kIsWeb ||
-        !{
-          TargetPlatform.macOS,
-          TargetPlatform.windows,
-          TargetPlatform.linux,
-        }.contains(defaultTargetPlatform)) {
-      return;
-    }
+    if (_started || !supportsDesktopUpdates) return;
     _started = true;
-    final version = await ref
-        .read(desktopUpdateServiceProvider)
-        .check(currentVersion);
-    if (version == null || !ref.mounted) return;
-    final dismissed = await ref.read(updateDismissalReaderProvider)();
+    state = state.copyWith(currentVersion: currentVersion);
+    final result = await _check(currentVersion);
     if (!ref.mounted) return;
-    state = DesktopUpdateState(
-      version: version,
-      dismissed: dismissed == version,
+    if (result.version != null) {
+      final dismissed = await ref.read(updateDismissalReaderProvider)();
+      if (!ref.mounted) return;
+      // A manual check may already have surfaced this version.
+      if (state.checkStatus != null) return;
+      state = state.copyWith(
+        version: result.version,
+        dismissed: dismissed == result.version,
+      );
+    }
+  }
+
+  Future<UpdateCheckResult> _check(String currentVersion) {
+    final existing = _inFlight;
+    if (existing != null) return existing;
+    final future = ref.read(desktopUpdateServiceProvider).check(currentVersion);
+    _inFlight = future;
+    future.whenComplete(() {
+      if (identical(_inFlight, future)) _inFlight = null;
+    });
+    return future;
+  }
+
+  Future<void> checkManually() async {
+    final current = state.currentVersion;
+    if (current == null || state.checking || state.busy) return;
+    state = state.copyWith(checking: true, failed: false);
+    final result = await _check(current);
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      checking: false,
+      checkStatus: result.status,
+      version: result.version,
+      clearVersion: result.status == UpdateCheckStatus.upToDate,
+      dismissed: result.version == null ? state.dismissed : false,
     );
   }
 
@@ -88,7 +123,7 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdateState> {
 
   Future<DesktopUpdateAction?> perform() async {
     final version = state.version;
-    if (version == null || state.busy) return null;
+    if (version == null || state.busy || state.checking) return null;
     state = state.copyWith(busy: true, failed: false);
     try {
       final result = await ref

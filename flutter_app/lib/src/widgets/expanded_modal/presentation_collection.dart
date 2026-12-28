@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/rust/api/tools.dart';
-import 'package:upeg/src/rust/canonical_tool_result_view.dart';
 import 'package:upeg/src/state/presentation_resolver_provider.dart';
 import 'package:upeg/src/state/tools_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
@@ -43,14 +42,10 @@ class PresentationCollection extends ConsumerWidget {
     if (!outcome.ok || presentation == null || presentation.version != 1) {
       return const SizedBox.shrink();
     }
-    final resolved = ref.watch(presentationRowsResolverProvider)(
-      toolId: tool.id,
-      outputsJson: jsonEncode(outcome.jsonValues),
-    );
-    final view = ref.watch(presentationViewResolverProvider)(
-      toolId: tool.id,
-      outputsJson: jsonEncode(outcome.jsonValues),
-    );
+    final key = (toolId: tool.id, outcome: outcome);
+    final result = ref.watch(presentationResultProvider(key));
+    final resolved = ref.watch(presentationRowsForResultProvider(key));
+    final view = result.view;
     final availability = {for (final item in view.actions) item.id: item};
     final rowDetails = <String, PresentationDetail>{
       for (final item in view.rowDetails)

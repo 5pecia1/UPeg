@@ -71,7 +71,7 @@ fn toml_translations_follow_the_active_registration_without_changing_tool_metada
 
     load_global(global_dir.path(), BASE);
     let legacy_meta = toolbox_tool(TOOL_ID).unwrap();
-    assert!(toolbox_tool_translations(legacy_meta).is_none());
+    assert!(toolbox_tool_translations(&legacy_meta).is_none());
     let legacy_wire = legacy_meta.to_json_object("id");
     let args = serde_json::json!({"body.text": "echo contents"});
     let legacy_result = upeg_runtime::try_runtime_dispatch(TOOL_ID, &args).unwrap();
@@ -85,7 +85,7 @@ fn toml_translations_follow_the_active_registration_without_changing_tool_metada
     let translated = format!("{BASE}{TRANSLATIONS}");
     load_global(global_dir.path(), &translated);
     let global_meta = toolbox_tool(TOOL_ID).unwrap();
-    let global_translations = toolbox_tool_translations(global_meta).unwrap();
+    let global_translations = toolbox_tool_translations(&global_meta).unwrap();
     assert_eq!(global_meta.to_json_object("id"), legacy_wire);
     let translated_result = upeg_runtime::try_runtime_dispatch(TOOL_ID, &args).unwrap();
     assert_eq!(
@@ -94,7 +94,10 @@ fn toml_translations_follow_the_active_registration_without_changing_tool_metada
     );
     assert_eq!(global_meta.input_spec, legacy_meta.input_spec);
     assert_eq!(global_meta.output_spec, legacy_meta.output_spec);
-    assert_eq!(global_meta.primary_output_id, Some("result.value"));
+    assert_eq!(
+        global_meta.primary_output_id,
+        Some("result.value".to_owned())
+    );
     assert!(global_translations.en.is_none());
     let korean = global_translations.ko.as_ref().unwrap();
     assert_eq!(korean.display_label.as_deref(), Some("입력 돌려주기"));
@@ -116,9 +119,9 @@ fn toml_translations_follow_the_active_registration_without_changing_tool_metada
         ),
     );
     let project_meta = toolbox_tool(TOOL_ID).unwrap();
-    assert!(toolbox_tool_translations(global_meta).is_none());
+    assert!(toolbox_tool_translations(&global_meta).is_none());
     assert_eq!(
-        toolbox_tool_translations(project_meta)
+        toolbox_tool_translations(&project_meta)
             .unwrap()
             .en
             .as_ref()
@@ -131,18 +134,18 @@ fn toml_translations_follow_the_active_registration_without_changing_tool_metada
     let project = ProjectToolSnapshot::take(TOOL_ID);
     global.clone().restore();
     assert_eq!(
-        toolbox_tool_translations(toolbox_tool(TOOL_ID).unwrap()).unwrap(),
+        toolbox_tool_translations(&toolbox_tool(TOOL_ID).unwrap()).unwrap(),
         global_translations
     );
     let next_global = ProjectToolSnapshot::take(TOOL_ID);
     load_project(next_project_dir.path(), BASE);
-    assert!(toolbox_tool_translations(toolbox_tool(TOOL_ID).unwrap()).is_none());
-    assert!(toolbox_tool_translations(project_meta).is_none());
+    assert!(toolbox_tool_translations(&toolbox_tool(TOOL_ID).unwrap()).is_none());
+    assert!(toolbox_tool_translations(&project_meta).is_none());
 
     next_global.restore();
     project.restore();
     assert_eq!(
-        toolbox_tool_translations(toolbox_tool(TOOL_ID).unwrap())
+        toolbox_tool_translations(&toolbox_tool(TOOL_ID).unwrap())
             .unwrap()
             .ko
             .as_ref()
@@ -154,11 +157,11 @@ fn toml_translations_follow_the_active_registration_without_changing_tool_metada
 
     global.restore();
     assert_eq!(
-        toolbox_tool_translations(toolbox_tool(TOOL_ID).unwrap()).unwrap(),
+        toolbox_tool_translations(&toolbox_tool(TOOL_ID).unwrap()).unwrap(),
         global_translations
     );
     load_global(global_dir.path(), BASE);
-    assert!(toolbox_tool_translations(toolbox_tool(TOOL_ID).unwrap()).is_none());
+    assert!(toolbox_tool_translations(&toolbox_tool(TOOL_ID).unwrap()).is_none());
     original.restore();
     assert!(toolbox_tool(TOOL_ID).is_none());
 }

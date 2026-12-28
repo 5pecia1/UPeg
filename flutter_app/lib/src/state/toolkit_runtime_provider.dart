@@ -43,10 +43,15 @@ final class ToolkitRuntimeDownloading extends ToolkitRuntimeState {
 }
 
 final class ToolkitRuntimeUnavailable extends ToolkitRuntimeState {
-  const ToolkitRuntimeUnavailable(this.message, {required this.offline});
+  const ToolkitRuntimeUnavailable(this.kind);
 
-  final String message;
-  final bool offline;
+  final ToolkitFailureKind kind;
+}
+
+final class ToolkitRuntimeActive extends ToolkitRuntimeState {
+  const ToolkitRuntimeActive(this.messageKey);
+
+  final String messageKey;
 }
 
 final class ToolkitRuntimeReady extends ToolkitRuntimeState {
@@ -99,10 +104,12 @@ class ToolkitRuntimeNotifier
         approve: approve,
       );
     }
+    var toolkitId = tool.toolkit;
+    var failureKind = ToolkitFailureKind.catalog;
     try {
       final catalog = await _catalogOrSync();
-      final toolkitId = catalog.toolkitByToolId[tool.id];
-      if (toolkitId == null) {
+      final catalogToolkitId = catalog.toolkitByToolId[tool.id];
+      if (catalogToolkitId == null) {
         return dispatchToolAsync(
           toolId: tool.id,
           argsJson: args.encodeJson(),
@@ -111,6 +118,8 @@ class ToolkitRuntimeNotifier
           approve: approve,
         );
       }
+      toolkitId = catalogToolkitId;
+      failureKind = ToolkitFailureKind.unavailable;
       final prepared = prepareWebToolkitDispatch(
         toolId: tool.id,
         argsJson: args.encodeJson(),
@@ -127,7 +136,7 @@ class ToolkitRuntimeNotifier
               outputs: <CanonicalOutputEntry>[],
               error: CanonicalToolError(
                 code: 'toolkit_prepare_failed',
-                message: _toolkitErrorMessage(false),
+                message: _toolkitErrorMessage(failureKind),
               ),
             );
       }
@@ -140,8 +149,9 @@ class ToolkitRuntimeNotifier
             argsJson: effectiveArgsJson,
             onProgress: (update) => _recordProgress(toolkitId, update),
           );
+      failureKind = ToolkitFailureKind.execution;
       final decoded = jsonDecode(resultJson);
-      if (decoded is! Map) {
+      if (decoded is! Map || decoded['ok'] is! bool) {
         throw const FormatException('Invalid toolkit result.');
       }
       final result = decodeAttachCanonicalResult(
@@ -158,23 +168,19 @@ class ToolkitRuntimeNotifier
       };
       return result;
     } on Object catch (error) {
-      final text = '$error';
-      final offline =
-          text.contains('offline_download_required') ||
-          text.contains('offline_catalog_required');
+      final kind = error is ToolkitWorkerFailure ? error.kind : failureKind;
       state = <String, ToolkitRuntimeState>{
         ...state,
-        tool.toolkit: ToolkitRuntimeUnavailable(
-          _toolkitErrorMessage(offline),
-          offline: offline,
-        ),
+        toolkitId: kind == ToolkitFailureKind.execution
+            ? const ToolkitRuntimeIdle()
+            : ToolkitRuntimeUnavailable(kind),
       };
       return CanonicalToolResult(
         ok: false,
         outputs: const <CanonicalOutputEntry>[],
         error: CanonicalToolError(
-          code: offline ? 'offline_download_required' : 'toolkit_load_failed',
-          message: _toolkitErrorMessage(offline),
+          code: kind.code,
+          message: _toolkitErrorMessage(kind),
         ),
       );
     }
@@ -194,22 +200,27 @@ class ToolkitRuntimeNotifier
   }
 
   void _recordProgress(String toolkitId, ToolkitLoadUpdate update) {
-    state = <String, ToolkitRuntimeState>{
-      ...state,
-      toolkitId: ToolkitRuntimeDownloading(
+    final runtimeState = switch (update.state) {
+      'initializing' => const ToolkitRuntimeActive(
+        'desktop.status.toolkit_initializing',
+      ),
+      'executing' => const ToolkitRuntimeActive(
+        'desktop.status.toolkit_executing',
+      ),
+      'downloading' || 'retrying' => ToolkitRuntimeDownloading(
         update.loaded,
         update.total,
         retrying: update.state == 'retrying',
       ),
+      _ => null,
     };
+    if (runtimeState == null) return;
+    state = <String, ToolkitRuntimeState>{...state, toolkitId: runtimeState};
   }
 
-  String _toolkitErrorMessage(bool offline) => ref.read(i18nTranslateOverride)(
-    offline
-        ? 'desktop.status.toolkit_offline'
-        : 'desktop.status.toolkit_failed',
-    ref.read(localeProvider),
-  );
+  String _toolkitErrorMessage(ToolkitFailureKind kind) => ref.read(
+    i18nTranslateOverride,
+  )(kind.messageKey, ref.read(localeProvider));
 }
 
 typedef ToolkitDispatch =

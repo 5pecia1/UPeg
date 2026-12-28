@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use std::collections::BTreeMap;
 
 use upeg_core::prefs::Tweaks;
@@ -36,11 +38,11 @@ pub enum View {
     Detail,
     /// Editing arguments for a tool, derived from its typed input spec.
     Form {
-        tool_id: &'static str,
+        tool_id: String,
         form: TuiFormState,
     },
     Result {
-        tool_id: &'static str,
+        tool_id: String,
         outputs: Vec<OutputEntry>,
         text: String,
         is_error: bool,
@@ -91,7 +93,7 @@ pub enum View {
     /// exactly what the user was about to run — re-deriving them from
     /// the form after the fact would let the two drift apart.
     ConfirmApproval {
-        tool_id: &'static str,
+        tool_id: String,
         args: serde_json::Value,
     },
     /// A dispatch is in flight. `tail` is the last few lines the tool
@@ -100,7 +102,7 @@ pub enum View {
     /// is a request, so the pane says "cancelling" rather than
     /// pretending the run is already over.
     Running {
-        tool_id: &'static str,
+        tool_id: String,
         tail: LiveTail,
         cancelling: bool,
     },
@@ -498,7 +500,7 @@ pub struct State {
     /// Read invocation established by a collection row action.
     pub presentation_origin: Option<PresentationOrigin>,
     /// Follow-up tool whose successful result refreshes the origin once.
-    pub refresh_after_tool: Option<&'static str>,
+    pub refresh_after_tool: Option<String>,
     /// Row identity to restore when a refreshed origin result arrives.
     pub restore_result_row_key: Option<String>,
     /// Generation that produced the currently displayed transient result.
@@ -517,7 +519,7 @@ pub enum PresentationHost {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PresentationOrigin {
-    pub tool_id: &'static str,
+    pub tool_id: String,
     pub inputs: serde_json::Value,
     pub selected_row_key: Option<String>,
     pub host: PresentationHost,
@@ -562,15 +564,20 @@ impl State {
     /// Claim the identity of a run that is about to start. The token is
     /// what `Msg::ToolProgress` is stamped with, so only output from
     /// *this* run can reach the pane it opens.
-    pub(crate) fn start_active_run(&mut self, tool_id: &'static str) -> RunToken {
+    pub(crate) fn start_active_run(&mut self, tool_id: &str) -> RunToken {
         let run = self.run_tokens.mint();
-        self.active_run = Some(ActiveRun { run, tool_id });
+        self.active_run = Some(ActiveRun {
+            run,
+            tool_id: tool_id.to_owned(),
+        });
         run
     }
 
     /// Whether `run` is the dispatch the model still considers live.
     pub(crate) fn is_active_run(&self, run: RunToken) -> bool {
-        self.active_run.is_some_and(|active| active.run == run)
+        self.active_run
+            .as_ref()
+            .is_some_and(|active| active.run == run)
     }
 
     pub(crate) fn with_filters(filters: TuiFilters) -> Self {
@@ -698,7 +705,7 @@ impl State {
     /// Tools visible under the current board + tag filters. Surfaces
     /// the cached state, not the on-disk one.
     #[cfg(test)]
-    pub(crate) fn visible_tools(&self) -> Vec<&'static ToolMeta> {
+    pub(crate) fn visible_tools(&self) -> Vec<Arc<ToolMeta>> {
         pegboard::tools_for_board_and_tag_in(
             &self.display_snapshot(),
             self.filters.board.as_deref(),
@@ -709,7 +716,7 @@ impl State {
     /// Visible tools paired with their cached canonical placement. The
     /// TUI render loop reads this once per frame to render from the
     /// in-memory state, not from disk.
-    pub(crate) fn visible_placements(&self) -> Vec<(Placement, &'static ToolMeta)> {
+    pub(crate) fn visible_placements(&self) -> Vec<(Placement, Arc<ToolMeta>)> {
         pegboard::placements_for_board_and_tag_in(
             &self.display_snapshot(),
             self.filters.board.as_deref(),

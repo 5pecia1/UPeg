@@ -125,7 +125,7 @@ fn external_pegboard_reload_is_deferred_during_board_edits_and_move_mode() {
     s.view = View::List;
     s.move_mode = Some(MoveMode {
         board: "dev".into(),
-        tool_id: "num.hex_to_decimal",
+        tool_id: "num.hex_to_decimal".to_owned(),
         pin_id: upeg_core::PinId::from_legacy_tool_id("num.hex_to_decimal"),
         target_x: 0,
         target_y: 0,
@@ -137,7 +137,7 @@ fn external_pegboard_reload_is_deferred_during_board_edits_and_move_mode() {
     s.move_mode = None;
     s.resize_mode = Some(ResizeMode {
         board: "dev".into(),
-        tool_id: "num.hex_to_decimal",
+        tool_id: "num.hex_to_decimal".to_owned(),
         pin_id: upeg_core::PinId::from_legacy_tool_id("num.hex_to_decimal"),
         cols: 1,
         rows: 1,
@@ -191,14 +191,14 @@ fn set_form_text(form: &mut TuiFormState, index: usize, value: &str) {
 
 /// Builds a fixed fake tool list so cursor/form behavior does not
 /// depend on inventory-registered entries.
-pub(crate) fn fixture_tools() -> [&'static ToolMeta; 3] {
-    static SIMPLE: ToolMeta = ToolMeta {
-        id: "test.simple",
-        toolkit: "test",
-        local_id: "simple",
-        tags: &[],
-        display_label: "Test tool",
-        description: "Simple no-arg tool",
+pub(crate) fn fixture_tools() -> [std::sync::Arc<ToolMeta>; 3] {
+    static SIMPLE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.simple".into(),
+        toolkit: "test".into(),
+        local_id: "simple".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "Simple no-arg tool".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -208,16 +208,16 @@ pub(crate) fn fixture_tools() -> [&'static ToolMeta; 3] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    let with_input = Box::leak(Box::new(ToolMeta {
-        id: "test.with_input",
-        toolkit: "test",
-        local_id: "with_input",
-        tags: &[],
-        display_label: "Test tool",
-        description: "Tool that takes an input string",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    let with_input = std::sync::Arc::new(ToolMeta {
+        id: "test.with_input".into(),
+        toolkit: "test".into(),
+        local_id: "with_input".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "Tool that takes an input string".into(),
         input_spec: upeg_core::InputSpec::new(vec![
             InputFieldSpec::new(
                 InputName::new("input").expect("test input name"),
@@ -237,16 +237,16 @@ pub(crate) fn fixture_tools() -> [&'static ToolMeta; 3] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    }));
-    static THREE: ToolMeta = ToolMeta {
-        id: "test.third",
-        toolkit: "test",
-        local_id: "third",
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static THREE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.third".into(),
+        toolkit: "test".into(),
+        local_id: "third".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -256,20 +256,24 @@ pub(crate) fn fixture_tools() -> [&'static ToolMeta; 3] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    [&SIMPLE, with_input, &THREE]
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    [
+        std::sync::Arc::new((*SIMPLE).clone()),
+        with_input,
+        std::sync::Arc::new((*THREE).clone()),
+    ]
 }
 
-fn span_fixture_tools() -> [&'static ToolMeta; 4] {
-    static WIDE: ToolMeta = ToolMeta {
-        id: "test.wide",
-        toolkit: "test",
-        local_id: "wide",
-        tags: &[],
-        display_label: "Wide",
-        description: "Two columns",
+fn span_fixture_tools() -> [std::sync::Arc<ToolMeta>; 4] {
+    static WIDE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.wide".into(),
+        toolkit: "test".into(),
+        local_id: "wide".into(),
+        tags: Vec::new(),
+        display_label: "Wide".into(),
+        description: "Two columns".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -279,16 +283,16 @@ fn span_fixture_tools() -> [&'static ToolMeta; 4] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static TALL: ToolMeta = ToolMeta {
-        id: "test.tall",
-        toolkit: "test",
-        local_id: "tall",
-        tags: &[],
-        display_label: "Tall",
-        description: "Two rows",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static TALL: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.tall".into(),
+        toolkit: "test".into(),
+        local_id: "tall".into(),
+        tags: Vec::new(),
+        display_label: "Tall".into(),
+        description: "Two rows".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -298,16 +302,16 @@ fn span_fixture_tools() -> [&'static ToolMeta; 4] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U2T,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static ONE: ToolMeta = ToolMeta {
-        id: "test.one",
-        toolkit: "test",
-        local_id: "one",
-        tags: &[],
-        display_label: "One",
-        description: "One cell",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static ONE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.one".into(),
+        toolkit: "test".into(),
+        local_id: "one".into(),
+        tags: Vec::new(),
+        display_label: "One".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -317,16 +321,16 @@ fn span_fixture_tools() -> [&'static ToolMeta; 4] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static FOUR: ToolMeta = ToolMeta {
-        id: "test.four",
-        toolkit: "test",
-        local_id: "four",
-        tags: &[],
-        display_label: "Four",
-        description: "One cell",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static FOUR: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.four".into(),
+        toolkit: "test".into(),
+        local_id: "four".into(),
+        tags: Vec::new(),
+        display_label: "Four".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -336,20 +340,25 @@ fn span_fixture_tools() -> [&'static ToolMeta; 4] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    [&WIDE, &TALL, &ONE, &FOUR]
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    [
+        std::sync::Arc::new((*WIDE).clone()),
+        std::sync::Arc::new((*TALL).clone()),
+        std::sync::Arc::new((*ONE).clone()),
+        std::sync::Arc::new((*FOUR).clone()),
+    ]
 }
 
-fn wrapped_grid_fixture_tools() -> [&'static ToolMeta; 5] {
-    static ONE: ToolMeta = ToolMeta {
-        id: "test.wrap_one",
-        toolkit: "test",
-        local_id: "wrap_one",
-        tags: &[],
-        display_label: "One",
-        description: "One cell",
+fn wrapped_grid_fixture_tools() -> [std::sync::Arc<ToolMeta>; 5] {
+    static ONE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.wrap_one".into(),
+        toolkit: "test".into(),
+        local_id: "wrap_one".into(),
+        tags: Vec::new(),
+        display_label: "One".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -359,16 +368,16 @@ fn wrapped_grid_fixture_tools() -> [&'static ToolMeta; 5] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static TWO: ToolMeta = ToolMeta {
-        id: "test.wrap_two",
-        toolkit: "test",
-        local_id: "wrap_two",
-        tags: &[],
-        display_label: "Two",
-        description: "One cell",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static TWO: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.wrap_two".into(),
+        toolkit: "test".into(),
+        local_id: "wrap_two".into(),
+        tags: Vec::new(),
+        display_label: "Two".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -378,16 +387,16 @@ fn wrapped_grid_fixture_tools() -> [&'static ToolMeta; 5] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static THREE: ToolMeta = ToolMeta {
-        id: "test.wrap_three",
-        toolkit: "test",
-        local_id: "wrap_three",
-        tags: &[],
-        display_label: "Three",
-        description: "One cell",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static THREE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.wrap_three".into(),
+        toolkit: "test".into(),
+        local_id: "wrap_three".into(),
+        tags: Vec::new(),
+        display_label: "Three".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -397,16 +406,16 @@ fn wrapped_grid_fixture_tools() -> [&'static ToolMeta; 5] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static FOUR: ToolMeta = ToolMeta {
-        id: "test.wrap_four",
-        toolkit: "test",
-        local_id: "wrap_four",
-        tags: &[],
-        display_label: "Four",
-        description: "One cell",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static FOUR: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.wrap_four".into(),
+        toolkit: "test".into(),
+        local_id: "wrap_four".into(),
+        tags: Vec::new(),
+        display_label: "Four".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -416,16 +425,16 @@ fn wrapped_grid_fixture_tools() -> [&'static ToolMeta; 5] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    static FIVE: ToolMeta = ToolMeta {
-        id: "test.wrap_five",
-        toolkit: "test",
-        local_id: "wrap_five",
-        tags: &[],
-        display_label: "Five",
-        description: "One cell",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    static FIVE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.wrap_five".into(),
+        toolkit: "test".into(),
+        local_id: "wrap_five".into(),
+        tags: Vec::new(),
+        display_label: "Five".into(),
+        description: "One cell".into(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -435,10 +444,16 @@ fn wrapped_grid_fixture_tools() -> [&'static ToolMeta; 5] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    [&ONE, &TWO, &THREE, &FOUR, &FIVE]
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    [
+        std::sync::Arc::new((*ONE).clone()),
+        std::sync::Arc::new((*TWO).clone()),
+        std::sync::Arc::new((*THREE).clone()),
+        std::sync::Arc::new((*FOUR).clone()),
+        std::sync::Arc::new((*FIVE).clone()),
+    ]
 }
 
 fn buffer_region_text(buffer: &ratatui::buffer::Buffer, area: Rect) -> String {

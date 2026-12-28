@@ -9,6 +9,7 @@ pub(crate) mod doctor_surfaces;
 pub(crate) mod formatters;
 pub(crate) mod paths;
 pub(crate) mod readiness;
+pub(crate) mod self_update;
 #[cfg(feature = "wasm-plugin")]
 pub(crate) mod wasm_template;
 
@@ -57,6 +58,12 @@ pub use storage::StorageAction;
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Update this user-local CLI from the latest public stable release.
+    SelfUpdate {
+        /// Check for an update without changing the installation.
+        #[arg(long)]
+        check: bool,
+    },
     #[command(about = "Inspect or explicitly migrate native storage without loading Tools")]
     Storage {
         #[command(subcommand)]

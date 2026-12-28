@@ -24,10 +24,13 @@ use upeg_core::{BoardKey, Surface};
 use super::{
     FIELD_METHOD, FIELD_PARAMS, FIELD_RESULT, FIELD_TOOLS, LineReadOutcome, MAX_LINE_BYTES,
     METHOD_TOOLS_CALL, METHOD_TOOLS_LIST, PARAMS_ARGUMENTS, PARAMS_NAME, expects_response,
-    handle_with_board, parse_error_response, read_line_capped, serve_loop_once,
-    serve_loop_with_board, tools_list_result,
+    handle_with_board, is_initialize_request, parse_error_response, read_line_capped,
+    serve_loop_once, serve_loop_with_board, tools_list_result,
 };
 use crate::domain::execution::context;
+use crate::infrastructure::attach::McpPostResponse;
+
+mod import_watch;
 
 /// What the proxy does with one inbound JSON-RPC frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +55,7 @@ enum ProxyRoute {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum LineOutcome {
     Proxied,
+    WatchImports,
     HostGone,
     DiscoveryRefused(String),
 }
@@ -60,12 +64,14 @@ enum LineOutcome {
 /// non-executing requests fall through to the in-process lane. A
 /// forwarded `tools/call` is never replayed after an ambiguous failure:
 /// the host may already have executed it before losing its response.
-pub(super) fn proxy_loop<R: std::io::BufRead, W: std::io::Write>(
+pub(super) fn proxy_loop<R: std::io::BufRead, W: std::io::Write + Send + 'static>(
     reader: &mut R,
     out: &mut W,
     host: &crate::infrastructure::discovery::DiscoveredHost,
     board: Option<&BoardKey>,
+    mut notification_output: Option<W>,
 ) {
+    let mut watcher = None;
     let mut line = String::new();
     loop {
         line.clear();
@@ -92,6 +98,11 @@ pub(super) fn proxy_loop<R: std::io::BufRead, W: std::io::Write>(
         });
         match outcome {
             LineOutcome::Proxied => {}
+            LineOutcome::WatchImports => {
+                if let Some(output) = notification_output.take() {
+                    watcher = import_watch::Watch::start(host.clone(), output);
+                }
+            }
             LineOutcome::HostGone => {
                 if serde_json::from_str::<Value>(&trimmed)
                     .ok()
@@ -109,6 +120,7 @@ pub(super) fn proxy_loop<R: std::io::BufRead, W: std::io::Write>(
                 }
                 // Host went away mid-session. Preserve the existing
                 // network-failure fallback for non-executing requests.
+                drop(watcher.take());
                 serve_loop_once(trimmed, out, board);
                 serve_loop_with_board(reader, out, board);
                 return;
@@ -150,11 +162,12 @@ fn write_attach_error(out: &mut impl std::io::Write, request: &str, detail: &str
 fn proxy_line<W, F>(trimmed: &str, out: &mut W, board: Option<&BoardKey>, forward: F) -> LineOutcome
 where
     W: std::io::Write,
-    F: FnOnce(&str) -> std::io::Result<String>,
+    F: FnOnce(&str) -> std::io::Result<McpPostResponse>,
 {
     // Parse only far enough to route. An unparseable line is forwarded
     // verbatim so the host still owns the parse-error response.
     let request: Option<Value> = serde_json::from_str(trimmed).ok();
+    let initializing = request.as_ref().is_some_and(is_initialize_request);
     let route = request.as_ref().map_or(ProxyRoute::Forward, proxy_route);
 
     if route == ProxyRoute::LocalDispatch {
@@ -175,10 +188,18 @@ where
 
     match forward(&body) {
         // 204 No Content — notification, no body owed.
-        Ok(response) if response.is_empty() => LineOutcome::Proxied,
-        Ok(response) => {
+        Ok(McpPostResponse::Frame(response)) if response.is_empty() => LineOutcome::Proxied,
+        Ok(McpPostResponse::Frame(response)) => {
             let response = response.trim_end_matches(['\r', '\n']);
             write_frame(out, &merged_or_verbatim(route, response, board));
+            if initializing && import_watch::pending_after_initialize(response) {
+                LineOutcome::WatchImports
+            } else {
+                LineOutcome::Proxied
+            }
+        }
+        Ok(McpPostResponse::Busy) => {
+            write_attach_error(out, trimmed, crate::surfaces::http::HOST_BUSY_MESSAGE);
             LineOutcome::Proxied
         }
         Err(error) if crate::infrastructure::discovery::is_discovery_refusal(&error) => {

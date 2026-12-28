@@ -9,14 +9,15 @@ use tower::ServiceExt;
 async fn tool_without_http_surface_returns_404_on_call() {
     let id = "test.iter41.http_call_refused";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -26,8 +27,8 @@ async fn tool_without_http_surface_returns_404_on_call() {
         pin: upeg_core::PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::External,
-        surfaces: &[upeg_core::Surface::Cli],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Cli],
+        boards: Vec::new(),
     });
     upeg_runtime::register_single_text_runtime_dispatcher(id, |_| Ok("would-have-run".into()));
 

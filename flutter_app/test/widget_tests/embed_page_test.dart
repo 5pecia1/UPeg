@@ -13,8 +13,8 @@ import 'package:upeg/src/widgets/expanded_modal/webview_panel.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
 
-ToolDto _embedTool() => ToolDto(
-  id: 'embed.test',
+ToolDto _embedTool({String id = 'embed.test'}) => ToolDto(
+  id: id,
   toolkit: 'embed',
   label: 'Embed Test',
   description: '',
@@ -85,6 +85,33 @@ void main() {
     await tester.pump();
     expect(calls, 1);
   });
+
+  testWidgets(
+    'EmbedPage opts the built-in Transform.tools pin into web compatibility',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...i18nTestOverrides,
+            resolveEmbedFnProvider.overrideWithValue(_fakeResolveOk),
+          ],
+          child: MaterialApp(
+            home: EmbedPage(
+              tool: _embedTool(id: 'embed.transform_tools'),
+              debugTargetOverride: const WebViewTarget.inAppWebView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<WebViewPanel>(find.byType(WebViewPanel))
+            .transformToolsEmbed,
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('EmbedPage_closes_on_Esc', (tester) async {
     await tester.pumpWidget(

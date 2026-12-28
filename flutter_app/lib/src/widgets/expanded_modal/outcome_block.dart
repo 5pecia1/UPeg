@@ -78,18 +78,16 @@ class OutcomeBlock extends ConsumerWidget {
     final outputRows = isMetadata
         ? <CanonicalOutputDisplayRow>[]
         : outcome.displayRows(localizedOutputFields(ref, tool, outputFields));
-    final resolvedView = isMetadata || tool.presentation == null || !outcome.ok
-        ? null
-        : ref.watch(presentationViewResolverProvider)(
-            toolId: tool.id,
-            outputsJson: jsonEncode(outcome.jsonValues),
-          );
+    final presentationResult =
+        tool.presentation != null && outcome.ok && !isMetadata
+        ? ref.watch(
+            presentationResultProvider((toolId: tool.id, outcome: outcome)),
+          )
+        : null;
+    final resolvedView = presentationResult?.view;
     final richView = resolvedView == null
         ? null
-        : richPresentationViewFromDto(
-            resolvedView,
-            rawJson: outcome.canonicalJsonText(),
-          );
+        : richPresentationViewFromDto(resolvedView, rawJson: null);
     final hasRichView =
         resolvedView?.diagnostics.isEmpty == true &&
         (richView?.hasContent ?? false);
@@ -238,9 +236,9 @@ class OutcomeBlock extends ConsumerWidget {
             onResultAction: onResultAction,
             onReadRowNavigate: onReadRowNavigate,
           ),
-          if (hasRichView && richView!.rawJson != null)
+          if (hasRichView)
             RichPresentationRaw(
-              raw: richView.rawJson!,
+              raw: ref.watch(presentationRawJsonProvider(outcome)),
               tokens: tokens,
               label: t(ref, 'modal.presentation.raw_json'),
             ),
@@ -261,7 +259,7 @@ class OutcomeBlock extends ConsumerWidget {
 
 RichPresentationView richPresentationViewFromDto(
   PresentationViewDto dto, {
-  required String rawJson,
+  required String? rawJson,
 }) => RichPresentationView(
   title: dto.title,
   subtitle: dto.subtitle,

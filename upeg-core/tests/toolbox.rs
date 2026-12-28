@@ -84,7 +84,7 @@ const fn _macro_full_fn() {}
 fn manual_submission_appears_in_iteration() {
     let ids: Vec<_> = toolbox_tools().map(|t| t.id).collect();
     assert!(
-        ids.contains(&"test.manual_submit"),
+        ids.contains(&"test.manual_submit".to_owned()),
         "manual submit missing; saw {ids:?}"
     );
 }

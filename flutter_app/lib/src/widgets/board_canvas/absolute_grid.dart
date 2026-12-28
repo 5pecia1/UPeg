@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
+import 'package:upeg/src/rust/api/tools.dart';
+import 'package:upeg/src/state/focused_pin_provider.dart';
+import 'package:upeg/src/state/running_tools_provider.dart';
+import 'package:upeg/src/state/tools_provider.dart';
+import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/state/move_mode_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart' show PinKey;
 import 'package:upeg/src/state/push_preview_provider.dart';
@@ -44,6 +49,7 @@ class AbsoluteGrid extends ConsumerStatefulWidget {
     this.onEditPinColor,
     this.onOpenModal,
     this.verticalScrollController,
+    required this.viewportHeight,
     super.key,
   });
 
@@ -60,6 +66,7 @@ class AbsoluteGrid extends ConsumerStatefulWidget {
   /// When provided, drag operations near the viewport edges trigger
   /// autoscroll so newly-expanded drop targets become reachable.
   final ScrollController? verticalScrollController;
+  final double viewportHeight;
 
   @override
   ConsumerState<AbsoluteGrid> createState() => AbsoluteGridState();
@@ -81,6 +88,34 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
   final GlobalKey<DropHighlightLayerState> _highlightKey = GlobalKey();
 
   int _extraRenderedRows = 0;
+  PinId? _draggedPin;
+  int _firstVisibleRow = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.verticalScrollController?.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    widget.verticalScrollController?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  int _rowForOffset() {
+    final controller = widget.verticalScrollController;
+    if (controller == null || !controller.hasClients) return 0;
+    return ((controller.positions.last.pixels - UpegSizing.pegboardPadding) /
+            (BoardGridMetrics.cellHeight + BoardGridMetrics.gap))
+        .floor()
+        .clamp(0, _maxGridCellsPerAxis);
+  }
+
+  void _onScroll() {
+    final next = _rowForOffset();
+    if (next != _firstVisibleRow) setState(() => _firstVisibleRow = next);
+  }
 
   void _onZoneEnter() {
     // Called when a dragged pin enters the invisible expansion zone
@@ -110,15 +145,20 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
 
   void _resetDragExpansion() {
     _highlightKey.currentState?.clearHover();
-    if (_extraRenderedRows == 0) return;
+    if (_extraRenderedRows == 0 && _draggedPin == null) return;
     setState(() {
       _extraRenderedRows = 0;
+      _draggedPin = null;
     });
   }
 
   @override
   void didUpdateWidget(covariant AbsoluteGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.verticalScrollController != oldWidget.verticalScrollController) {
+      oldWidget.verticalScrollController?.removeListener(_onScroll);
+      widget.verticalScrollController?.addListener(_onScroll);
+    }
     if (widget.rows != oldWidget.rows ||
         widget.boardKey != oldWidget.boardKey ||
         widget.placements != oldWidget.placements) {
@@ -138,6 +178,23 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
       min: 1,
       max: _maxGridCellsPerAxis,
     );
+    final firstRow = (_rowForOffset() - 2).clamp(0, totalRows);
+    final visibleRows =
+        (widget.viewportHeight /
+                (BoardGridMetrics.cellHeight + BoardGridMetrics.gap))
+            .ceil() +
+        5;
+    final lastRow = (firstRow + visibleRows).clamp(0, totalRows);
+    final focusedPin = ref.watch(focusedPinProvider);
+    final running = ref.watch(runningToolsProvider);
+    final tools = ref.watch(toolsProvider).value ?? const <ToolDto>[];
+    final persistentToolIds = <String>{
+      for (final tool in tools)
+        if (tool.source is SourceDto_Timer ||
+            tool.pinKind == PinKindDto.embed ||
+            tool.pinKind == PinKindDto.controlledEmbed)
+          tool.id,
+    };
     final width = BoardGridMetrics.spanPixels(
       totalColumns,
       BoardGridMetrics.cellWidth,
@@ -212,7 +269,7 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
           clipBehavior: Clip.none,
           children: [
             // Bottom layer: empty drop-target cells, one per (col, row).
-            for (int row = 0; row < totalRows; row++)
+            for (int row = firstRow; row < lastRow; row++)
               for (int col = 0; col < totalColumns; col++)
                 Positioned(
                   left: BoardGridMetrics.pixelX(col),
@@ -241,29 +298,41 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
             // Top layer: each placement positioned by `(x, y)` and sized
             // by `(w, h)` so multi-unit pins span correctly.
             for (final placement in widget.placements)
-              Positioned(
-                key: ValueKey<PinKey>((
-                  widget.boardKey,
-                  PinId.parse(placement.pinId),
-                )),
-                left: BoardGridMetrics.pixelX(placement.x),
-                top: BoardGridMetrics.pixelY(placement.y),
-                width: BoardGridMetrics.pixelW(placement.w),
-                height: BoardGridMetrics.pixelH(placement.h),
-                child: PinWithLabel(
-                  placement: placement,
-                  boardKey: widget.boardKey,
-                  columns: widget.columns,
-                  onTap: widget.onPinTap,
-                  onEditColor: widget.onEditPinColor,
-                  onOpenModal: widget.onOpenModal,
-                  gridKey: _gridKey,
-                  onDragFinished: _resetDragExpansion,
-                  onDragRowUpdate: _expandForHoveredRow,
-                  highlightKey: _highlightKey,
-                  verticalScrollController: widget.verticalScrollController,
+              if ((placement.y < lastRow &&
+                      placement.y + placement.h > firstRow) ||
+                  placement.pinId == focusedPin?.value ||
+                  placement.pinId == _draggedPin?.value ||
+                  running.contains((
+                    widget.boardKey,
+                    PinId.parse(placement.pinId),
+                  )) ||
+                  persistentToolIds.contains(placement.toolId))
+                Positioned(
+                  key: ValueKey<PinKey>((
+                    widget.boardKey,
+                    PinId.parse(placement.pinId),
+                  )),
+                  left: BoardGridMetrics.pixelX(placement.x),
+                  top: BoardGridMetrics.pixelY(placement.y),
+                  width: BoardGridMetrics.pixelW(placement.w),
+                  height: BoardGridMetrics.pixelH(placement.h),
+                  child: PinWithLabel(
+                    placement: placement,
+                    boardKey: widget.boardKey,
+                    columns: widget.columns,
+                    onTap: widget.onPinTap,
+                    onEditColor: widget.onEditPinColor,
+                    onOpenModal: widget.onOpenModal,
+                    gridKey: _gridKey,
+                    onDragStarted: () => setState(
+                      () => _draggedPin = PinId.parse(placement.pinId),
+                    ),
+                    onDragFinished: _resetDragExpansion,
+                    onDragRowUpdate: _expandForHoveredRow,
+                    highlightKey: _highlightKey,
+                    verticalScrollController: widget.verticalScrollController,
+                  ),
                 ),
-              ),
             // Drop-target hover highlight — sits above the pins so it
             // stays visible even when hovering over an occupied cell.
             // `IgnorePointer` keeps it from stealing the drag's hit

@@ -141,9 +141,9 @@ fn source_snapshot() -> Result<MetadataSnapshot, String> {
     for static_meta in upeg_core::inventory::iter::<StaticToolMeta>() {
         let meta = ToolMeta::from_static(static_meta).map_err(|error| error.to_string())?;
         toolkits
-            .entry(meta.toolkit.to_owned())
+            .entry(meta.toolkit.clone())
             .or_insert_with(|| ToolkitMetadata {
-                id: meta.toolkit.to_owned(),
+                id: meta.toolkit.clone(),
                 tags: Vec::new(),
                 description: String::new(),
                 tools: Vec::new(),

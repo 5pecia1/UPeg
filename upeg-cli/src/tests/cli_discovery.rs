@@ -77,14 +77,15 @@ fn tool_list_pin_filter_keeps_only_matching_kinds() {
     // Register a Launcher-only tool to verify negative filtering.
     let id = "test.iter91.launcher_only";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -94,8 +95,8 @@ fn tool_list_pin_filter_keeps_only_matching_kinds() {
         pin: upeg_core::PinKind::Launcher,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Function,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
 
     // --pin Inline: a registered Launcher must NOT appear.
@@ -290,14 +291,15 @@ fn tool_list_json_includes_the_embed_url_field() {
     // when registered, null otherwise) so consumers can rely on shape.
     let id = "test.iter91.embed_url_in_list";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -307,8 +309,8 @@ fn tool_list_json_includes_the_embed_url_field() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(id, "https://example.com/iter91");
 
@@ -327,14 +329,15 @@ fn tool_list_json_includes_the_embed_url_field() {
 fn tool_show_displays_a_registered_embed_url() {
     let id = "test.iter91.show_embed_url";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -344,8 +347,8 @@ fn tool_show_displays_a_registered_embed_url() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: upeg_core::ALL_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::ALL_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(id, "https://show.example/iter91");
 
@@ -392,14 +395,15 @@ fn tool_show_omits_the_embed_url_row_when_none_is_registered() {
 fn tool_show_lists_registered_selector_bindings() {
     let id = "test.iter93.show_bindings";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -409,8 +413,8 @@ fn tool_show_lists_registered_selector_bindings() {
         pin: upeg_core::PinKind::ControlledEmbed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Embed,
-        surfaces: upeg_core::EMBED_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::EMBED_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::set_selector_bindings(
         id,
@@ -451,14 +455,15 @@ fn tool_show_lists_registered_selector_bindings() {
 fn tool_show_json_includes_the_selector_bindings_array() {
     let id = "test.iter93.show_bindings_json";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.into(),
+        toolkit: "test".into(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: String::new(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -468,8 +473,8 @@ fn tool_show_json_includes_the_selector_bindings_array() {
         pin: upeg_core::PinKind::ControlledEmbed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Embed,
-        surfaces: upeg_core::EMBED_SURFACES,
-        boards: &[],
+        surfaces: upeg_core::EMBED_SURFACES.to_vec(),
+        boards: Vec::new(),
     });
     upeg_runtime::set_selector_bindings(
         id,

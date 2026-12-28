@@ -46,7 +46,8 @@
 //!   parsed its own `upeg.toml`, or none), every forwarded call gets
 //!   the caller's absolute cwd stamped as `_upeg.cwd`, and `tools/list`
 //!   merges this process's project-manifest Tools (host wins name
-//!   collisions). See `mcp::proxy`.
+//!   collisions). An imported `upeg mcp` subprocess serves its local tools.
+//!   See `mcp::proxy`.
 //!
 //! Caller identity on `/mcp`: the surface is always `mcp`; the role is
 //! whatever the bearer token proves (`operator`/`agent`, `agent` when

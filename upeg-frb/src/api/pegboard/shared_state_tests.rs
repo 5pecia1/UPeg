@@ -110,19 +110,19 @@ fn board_scoped_tag_options_counts_only_tags_of_tools_pinned_to_board() {
     upeg_toolkit_catalog::register_embedded_metadata().expect("register builtin metadata");
     let boards = vec![
         Board {
-            key: "dev",
-            title: "Dev",
+            key: "dev".into(),
+            title: "Dev".into(),
             guidance: upeg_core::BoardGuidance::default(),
         },
         Board {
-            key: "ids",
-            title: "IDs",
+            key: "ids".into(),
+            title: "IDs".into(),
             guidance: upeg_core::BoardGuidance::default(),
         },
     ];
     let layouts: BoardLayouts = [
-        ("dev", vec![Placement::new("convert.base64_encode", 0, 0)]),
-        ("ids", vec![Placement::new("id.uuid_v7", 0, 0)]),
+        ("dev".to_owned(), vec![Placement::new("convert.base64_encode", 0, 0)]),
+        ("ids".to_owned(), vec![Placement::new("id.uuid_v7", 0, 0)]),
     ]
     .into_iter()
     .collect();

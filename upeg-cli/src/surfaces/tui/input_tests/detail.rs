@@ -13,14 +13,15 @@ fn detail_view_shows_embed_metadata() {
     // Register a runtime Embed tool that has embed_url and bindings.
     let id = "test.iter142.tui_embed";
     upeg_runtime::toolbox_add_tool(upeg_core::ToolMeta {
-        id,
-        toolkit: "test",
+        id: id.to_owned(),
+        toolkit: "test".to_owned(),
         local_id: upeg_core::ToolId::parse_canonical_in_toolkit(id, "test")
             .expect("test ToolMeta id must be canonical")
-            .local(),
-        tags: &[],
-        display_label: "Test tool",
-        description: "iter 142 test fixture",
+            .local()
+            .to_owned(),
+        tags: Vec::new(),
+        display_label: "Test tool".to_owned(),
+        description: "iter 142 test fixture".to_owned(),
         input_spec: upeg_core::InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -30,8 +31,8 @@ fn detail_view_shows_embed_metadata() {
         pin: upeg_core::PinKind::Embed,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: upeg_core::Invoker::Static,
-        surfaces: &[upeg_core::Surface::Tui],
-        boards: &[],
+        surfaces: vec![upeg_core::Surface::Tui],
+        boards: Vec::new(),
     });
     upeg_runtime::register_embed_url(id, "https://iter142.example/");
     upeg_runtime::set_selector_bindings(

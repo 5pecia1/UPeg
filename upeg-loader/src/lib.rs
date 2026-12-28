@@ -97,7 +97,7 @@ pub use dispatcher::{
 pub use error::LoadError;
 pub use loader::{
     LoadOutcome, ProjectToolkitInspection, inspect_project_toolkit, load_and_register_dir_verbose,
-    load_project_toolkit_file_verbose,
+    load_project_toolkit_file_verbose, register_project_toolkit,
 };
 #[cfg(test)]
 pub(crate) use loader::{load_and_register_dir, load_dir};

@@ -17,7 +17,10 @@ class FakePinPersistence {
   List<Override> get overrides => [
     pinDraftLoadProvider.overrideWithValue(loadDrafts),
     pinDraftSaveProvider.overrideWithValue(saveDraft),
-    lastOutcomeLoadProvider.overrideWithValue(loadOutcomes),
+    lastOutcomeLoadProvider.overrideWithValue(
+      (board, pin) =>
+          loadOutcomes(board).where((row) => row.pinId == pin).firstOrNull,
+    ),
     lastOutcomePersistProvider.overrideWithValue(saveOutcome),
   ];
 

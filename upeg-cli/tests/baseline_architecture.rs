@@ -125,14 +125,14 @@ fn the_mcp_tool_list_is_exposed_in_the_builtin_fixture_shape() {
     );
 }
 
-fn tui_fixture_tools() -> [&'static ToolMeta; 2] {
-    static SIMPLE: ToolMeta = ToolMeta {
-        id: "test.simple",
-        toolkit: "test",
-        local_id: "simple",
-        tags: &[],
-        display_label: "Test tool",
-        description: "Simple no-arg tool",
+fn tui_fixture_tools() -> [std::sync::Arc<ToolMeta>; 2] {
+    static SIMPLE: std::sync::LazyLock<ToolMeta> = std::sync::LazyLock::new(|| ToolMeta {
+        id: "test.simple".into(),
+        toolkit: "test".into(),
+        local_id: "simple".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "Simple no-arg tool".into(),
         input_spec: InputSpec::empty(),
         output_spec: upeg_core::OutputSpec::empty(),
         primary_output_id: None,
@@ -142,16 +142,16 @@ fn tui_fixture_tools() -> [&'static ToolMeta; 2] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    };
-    let with_input = Box::leak(Box::new(ToolMeta {
-        id: "test.with_input",
-        toolkit: "test",
-        local_id: "with_input",
-        tags: &[],
-        display_label: "Test tool",
-        description: "Tool that takes an input string",
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    let with_input = std::sync::Arc::new(ToolMeta {
+        id: "test.with_input".into(),
+        toolkit: "test".into(),
+        local_id: "with_input".into(),
+        tags: Vec::new(),
+        display_label: "Test tool".into(),
+        description: "Tool that takes an input string".into(),
         input_spec: InputSpec::try_from(&json!({
             "type": "object",
             "properties": { "input": { "type": "string" } },
@@ -167,10 +167,10 @@ fn tui_fixture_tools() -> [&'static ToolMeta; 2] {
         pin: PinKind::Inline,
         pegboard_units: upeg_core::PegboardUnits::U1,
         invoker: Invoker::Function,
-        surfaces: &[Surface::Cli, Surface::Tui],
-        boards: &[],
-    }));
-    [&SIMPLE, with_input]
+        surfaces: vec![Surface::Cli, Surface::Tui],
+        boards: Vec::new(),
+    });
+    [std::sync::Arc::new((*SIMPLE).clone()), with_input]
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn tui_state_machine_transitions_are_pure_and_stable() {
     assert_eq!(
         state.view,
         View::Result {
-            tool_id: "test.with_input",
+            tool_id: "test.with_input".to_owned(),
             outputs: expected_outputs,
             text: String::new(),
             is_error: false,

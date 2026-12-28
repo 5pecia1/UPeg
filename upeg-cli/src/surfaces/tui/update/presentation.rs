@@ -29,9 +29,8 @@ pub(super) fn result_navigation_bounds(state: &State) -> (usize, usize) {
     else {
         return (0, 0);
     };
-    let Some(presentation) =
-        upeg_runtime::toolbox_tool(tool_id).and_then(|tool| tool.presentation.as_ref())
-    else {
+    let tool = upeg_runtime::toolbox_tool(tool_id);
+    let Some(presentation) = tool.as_deref().and_then(|tool| tool.presentation.as_ref()) else {
         return (0, 0);
     };
     let rows = upeg_core::resolve_rows(presentation, &presentation_outputs(outputs));
@@ -97,7 +96,7 @@ pub(super) fn open_result_action(state: &mut State) -> Effect {
             (state.result_run, state.result_host)
     {
         state.presentation_origin = Some(PresentationOrigin {
-            tool_id: source.id,
+            tool_id: source.id.clone(),
             inputs: state.result_inputs.clone(),
             selected_row_key: rows
                 .rows
@@ -128,7 +127,7 @@ pub(super) fn open_result_action(state: &mut State) -> Effect {
     let values = Value::Object(resolved.values.into_iter().collect());
     state.refresh_after_tool = (action.on_success == Some(upeg_core::ActionSuccess::RefreshOrigin)
         && state.presentation_origin.is_some())
-    .then_some(target.id);
+    .then(|| target.id.clone());
     state.right_scroll = ScrollOffset::ZERO;
     state
         .presentation_frames
@@ -140,10 +139,10 @@ pub(super) fn open_result_action(state: &mut State) -> Effect {
             result_run: state.result_run,
         });
     if target.effect == upeg_core::ToolEffect::Read && resolved.unbound_required_inputs.is_empty() {
-        return dispatch_or_confirm(state, target.id, values);
+        return dispatch_or_confirm(state, &target.id, values);
     }
     state.view = View::Form {
-        tool_id: target.id,
+        tool_id: target.id.clone(),
         form: TuiFormState::with_initial_values(target.input_spec.clone(), &values),
     };
     Effect::None
@@ -151,18 +150,22 @@ pub(super) fn open_result_action(state: &mut State) -> Effect {
 
 pub(super) fn apply_outcome_with_host(
     state: &mut State,
-    tool_id: &'static str,
+    tool_id: &str,
     outcome: Outcome,
     host: PresentationHost,
 ) -> Effect {
-    let completed_run = state.active_run.map(|active| active.run);
-    state.active_run = None;
+    let completed_run = state.active_run.take().map(|active| active.run);
     let refresh_origin = matches!(outcome, Outcome::Success(_))
-        .then(|| state.refresh_after_tool.filter(|target| *target == tool_id))
+        .then(|| {
+            state
+                .refresh_after_tool
+                .as_deref()
+                .filter(|target| *target == tool_id)
+        })
         .flatten()
         .and_then(|_| state.presentation_origin.clone())
         .filter(|origin| host == origin.host && origin_is_current(state, origin));
-    if state.refresh_after_tool == Some(tool_id) {
+    if state.refresh_after_tool.as_deref() == Some(tool_id) {
         state.refresh_after_tool = None;
     }
     let (text, is_error) = match outcome {
@@ -170,7 +173,7 @@ pub(super) fn apply_outcome_with_host(
             state.right_scroll = ScrollOffset::ZERO;
             state.focus = FocusArea::RightPane;
             state.view = View::Result {
-                tool_id,
+                tool_id: tool_id.to_owned(),
                 outputs: success.outputs,
                 text: String::new(),
                 is_error: false,
@@ -179,7 +182,7 @@ pub(super) fn apply_outcome_with_host(
             state.result_host = Some(host);
             if let Some(origin) = refresh_origin {
                 let selected_row_key = origin.selected_row_key.clone();
-                let effect = start_run(state, origin.tool_id, origin.inputs);
+                let effect = start_run(state, &origin.tool_id, origin.inputs);
                 state.restore_result_row_key = selected_row_key;
                 state.presentation_frames.clear();
                 return effect;
@@ -199,7 +202,7 @@ pub(super) fn apply_outcome_with_host(
     state.right_scroll = ScrollOffset::ZERO;
     state.focus = FocusArea::RightPane;
     state.view = View::Result {
-        tool_id,
+        tool_id: tool_id.to_owned(),
         outputs: Vec::new(),
         text,
         is_error,
@@ -229,9 +232,8 @@ fn restore_result_row_selection(state: &mut State) {
     else {
         return;
     };
-    let Some(presentation) =
-        upeg_runtime::toolbox_tool(tool_id).and_then(|tool| tool.presentation.as_ref())
-    else {
+    let tool = upeg_runtime::toolbox_tool(tool_id);
+    let Some(presentation) = tool.as_deref().and_then(|tool| tool.presentation.as_ref()) else {
         return;
     };
     let rows = upeg_core::resolve_rows(presentation, &presentation_outputs(outputs));

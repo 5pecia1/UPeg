@@ -115,6 +115,12 @@ class _ProjectApi implements ProjectContextApi {
   final ProjectDefinition? project;
 
   @override
+  Future<ProjectOpenResult> open(
+    String root,
+    Map<String, ProjectToolChoice> choices,
+  ) => throw UnimplementedError();
+
+  @override
   Future<ProjectDefinition?> current() async => project;
 
   @override

@@ -55,7 +55,7 @@ class StatusBar extends ConsumerWidget {
       }
     }
     final pinnedCount = layoutAsync.value?.placements.length ?? 0;
-    final importsLabel = _importsLabel(ref, status);
+    final importsLabel = status == null ? null : _importsLabel(ref, status);
     final toolkitLabel = _toolkitLabel(ref);
 
     return Container(
@@ -67,7 +67,7 @@ class StatusBar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          if (!isWeb) ...[
+          if (!isWeb && status != null) ...[
             Tooltip(
               key: const Key('status-network'),
               message: _networkTooltip(ref, status.network.reachability),
@@ -104,7 +104,7 @@ class StatusBar extends ConsumerWidget {
             t(ref, 'desktop.status.pinned_count', {'count': '$pinnedCount'}),
             style: _baseTextStyle(tokens),
           ),
-          if (status.paused == PausedStateDto.paused) ...<Widget>[
+          if (status?.paused == PausedStateDto.paused) ...<Widget>[
             const SizedBox(width: 14),
             Text(
               t(ref, 'desktop.status.paused'),
@@ -135,7 +135,8 @@ class StatusBar extends ConsumerWidget {
           else
             const Expanded(child: _ProjectContextStatus()),
           if (!isWeb) const DesktopUpdateButton(),
-          Text('v${status.buildVersion}', style: _baseTextStyle(tokens)),
+          if (status != null)
+            Text('v${status.buildVersion}', style: _baseTextStyle(tokens)),
         ],
       ),
     );
@@ -176,13 +177,10 @@ class StatusBar extends ConsumerWidget {
                 ? 'desktop.status.toolkit_retrying'
                 : 'desktop.status.toolkit_downloading',
           );
-        case ToolkitRuntimeUnavailable(:final offline):
-          return t(
-            ref,
-            offline
-                ? 'desktop.status.toolkit_offline'
-                : 'desktop.status.toolkit_failed',
-          );
+        case ToolkitRuntimeUnavailable(:final kind):
+          return t(ref, kind.messageKey);
+        case ToolkitRuntimeActive(:final messageKey):
+          return t(ref, messageKey);
         case ToolkitRuntimeIdle() || ToolkitRuntimeReady():
           continue;
       }

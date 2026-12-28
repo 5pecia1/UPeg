@@ -125,7 +125,6 @@ pub(super) fn principal_on_surface(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     const TOKEN: &str = "origin-surface-test-token";
 
@@ -136,14 +135,12 @@ mod tests {
     }
 
     fn state_with_agents(token: &str, agents: Vec<String>) -> HttpState {
-        HttpState {
-            tokens: Arc::new(crate::infrastructure::auth::HostTokens::with_agents(
-                token, agents,
-            )),
-            skip_origin_guard: true,
-            notifications_enabled: false,
-            origin_policy: Arc::new(super::super::cors::OriginPolicy::default()),
-        }
+        HttpState::new(
+            crate::infrastructure::auth::HostTokens::with_agents(token, agents),
+            true,
+            false,
+            super::super::cors::OriginPolicy::default(),
+        )
     }
 
     fn state_with_agent() -> HttpState {

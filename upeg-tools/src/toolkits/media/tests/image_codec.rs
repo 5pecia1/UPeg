@@ -1,3 +1,5 @@
+use super::super::limits::{CappedBuffer, MAX_DECODED_BYTES};
+
 #[test]
 fn pdf_render_rgba_png_encoding_does_not_clone_pixel_buffer() {
     let source = include_str!("../image_codec.rs");
@@ -49,8 +51,10 @@ fn encoding_supplied_rgba_buffer_as_png_preserves_pixels() {
 
     let rgba = vec![255, 0, 0, 255, 0, 0, 255, 128];
 
-    let encoded =
-        encode_rgba((2, 1), &rgba, RasterFormat::Png).expect("RGBA buffer should encode as PNG");
+    let mut writer = CappedBuffer::new(MAX_DECODED_BYTES, "PNG");
+    encode_rgba((2, 1), &rgba, RasterFormat::Png, &mut writer)
+        .expect("RGBA buffer should encode as PNG");
+    let encoded = writer.into_bytes();
     let decoded = image::load_from_memory(&encoded)
         .expect("encoded PNG should decode")
         .to_rgba8();
@@ -65,8 +69,10 @@ fn encoding_supplied_rgba_buffer_as_jpeg_uses_image_conversion_path() {
 
     let rgba = vec![255; 4 * 8 * 8];
 
-    let encoded =
-        encode_rgba((8, 8), &rgba, RasterFormat::Jpeg).expect("RGBA buffer should encode as JPEG");
+    let mut writer = CappedBuffer::new(MAX_DECODED_BYTES, "JPEG");
+    encode_rgba((8, 8), &rgba, RasterFormat::Jpeg, &mut writer)
+        .expect("RGBA buffer should encode as JPEG");
+    let encoded = writer.into_bytes();
     let decoded = image::load_from_memory(&encoded).expect("encoded JPEG should decode");
 
     assert_eq!(

@@ -4,14 +4,14 @@
 //! Tool ids are intentionally dynamic — TOML, WASM, and MCP sources
 //! can add ids at runtime, so a closed Rust enum would be the wrong
 //! model. These newtypes give boundary code one typed place to enforce
-//! a canonical full id before ids are leaked into static registries.
+//! a canonical full id before indexing metadata in runtime registries.
 
 /// Borrowed, validated Tool id.
 ///
 /// Tool ids are intentionally dynamic: TOML, WASM, and MCP sources can add ids
 /// at runtime, so a closed Rust enum would be the wrong model. This newtype
 /// still gives boundary code one typed place to enforce a canonical full id
-/// before ids are leaked into static registries. A bare full id is deliberately
+/// before registry insertion. A bare full id is deliberately
 /// not split into Toolkit/local parts because both Toolkit ids and local Tool
 /// ids may contain dots; callers that know the Toolkit must use
 /// [`ToolIdentity`].
@@ -228,7 +228,7 @@ impl<'a> ToolIdentity<'a> {
 
 #[allow(
     clippy::expect_used,
-    reason = "ToolMeta fields are produced by the `#[tool]` macro from compile-time-canonical static strings; parse cannot fail at runtime."
+    reason = "Static submissions and runtime registration validate canonical tool and toolkit IDs."
 )]
 pub(crate) fn canonical_tool_id_in_toolkit<'a>(id: &'a str, toolkit: &'a str) -> ToolIdentity<'a> {
     ToolId::parse_canonical_in_toolkit(id, toolkit)

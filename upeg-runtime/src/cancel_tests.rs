@@ -141,3 +141,42 @@ fn installed_scope_is_inherited_by_nested_dispatch() {
             .is_cancelled()
     );
 }
+
+#[cfg(feature = "async-cancellation")]
+#[test]
+fn cancelled_wakes_all_live_waiters_and_resolves_late_waits() {
+    use std::future::Future as _;
+    use std::sync::atomic::AtomicUsize;
+    use std::task::{Context, Wake};
+
+    #[derive(Default)]
+    struct Counter(AtomicUsize);
+
+    impl Wake for Counter {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    let token = CancellationToken::new();
+    let counter = Arc::new(Counter::default());
+    let waker = Arc::clone(&counter).into();
+    let mut context = Context::from_waker(&waker);
+    let mut first = std::pin::pin!(token.cancelled());
+    let mut second = std::pin::pin!(token.cancelled());
+    assert!(first.as_mut().poll(&mut context).is_pending());
+    assert!(second.as_mut().poll(&mut context).is_pending());
+    {
+        let mut abandoned = std::pin::pin!(token.cancelled());
+        assert!(abandoned.as_mut().poll(&mut context).is_pending());
+    }
+    token.cancel();
+    assert_eq!(counter.0.load(Ordering::Relaxed), 2);
+    assert!(first.poll(&mut context).is_ready());
+    assert!(second.poll(&mut context).is_ready());
+    assert!(
+        std::pin::pin!(token.cancelled())
+            .poll(&mut context)
+            .is_ready()
+    );
+}
