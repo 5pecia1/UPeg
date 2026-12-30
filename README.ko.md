@@ -71,17 +71,16 @@ CLI 자체 업데이트는 Linux x86_64/ARM64와 Apple Silicon macOS의 v0.7.15�
 CLI는 수동으로 갱신한다. `upeg`를 찾지 못하면
 셸 설정에 `export PATH="$HOME/.local/bin:$PATH"`를 추가하고 새 터미널을 연다.
 
-**데스크톱 창**을 사용하려면 [최신 릴리스](https://github.com/5pecia1/UPeg/releases/latest)에서
-universal macOS DMG 또는 Linux x86_64 `.deb` / `.rpm` / AppImage를 선택한다.
-v0.7.15는 v0.7.13처럼 Windows 패키지를 포함하지 않는다. Windows 사용자는
-[v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14)에서 CLI ZIP 또는
-데스크톱 MSIX를 내려받는다. MSIX는 서명되지 않아 일반 Windows 환경에서 설치가
-실패할 수 있다. [수동 설치 안내](docs/guides/installation.md#choose-a-download)를
-확인한다. CLI 설치 명령은 데스크톱 앱을 갱신하지 않는다.
+**데스크톱 앱**은 [최신 릴리스](https://github.com/5pecia1/UPeg/releases/latest)에서
+[플랫폼에 맞는 패키지](docs/guides/installation.md#choose-a-download)를 선택한다.
+Windows 패키지가 없는 릴리스라면 [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14)에서
+CLI ZIP 또는 데스크톱 MSIX를 내려받을 수 있다. MSIX는 서명되지 않아 일반 Windows
+환경에서 설치가 실패할 수 있다. CLI 설치 명령은 데스크톱 앱을 갱신하지 않는다.
 
-데스크톱 앱은 시작할 때 업데이트를 확인한다. v0.7.15에서는 Linux와 Intel 및
-Apple Silicon Mac의 **설정 → 업데이트 확인**에서도 확인할 수 있다. 지원되는
-macOS와 Linux 설치는 앱 안에서 갱신할 수 있으며 Windows에서는 릴리스 페이지를 연다.
+데스크톱 앱은 시작할 때 업데이트를 확인한다. v0.7.15부터 Linux와 Intel 및
+Apple Silicon Mac에서는 **설정 → 업데이트 확인**으로 직접 확인할 수도 있다.
+지원되는 macOS와 Linux 설치는 앱 안에서 갱신할 수 있다. Windows에서는 릴리스
+페이지를 연다.
 
 체크섬 확인, 수동 설치, 웹 배포 및 소스 빌드는
 [설치 가이드](docs/guides/installation.md)를 따른다.

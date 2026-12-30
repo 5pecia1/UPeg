@@ -243,7 +243,7 @@ def download_guide(document: dict) -> str:
     availability = []
     if full_profile_for_tag(tag) == 'linux-macos':
         availability = ['This release has packages for macOS and Linux.', '']
-    if tag == 'v0.7.15':
+    if tag in {'v0.7.15', 'v0.7.16'}:
         availability = [
             'This release has packages for macOS and Linux.',
             'For Windows, use the '

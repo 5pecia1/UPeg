@@ -77,18 +77,16 @@ If `upeg` is not on your
 `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration
 and open a new terminal.
 
-For a **desktop window**, choose a GUI package from the
-[latest release](https://github.com/5pecia1/UPeg/releases/latest): the universal
-macOS DMG or a Linux x86_64 `.deb` / `.rpm` / AppImage. v0.7.15, like
-v0.7.13, has no Windows packages. Windows users can download the CLI ZIP or
-desktop MSIX from [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
-The MSIX is unsigned and may fail to install on standard Windows. See the
-[manual installation steps](docs/guides/installation.md#choose-a-download).
-The CLI installer does not update the desktop app.
+For the **desktop app**, choose the [package for your platform](docs/guides/installation.md#choose-a-download)
+from the [latest release](https://github.com/5pecia1/UPeg/releases/latest). If
+the release has no Windows packages, you can download the CLI ZIP or desktop
+MSIX from [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14). The
+MSIX is unsigned and may fail to install on standard Windows. The CLI installer
+does not update the desktop app.
 
-The desktop app checks for updates at startup. In v0.7.15, **Settings → Check
-for updates** also checks on demand on Linux and both Intel and Apple Silicon
-Macs. Supported macOS and Linux installations offer in-app installation.
+The desktop app checks for updates at startup. Starting in v0.7.15, you can
+also choose **Settings → Check for updates** on Linux and on Intel and Apple
+Silicon Macs. Supported macOS and Linux installations offer in-app updates.
 Windows opens the release page.
 
 For checksum checks, manual installs, web deployment, or building from source,

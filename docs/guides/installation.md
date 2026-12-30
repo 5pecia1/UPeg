@@ -62,8 +62,9 @@ MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
 | Windows x86_64 | `upeg-v<version>-x86_64.msix` (see its signing limitation below) | `upeg-v<version>-x86_64-pc-windows-msvc.zip` |
 | Web deployment | `upeg-v<version>-web.tar.gz`, for site operators | Not a desktop or CLI installer |
 
-v0.7.15, like v0.7.13, does not include Windows packages. Download the Windows
-CLI ZIP or desktop MSIX from [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+Releases v0.7.13, v0.7.15 and v0.7.16 omit Windows packages.
+For those releases, download the Windows CLI ZIP or desktop MSIX from
+[v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
 The MSIX is unsigned and may not install on standard Windows.
 
 Download the selected package and its same-named `.sha256` file. You do not
@@ -200,9 +201,9 @@ for the package-signing requirements.
 
 ### Desktop updates
 
-The desktop app checks for a newer stable release at startup. In v0.7.15,
-choose **Settings → Check for updates** to check on demand on Linux and both
-Intel and Apple Silicon Macs. Open the update icon to review the version.
+The desktop app checks for a newer stable release at startup. Starting in
+v0.7.15, choose **Settings → Check for updates** to check on demand on Linux and
+both Intel and Apple Silicon Macs. Open the update icon to review the version.
 Selecting **Later** dismisses it. Updates start only after you approve them.
 
 - **macOS** verifies the signed, notarized DMG before replacing and reopening
@@ -213,7 +214,7 @@ Selecting **Later** dismisses it. Updates start only after you approve them.
   DEB with APT or RPM with DNF. The app relaunches after the install completes.
   Systems without the required update tools open the tagged release page.
 - **Windows** opens the tagged release page to download the installer manually.
-  The v0.7.15 page has no Windows package. Use v0.7.14 as described above.
+  If a release has no Windows package, use v0.7.14 as described above.
 
 ## Web deployment
 

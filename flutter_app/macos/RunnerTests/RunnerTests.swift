@@ -36,6 +36,11 @@ class RunnerTests: XCTestCase {
     guard waitUntil(timeout: 15, condition: {
       self.accessibilityContains(searchLabels, in: controller.view)
     }) else {
+      let firstChild = accessibilityChildren(of: controller.view).first as? NSObject
+      let childCount = firstChild.map { accessibilityChildren(of: $0).count } ?? 0
+      print("UPEG_SETTINGS_AX_DIAGNOSTIC frame=\(window.frame) " +
+            "semanticsEnabled=\(engine.value(forKey: "semanticsEnabled") ?? "unknown") " +
+            "flutterViewChildren=\(childCount)")
       XCTFail("The Flutter board Search control did not appear in the accessibility tree")
       return
     }
@@ -71,11 +76,15 @@ class RunnerTests: XCTestCase {
         return true
       }
     }
-    let childrenGetter = NSSelectorFromString("accessibilityChildren")
-    guard element.responds(to: childrenGetter),
-          let children = element.perform(childrenGetter)?.takeUnretainedValue() as? [Any]
-    else { return false }
-    return children.contains { accessibilityContains(labels, in: $0) }
+    return accessibilityChildren(of: element).contains {
+      accessibilityContains(labels, in: $0)
+    }
+  }
+
+  private func accessibilityChildren(of element: NSObject) -> [Any] {
+    let getter = NSSelectorFromString("accessibilityChildren")
+    guard element.responds(to: getter) else { return [] }
+    return element.perform(getter)?.takeUnretainedValue() as? [Any] ?? []
   }
 
   func testTrayIconNativeCallbackKeepsAppAlive() throws {
@@ -133,6 +142,81 @@ class RunnerTests: XCTestCase {
     XCTAssertTrue(window.isVisible, "restored Pegboard disappeared again")
     XCTAssertTrue(isFullWindow(window), "restored Pegboard lost its full window mode")
     XCTAssertTrue(statusItemVisible(), "tray icon or status button disappeared after restore")
+  }
+
+  // The two phases run in separate processes and share UserDefaults.
+  private let smokeSize = NSSize(width: 960, height: 640)
+  private let smokeSizeKey = "desktop_full_window_size"
+
+  private func requireDisposableVM() throws {
+    guard ProcessInfo.processInfo.environment["UPEG_DISPOSABLE_MACOS_VM"] == "1" else {
+      throw XCTSkip("Window size smoke requires a disposable VM")
+    }
+  }
+
+  private func readyWindow() throws -> NSWindow {
+    XCTAssertTrue(waitUntil(timeout: 45) {
+      guard let window = self.flutterWindow() else { return false }
+      return self.statusItemVisible() && window.isVisible && self.isFullWindow(window)
+    }, "The hosted app did not finish starting")
+    return try XCTUnwrap(flutterWindow())
+  }
+
+  private func savedSizeMatches(_ size: NSSize) -> Bool {
+    guard let value = UserDefaults.standard.string(forKey: smokeSizeKey),
+          let data = value.data(using: .utf8),
+          let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: NSNumber]
+    else { return false }
+    return abs((json["width"]?.doubleValue ?? 0) - Double(size.width)) < 1 &&
+      abs((json["height"]?.doubleValue ?? 0) - Double(size.height)) < 1
+  }
+
+  private func sizeSmokeMarker(_ name: String) throws -> URL {
+    let path = try XCTUnwrap(ProcessInfo.processInfo.environment["UPEG_WINDOW_SIZE_SMOKE_DIR"])
+    return URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent(name)
+  }
+
+  func testWindowSizePersistsBeforeRestart() throws {
+    try requireDisposableVM()
+    let window = try readyWindow()
+    // An intermediate size prevents an old preference from passing the test.
+    let intermediate = NSSize(width: 940, height: 620)
+    window.setFrame(NSRect(origin: window.frame.origin, size: intermediate), display: true)
+    guard waitUntil(timeout: 10, condition: { self.savedSizeMatches(intermediate) }) else {
+      XCTFail("The intermediate resized frame was not saved")
+      return
+    }
+    window.setFrame(NSRect(origin: window.frame.origin, size: smokeSize), display: true)
+    guard waitUntil(timeout: 10, condition: { self.savedSizeMatches(self.smokeSize) }) else {
+      XCTFail("The resized frame was not saved to UserDefaults")
+      return
+    }
+    XCTAssertEqual(window.frame.width, smokeSize.width, accuracy: 1)
+    XCTAssertEqual(window.frame.height, smokeSize.height, accuracy: 1)
+    print("UPEG_WINDOW_SIZE_WRITE frame=\(window.frame)")
+    try Data().write(to: sizeSmokeMarker("window-size-written"))
+  }
+
+  func testWindowSizeRestoresAfterRestart() throws {
+    try requireDisposableVM()
+    let window = try readyWindow()
+    let previousMarker = try sizeSmokeMarker("window-size-written")
+    guard FileManager.default.fileExists(atPath: previousMarker.path) else {
+      XCTFail("The previous process did not complete its resize phase")
+      return
+    }
+    guard waitUntil(timeout: 45, condition: {
+      abs(window.frame.width - self.smokeSize.width) < 1 &&
+        abs(window.frame.height - self.smokeSize.height) < 1
+    }) else {
+      XCTFail("The resized frame was not restored in the new app process: \(window.frame)")
+      return
+    }
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    XCTAssertEqual(window.frame.width, smokeSize.width, accuracy: 1)
+    XCTAssertEqual(window.frame.height, smokeSize.height, accuracy: 1)
+    print("UPEG_WINDOW_SIZE_READ frame=\(window.frame)")
+    try Data().write(to: sizeSmokeMarker("window-size-restored"))
   }
 
   private func isFullWindow(_ window: NSWindow) -> Bool {
