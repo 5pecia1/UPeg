@@ -2,8 +2,12 @@
 /// intercepted OS window-close (X) button.
 library;
 
-import 'package:flutter/services.dart' show MissingPluginException;
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'dart:ui' show AppExitResponse, AppExitType;
+
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart'
+    show MissingPluginException, ServicesBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart' show windowManager;
 
@@ -21,22 +25,39 @@ import 'package:upeg/src/state/last_outcome_provider.dart'
 /// which releases the OS instance lock. Tests pass a recording closure.
 typedef ShutdownFn = void Function();
 
-/// Window close hook. Defaults to `windowManager.destroy()`. Tests pass
-/// a recording closure so the platform channel never gets called.
+/// Application exit hook. Tests can replace the platform request.
 typedef CloseWindowFn = Future<void> Function();
 
 /// Default shutdown that delegates to the FRB lifecycle hook.
 void defaultAppShutdown() => frb_boot.shutdown();
 
-/// Default window close that delegates to `window_manager`. Lives at
-/// top-level so the tray and shortcut test harnesses can inject a
-/// recording double without ever touching the real platform channel.
-///
-/// `destroy()` — not `close()` — because the desktop shell installs
-/// [installWindowCloseIntercept] (`setPreventClose(true)`) to route the
-/// OS X button through the quit-confirm dialog. A confirmed quit must
-/// bypass that intercept; `close()` would only re-fire `onWindowClose`.
-Future<void> defaultCloseWindow() => windowManager.destroy();
+/// Exit after the caller has saved state and released the instance lock.
+Future<void> defaultCloseWindow() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
+    // A confirmed exit bypasses the window close interceptor.
+    await windowManager.destroy();
+    return;
+  }
+
+  // Unmap the GTK window before Flutter exits the application so the
+  // rendering widget isn't drawing during teardown.
+  try {
+    await windowManager.hide();
+    final response = await ServicesBinding.instance.exitApplication(
+      AppExitType.required,
+    );
+    if (response != AppExitResponse.exit) {
+      throw StateError('Linux did not accept the application exit request');
+    }
+  } on Object {
+    try {
+      await windowManager.show();
+    } on Object catch (error) {
+      debugPrint('upeg: restore window after failed exit: $error');
+    }
+    rethrow;
+  }
+}
 
 /// Run the Quit handler: release the instance lock via FRB, then close
 /// the OS window. Order matters: shutdown must run before the window

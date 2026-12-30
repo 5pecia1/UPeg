@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:upeg/src/platform/app_lifecycle.dart';
 import 'package:upeg/src/platform/desktop_update.dart';
 import 'package:upeg/src/state/desktop_update_provider.dart';
 
@@ -62,7 +64,9 @@ void main() {
               ),
               nativeUpdate: (_) {
                 calls++;
-                return gate.future;
+                return calls == 1
+                    ? gate.future
+                    : Future.value('openedDownloads');
               },
             ),
           ),
@@ -83,8 +87,153 @@ void main() {
       expect(state.failed, isTrue);
       expect(state.error, 'failure');
       expect(state.unread, isTrue);
+      expect(state.phase, DesktopUpdatePhase.failed);
+      expect(await notifier.perform(), DesktopUpdateAction.openedDownloads);
+      expect(calls, 2);
     },
   );
+  test('uses the native platform message without exception metadata', () async {
+    Future<String?> runWithMessage(String? message) async {
+      final container = _updateContainer(
+        service: DesktopUpdateService(
+          resolveLatest: () async => _availableRelease,
+          nativeUpdate: (_) async => throw PlatformException(
+            code: 'update_failed',
+            message: message,
+            details: 'runner details',
+          ),
+        ),
+        quit: () async {},
+      );
+      final notifier = container.read(desktopUpdateProvider.notifier);
+      await notifier.check('1.0.0');
+      expect(await notifier.perform(), isNull);
+      return container.read(desktopUpdateProvider).error;
+    }
+
+    expect(
+      await runWithMessage('Could not install the Linux update.'),
+      'Could not install the Linux update.',
+    );
+    expect(await runWithMessage('  \n  '), isNull);
+    expect(await runWithMessage(null), isNull);
+  });
+  test(
+    'should remain busy through a delayed restart and block duplicates',
+    () async {
+      final installer = Completer<String?>();
+      final quitting = Completer<void>();
+      var checks = 0;
+      var installs = 0;
+      var quits = 0;
+      final container = _updateContainer(
+        service: DesktopUpdateService(
+          resolveLatest: () async {
+            checks++;
+            return _availableRelease;
+          },
+          nativeUpdate: (_) {
+            installs++;
+            return installer.future;
+          },
+        ),
+        quit: () {
+          quits++;
+          return quitting.future;
+        },
+      );
+      final notifier = container.read(desktopUpdateProvider.notifier);
+      await notifier.check('1.0.0');
+
+      final updating = notifier.perform();
+      expect(
+        container.read(desktopUpdateProvider).phase,
+        DesktopUpdatePhase.preparing,
+      );
+      expect(container.read(desktopUpdateProvider).busy, isTrue);
+      expect(await notifier.perform(), isNull);
+      await notifier.checkManually();
+      expect(checks, 1);
+      expect(installs, 1);
+      expect(quits, 0);
+
+      installer.complete('installed');
+      await Future<void>.delayed(Duration.zero);
+      expect(quits, 1);
+      expect(
+        container.read(desktopUpdateProvider).phase,
+        DesktopUpdatePhase.restarting,
+      );
+      expect(container.read(desktopUpdateProvider).busy, isTrue);
+      expect(await notifier.perform(), isNull);
+      await notifier.checkManually();
+      expect(checks, 1);
+      expect(installs, 1);
+      expect(quits, 1);
+
+      quitting.complete();
+      expect(await updating, DesktopUpdateAction.installed);
+      expect(container.read(desktopUpdateProvider).busy, isFalse);
+    },
+  );
+
+  test('should retry only the restart after quitting fails', () async {
+    var installs = 0;
+    var quits = 0;
+    final container = _updateContainer(
+      service: DesktopUpdateService(
+        resolveLatest: () async => _availableRelease,
+        nativeUpdate: (_) async {
+          installs++;
+          return 'installed';
+        },
+      ),
+      quit: () async {
+        if (++quits == 1) throw StateError('window could not close');
+      },
+    );
+    final notifier = container.read(desktopUpdateProvider.notifier);
+    await notifier.check('1.0.0');
+
+    expect(await notifier.perform(), isNull);
+    final failed = container.read(desktopUpdateProvider);
+    expect(failed.phase, DesktopUpdatePhase.restartFailed);
+    expect(failed.busy, isFalse);
+    expect(failed.failed, isTrue);
+    expect(failed.error, contains('window could not close'));
+
+    expect(await notifier.perform(), DesktopUpdateAction.installed);
+    expect(installs, 1);
+    expect(quits, 2);
+    final state = container.read(desktopUpdateProvider);
+    expect(state.busy, isFalse);
+    expect(state.failed, isFalse);
+    expect(state.error, isNull);
+  });
+
+  test(
+    'should leave the app open when the native installer opens downloads',
+    () async {
+      var quits = 0;
+      final container = _updateContainer(
+        service: DesktopUpdateService(
+          resolveLatest: () async => _availableRelease,
+          nativeUpdate: (_) async => 'openedDownloads',
+        ),
+        quit: () async {
+          quits++;
+        },
+      );
+      final notifier = container.read(desktopUpdateProvider.notifier);
+      await notifier.check('1.0.0');
+
+      expect(await notifier.perform(), DesktopUpdateAction.openedDownloads);
+      expect(quits, 0);
+      expect(container.read(desktopUpdateProvider).busy, isFalse);
+      expect(container.read(desktopUpdateProvider).dismissed, isFalse);
+    },
+  );
+
   test(
     'should share a startup check with a manual check and surface a dismissed release',
     () async {
@@ -194,4 +343,23 @@ void main() {
     );
     await manual;
   });
+}
+
+final _availableRelease = Uri.parse(
+  'https://github.com/5pecia1/UPeg/releases/tag/v2.0.0',
+);
+
+ProviderContainer _updateContainer({
+  required DesktopUpdateService service,
+  required QuitAppFn quit,
+}) {
+  final container = ProviderContainer(
+    overrides: [
+      desktopUpdateServiceProvider.overrideWithValue(service),
+      quitAppProvider.overrideWithValue(quit),
+      updateDismissalReaderProvider.overrideWithValue(() async => null),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
 }

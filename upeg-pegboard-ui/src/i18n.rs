@@ -16,6 +16,7 @@
 //! `Locale` into [`t`] / [`t_args`]. This crate is Signal-free on purpose.
 
 mod board_guidance;
+mod desktop_update;
 mod directory;
 mod media;
 mod readiness;
@@ -49,6 +50,7 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
         Locale::En => EN
             .get(key)
             .or_else(|| directory::EN.get(key))
+            .or_else(|| desktop_update::EN.get(key))
             .or_else(|| surface_io::EN.get(key))
             .or_else(|| board_guidance::EN.get(key))
             .or_else(|| media::EN.get(key))
@@ -57,6 +59,7 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
         Locale::Ko => KO
             .get(key)
             .or_else(|| directory::KO.get(key))
+            .or_else(|| desktop_update::KO.get(key))
             .or_else(|| surface_io::KO.get(key))
             .or_else(|| board_guidance::KO.get(key))
             .or_else(|| media::KO.get(key))
@@ -185,20 +188,6 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.status.pinned_suffix"  => " · {pinned}/{total} pinned",
     "desktop.status.project_global" => "global",
     "desktop.status.project" => "project {name}",
-    "desktop.update.check" => "Check for updates",
-    "desktop.update.installed" => "Installed version: {version}",
-    "desktop.update.checking" => "Checking for updates…",
-    "desktop.update.up_to_date" => "You are up to date.",
-    "desktop.update.check_failed" => "Could not check for updates. Try again.",
-    "desktop.update.available" => "Update available",
-    "desktop.update.title" => "Update available: v{version}",
-    "desktop.update.message" => "Install and restart? If automatic installation is unavailable, the official release page will open.",
-    "desktop.update.windows_message" => "Open the official release page to download the Windows update. Windows requires a trusted package signature.",
-    "desktop.update.approve" => "Install and restart",
-    "desktop.update.open_download" => "Open download page",
-    "desktop.update.later" => "Later",
-    "desktop.update.busy" => "Preparing update…",
-    "desktop.update.failed" => "The update could not be started. Please try again.",
     "desktop.status.network_off" => "MCP/HTTP: off",
     "desktop.status.network_loopback" => "MCP/HTTP: local",
     "desktop.status.network_non_loopback" => "MCP/HTTP: non-local possible",
@@ -663,20 +652,6 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.status.pinned_suffix"  => " · {pinned}/{total} 핀됨",
     "desktop.status.project_global" => "전역",
     "desktop.status.project" => "프로젝트 {name}",
-    "desktop.update.check" => "업데이트 확인",
-    "desktop.update.installed" => "설치된 버전: {version}",
-    "desktop.update.checking" => "업데이트 확인 중…",
-    "desktop.update.up_to_date" => "최신 버전을 사용 중입니다.",
-    "desktop.update.check_failed" => "업데이트를 확인하지 못했습니다. 다시 시도해 주세요.",
-    "desktop.update.available" => "업데이트 사용 가능",
-    "desktop.update.title" => "업데이트 사용 가능: v{version}",
-    "desktop.update.message" => "설치 후 다시 시작할까요? 자동 설치를 사용할 수 없으면 공식 릴리스 페이지가 열립니다.",
-    "desktop.update.windows_message" => "Windows 업데이트를 다운로드할 공식 릴리스 페이지를 엽니다. Windows에는 신뢰할 수 있는 패키지 서명이 필요합니다.",
-    "desktop.update.approve" => "설치 후 재시작",
-    "desktop.update.open_download" => "다운로드 페이지 열기",
-    "desktop.update.later" => "나중에",
-    "desktop.update.busy" => "업데이트 준비 중…",
-    "desktop.update.failed" => "업데이트를 시작하지 못했습니다. 다시 시도해 주세요.",
     "desktop.status.network_off" => "MCP/HTTP: 꺼짐",
     "desktop.status.network_loopback" => "MCP/HTTP: 로컬 전용",
     "desktop.status.network_non_loopback" => "MCP/HTTP: 외부 주소 가능",

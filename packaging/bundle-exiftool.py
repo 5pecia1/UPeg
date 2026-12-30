@@ -23,6 +23,7 @@ EXIFTOOL_ZIP = f'exiftool-{VERSION}_64.zip'
 PERL = 'perl-5.42.2'
 PERL_TAR = PERL + '.tar.xz'
 SOURCEFORGE = 'https://downloads.sourceforge.net/project/exiftool/'
+EXIFTOOL_ARCHIVE = 'https://distfiles.macports.org/perl5/'
 CPAN = 'https://www.cpan.org/src/5.0/'
 # Published checksums: https://exiftool.org/checksums-13.64.txt
 # and https://www.cpan.org/src/5.0/perl-5.42.2.tar.xz.sha256.txt.
@@ -53,12 +54,20 @@ def download(name):
     if not archive.is_file():
         with tempfile.TemporaryDirectory(dir=CACHE) as staging:
             temp = Path(staging) / name
-            subprocess.run([
-                'curl', '--fail', '--silent', '--show-error', '--location',
-                '--proto', '=https', '--proto-redir', '=https', '--retry', '3',
-                '--connect-timeout', '15', '--max-time', '300',
-                '--output', str(temp), base + name,
-            ], check=True)
+            sources = (base, EXIFTOOL_ARCHIVE) if name == EXIFTOOL_TAR else (base,)
+            for index, source in enumerate(sources):
+                try:
+                    subprocess.run([
+                        'curl', '--fail', '--silent', '--show-error', '--location',
+                        '--proto', '=https', '--proto-redir', '=https', '--retry', '3',
+                        '--connect-timeout', '15', '--max-time', '300',
+                        '--output', str(temp), source + name,
+                    ], check=True)
+                    break
+                except subprocess.CalledProcessError:
+                    if index == len(sources) - 1:
+                        raise
+                    temp.unlink(missing_ok=True)
             if sha256(temp.read_bytes()).hexdigest() != digest:
                 raise RuntimeError(f'{name} does not match the pinned SHA-256')
             temp.replace(archive)

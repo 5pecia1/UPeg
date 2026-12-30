@@ -242,14 +242,14 @@ def download_guide(document: dict) -> str:
         archive_instructions = 'For Windows or a manual installation of this release, use the CLI archive below.'
     availability = []
     if full_profile_for_tag(tag) == 'linux-macos':
-        availability = ['This release has packages for macOS and Linux.', '']
-    if tag in {'v0.7.15', 'v0.7.16', 'v0.7.17'}:
-        availability = [
-            'This release has packages for macOS and Linux.',
-            'For Windows, use the '
-            '[v0.7.14 downloads](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).',
-            '',
-        ]
+        availability.append('This release has packages for macOS and Linux.')
+        # Keep the original guide for the release preceding the Windows fallback.
+        if tag != 'v0.7.13':
+            availability.append(
+                'For Windows, use the '
+                '[v0.7.14 downloads](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).'
+            )
+        availability.append('')
 
     def table(rows: tuple) -> list[str]:
         lines = ['| Platform | Download | SHA-256 |', '| --- | --- | --- |']

@@ -9,6 +9,7 @@ fn every_english_key_has_a_korean_translation() {
     let missing: Vec<&str> = EN
         .keys()
         .chain(directory::EN.keys())
+        .chain(desktop_update::EN.keys())
         .chain(surface_io::EN.keys())
         .chain(board_guidance::EN.keys())
         .chain(media::EN.keys())
@@ -28,6 +29,7 @@ fn there_are_no_orphan_korean_keys() {
     let orphans: Vec<&str> = KO
         .keys()
         .chain(directory::KO.keys().filter(|key| !key.starts_with("tool.")))
+        .chain(desktop_update::KO.keys())
         .chain(surface_io::KO.keys())
         .chain(board_guidance::KO.keys())
         .chain(media::KO.keys())

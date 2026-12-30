@@ -5,8 +5,9 @@ These native packages include the unmodified ExifTool program by Phil Harvey.
 ExifTool is available under the Perl Artistic License or the GNU GPL.
 UPeg redistributes ExifTool under the Perl Artistic License. The full license
 text is in Artistic. The complete standard source distribution, including the
-original instructions, is available at:
-https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.64.tar.gz/download
+original instructions, is archived at
+https://distfiles.macports.org/perl5/Image-ExifTool-13.64.tar.gz
+The original ExifTool project is available at https://exiftool.org/
 ExifTool's original component-specific attributions are retained in its
 modules. Image/ExifTool/BZZ.pm records the origin of the DjVu BZZ decoder
 and the author's permission to distribute the translation under Perl terms.

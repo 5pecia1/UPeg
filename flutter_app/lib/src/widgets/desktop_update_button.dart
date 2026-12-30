@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
-import 'package:upeg/src/platform/app_lifecycle.dart';
 import 'package:upeg/src/platform/desktop_update.dart';
 import 'package:upeg/src/state/desktop_update_provider.dart';
 import 'package:upeg/src/widgets/notification_results_dialog.dart'
@@ -57,7 +58,8 @@ class _DesktopUpdateDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final update = ref.watch(desktopUpdateProvider);
     final windows = defaultTargetPlatform == TargetPlatform.windows;
-    if (update.version == null) {
+    final version = update.version;
+    if (version == null) {
       return AlertDialog(
         content: Text(t(ref, 'desktop.update.up_to_date')),
         actions: [
@@ -68,57 +70,85 @@ class _DesktopUpdateDialog extends ConsumerWidget {
         ],
       );
     }
+    final colors = Theme.of(context).colorScheme;
+    final message = switch (update.phase) {
+      DesktopUpdatePhase.idle when update.checking => 'desktop.update.checking',
+      DesktopUpdatePhase.idle when windows => 'desktop.update.windows_message',
+      DesktopUpdatePhase.idle => 'desktop.update.message',
+      DesktopUpdatePhase.preparing when windows => 'desktop.update.opening',
+      DesktopUpdatePhase.preparing => 'desktop.update.busy',
+      DesktopUpdatePhase.restarting => 'desktop.update.restarting',
+      DesktopUpdatePhase.failed => 'desktop.update.failed',
+      DesktopUpdatePhase.restartFailed => 'desktop.update.restart_failed',
+    };
+    final messageText =
+        t(ref, message) +
+        (update.failed && update.error != null ? '\n\n${update.error}' : '');
     return PopScope(
       canPop: !update.busy,
       child: AlertDialog(
         title: Text(
-          t(ref, 'desktop.update.title', {'version': update.version ?? ''}),
-        ),
-        content: Text(
           t(
-                ref,
-                update.busy
-                    ? 'desktop.update.busy'
-                    : update.checking
-                    ? 'desktop.update.checking'
-                    : update.failed
-                    ? 'desktop.update.failed'
-                    : windows
-                    ? 'desktop.update.windows_message'
-                    : 'desktop.update.message',
-              ) +
-              (update.failed && update.error != null
-                  ? '\n\n${update.error}'
-                  : ''),
+            ref,
+            update.busy && !windows
+                ? 'desktop.update.progress_title'
+                : 'desktop.update.title',
+            {'version': version},
+          ),
+        ),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(liveRegion: true, child: Text(messageText)),
+                if (update.busy) ...[
+                  const SizedBox(height: 16),
+                  ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      minHeight: 6,
+                      borderRadius: BorderRadius.circular(3),
+                      color: colors.primary,
+                      backgroundColor: colors.onSurface.withValues(alpha: 0.12),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: update.busy
                 ? null
                 : () {
-                    ref.read(desktopUpdateProvider.notifier).dismiss();
+                    unawaited(
+                      ref.read(desktopUpdateProvider.notifier).dismiss(),
+                    );
                     Navigator.of(context).pop();
                   },
             child: Text(t(ref, 'desktop.update.later')),
           ),
           FilledButton(
-            onPressed: update.busy || update.checking || update.version == null
+            onPressed: update.busy || update.checking
                 ? null
                 : () async {
-                    final quit = ref.read(quitAppProvider);
                     final notifier = ref.read(desktopUpdateProvider.notifier);
                     final result = await notifier.perform();
-                    if (result == DesktopUpdateAction.installed) {
-                      await quit();
-                    } else if (result == DesktopUpdateAction.openedDownloads) {
-                      if (context.mounted) await notifier.dismiss();
-                      if (context.mounted) Navigator.of(context).pop();
+                    if (result == DesktopUpdateAction.openedDownloads &&
+                        context.mounted) {
+                      unawaited(notifier.dismiss());
+                      Navigator.of(context).pop();
                     }
                   },
             child: Text(
               t(
                 ref,
-                windows
+                update.phase == DesktopUpdatePhase.restartFailed
+                    ? 'desktop.update.retry_restart'
+                    : windows
                     ? 'desktop.update.open_download'
                     : 'desktop.update.approve',
               ),
