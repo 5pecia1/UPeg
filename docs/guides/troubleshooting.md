@@ -145,6 +145,12 @@ zsh needs the file in a directory that's in `fpath` before `compinit` runs.
 
 ## Desktop launch and window behavior
 
+On macOS, Windows and Linux, upeg remembers the size of the Pegboard window
+when you restart the app or return from popup mode. The default size is
+1280 × 800. The popup opens at 400 × 500. Maximizing the window or entering
+full screen leaves the saved size unchanged. Your system controls window
+placement.
+
 On macOS, the release `.app` includes its app icon and menu bar icon. Use
 a current local release build or the app from a current DMG if an older build
 shows the wrong icon. No separate icon registration step is needed. The app

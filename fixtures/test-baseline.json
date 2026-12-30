@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T00:03:41Z",
+  "generatedAt": "2026-12-30T00:48:46Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -26769,7 +26769,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1669,
+      "total": 1683,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -37595,6 +37595,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should finish in the requested mode when a native resize is delayed",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should finish in the requested mode when a native resize is delayed"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should flush a pending resize when the OS requests exit",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should flush a pending resize when the OS requests exit"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should focus the inline pin on field pointer entry",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37676,6 +37690,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should keep static when the native motion query stalls"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should keep the original size when the saved window is clamped (variant: TargetPlatform.macOS)",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep the original size when the saved window is clamped (variant: TargetPlatform.macOS)"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37791,6 +37812,27 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should preserve the stored size when isFullScreen",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should preserve the stored size when isFullScreen"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should preserve the stored size when isMaximized",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should preserve the stored size when isMaximized"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should preserve the stored size when isMinimized",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should preserve the stored size when isMinimized"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should preserve tool-authored error messages across locale changes",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37847,6 +37889,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should remember a normal resize immediately before maximizing",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should remember a normal resize immediately before maximizing"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should remember the final resize when switching to popup",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should remember the final resize when switching to popup"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should report a failed placement without saving drafts into an absent pin",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37872,6 +37928,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should restore invalid numeric text as an editable draft"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should restore the stored size when starting in full mode",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should restore the stored size when starting in full mode"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37910,10 +37973,24 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should save continuous resize events after a pause",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should save continuous resize events after a pause"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should save pending draft when native app exit is requested",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should save pending draft when native app exit is requested"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should save the size when a resize finishes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should save the size when a resize finishes"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38026,6 +38103,27 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should update field presentation while retaining keys and values when locale changes"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should use Linux display sizes directly on scaled displays (variant: TargetPlatform.linux)",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should use Linux display sizes directly on scaled displays (variant: TargetPlatform.linux)"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should use the default size when preferences are corrupt",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should use the default size when preferences are corrupt"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should use the default size when preferences are unavailable",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should use the default size when preferences are unavailable"
         },
         {
           "className": "showSettingsOverlay",
