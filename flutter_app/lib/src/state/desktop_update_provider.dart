@@ -1,13 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:upeg/src/platform/app_lifecycle.dart' show quitAppProvider;
 import 'package:upeg/src/platform/desktop_update.dart';
 import 'package:upeg/src/platform/update_dismissal.dart';
+
+enum DesktopUpdatePhase { idle, preparing, restarting, failed, restartFailed }
 
 class DesktopUpdateState {
   const DesktopUpdateState({
     this.version,
     this.dismissed = false,
-    this.busy = false,
-    this.failed = false,
+    this.phase = DesktopUpdatePhase.idle,
     this.error,
     this.currentVersion,
     this.checking = false,
@@ -15,18 +18,22 @@ class DesktopUpdateState {
   });
   final String? version;
   final bool dismissed;
-  final bool busy;
-  final bool failed;
+  final DesktopUpdatePhase phase;
   final String? error;
   final String? currentVersion;
   final bool checking;
   final UpdateCheckStatus? checkStatus;
+  bool get busy =>
+      phase == DesktopUpdatePhase.preparing ||
+      phase == DesktopUpdatePhase.restarting;
+  bool get failed =>
+      phase == DesktopUpdatePhase.failed ||
+      phase == DesktopUpdatePhase.restartFailed;
   bool get unread => version != null && !dismissed;
   DesktopUpdateState copyWith({
     String? version,
     bool? dismissed,
-    bool? busy,
-    bool? failed,
+    DesktopUpdatePhase? phase,
     String? error,
     String? currentVersion,
     bool? checking,
@@ -35,9 +42,8 @@ class DesktopUpdateState {
   }) => DesktopUpdateState(
     version: clearVersion ? null : version ?? this.version,
     dismissed: dismissed ?? this.dismissed,
-    busy: busy ?? this.busy,
-    failed: failed ?? this.failed,
-    error: error,
+    phase: phase ?? this.phase,
+    error: error ?? (phase == null ? this.error : null),
     currentVersion: currentVersion ?? this.currentVersion,
     checking: checking ?? this.checking,
     checkStatus: checkStatus ?? this.checkStatus,
@@ -97,8 +103,13 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdateState> {
 
   Future<void> checkManually() async {
     final current = state.currentVersion;
-    if (current == null || state.checking || state.busy) return;
-    state = state.copyWith(checking: true, failed: false);
+    if (current == null ||
+        state.checking ||
+        state.busy ||
+        state.phase == DesktopUpdatePhase.restartFailed) {
+      return;
+    }
+    state = state.copyWith(checking: true, phase: DesktopUpdatePhase.idle);
     final result = await _check(current);
     if (!ref.mounted) return;
     state = state.copyWith(
@@ -124,22 +135,50 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdateState> {
   Future<DesktopUpdateAction?> perform() async {
     final version = state.version;
     if (version == null || state.busy || state.checking) return null;
-    state = state.copyWith(busy: true, failed: false);
+    if (state.phase == DesktopUpdatePhase.restartFailed) return _restart();
+
+    state = state.copyWith(phase: DesktopUpdatePhase.preparing);
     try {
       final result = await ref
           .read(desktopUpdateServiceProvider)
           .perform(version);
-      if (ref.mounted) state = state.copyWith(busy: false);
+      if (!ref.mounted) return result;
+      if (result == DesktopUpdateAction.installed) return _restart();
+      state = state.copyWith(phase: DesktopUpdatePhase.idle);
       return result;
-    } on Exception catch (error) {
+    } on Object catch (error) {
       if (ref.mounted) {
         state = state.copyWith(
-          busy: false,
-          failed: true,
-          error: error.toString(),
+          phase: DesktopUpdatePhase.failed,
+          error: _desktopUpdateErrorMessage(error),
         );
       }
       return null;
     }
   }
+
+  Future<DesktopUpdateAction?> _restart() async {
+    state = state.copyWith(phase: DesktopUpdatePhase.restarting);
+    try {
+      await ref.read(quitAppProvider)();
+      if (ref.mounted) state = state.copyWith(phase: DesktopUpdatePhase.idle);
+      return DesktopUpdateAction.installed;
+    } on Object catch (error) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          phase: DesktopUpdatePhase.restartFailed,
+          error: _desktopUpdateErrorMessage(error),
+        );
+      }
+      return null;
+    }
+  }
+}
+
+String? _desktopUpdateErrorMessage(Object error) {
+  if (error is PlatformException) {
+    final message = error.message?.trim();
+    return message == null || message.isEmpty ? null : message;
+  }
+  return error.toString();
 }

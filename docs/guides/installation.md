@@ -62,7 +62,7 @@ MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
 | Windows x86_64 | `upeg-v<version>-x86_64.msix` (see its signing limitation below) | `upeg-v<version>-x86_64-pc-windows-msvc.zip` |
 | Web deployment | `upeg-v<version>-web.tar.gz`, for site operators | Not a desktop or CLI installer |
 
-Releases v0.7.13, v0.7.15 and v0.7.17 omit Windows packages.
+Releases v0.7.13, v0.7.15, v0.7.17 and v0.7.18 omit Windows packages.
 For those releases, download the Windows CLI ZIP or desktop MSIX from
 [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
 The MSIX is unsigned and may not install on standard Windows.
@@ -183,10 +183,11 @@ and link `/usr/bin/upeg-app`. Launch it from the application menu or run
 rpm over a local source build, remove that build's desktop-entry override at
 `~/.local/share/applications/io.github._5pecia1.upeg.desktop`.
 
-The v0.7.17 DEB and RPM packages restrict write permissions on packaged files
-and directories. A regular upgrade can leave existing directory permissions
-unchanged. If you installed a v0.7.15 or earlier DEB, ask an administrator to
-review permissions on `/opt/upeg` and arrange a clean reinstall if needed.
+Starting with v0.7.17, DEB and RPM packages restrict write permissions on
+packaged files and directories. A regular upgrade can leave existing directory
+permissions unchanged. If you installed a v0.7.15 or earlier DEB, ask an
+administrator to review permissions on `/opt/upeg` and arrange a clean reinstall
+if needed.
 
 The Linux file chooser uses Zenity, KDialog, or Qarma, depending on your
 desktop. If the chooser is unavailable, drag a file from your file manager
@@ -210,13 +211,17 @@ The desktop app checks for a newer stable release at startup. Starting in
 v0.7.15, choose **Settings → Check for updates** to check on demand on Linux and
 both Intel and Apple Silicon Macs. Open the update icon to review the version.
 Selecting **Later** dismisses it. Updates start only after you approve them.
+Starting in v0.7.18, after approval, the dialog shows an indeterminate progress
+bar and the current preparation, download-page, or restart status. It does not
+show a percentage.
 
 - **macOS** verifies the signed, notarized DMG before replacing and reopening
   a writable, signed installation. Other installs open the tagged release page.
 - **Linux** verifies the matching release asset against its SHA-256 checksum.
   UPeg replaces a writable, user-owned AppImage in place. For a system
   installation it asks for administrator approval and installs the matching
-  DEB with APT or RPM with DNF. The app relaunches after the install completes.
+  DEB with APT or RPM with DNF. Once installation completes, UPeg requests a
+  native Linux application exit, then the updater relaunches it.
   Systems without the required update tools open the tagged release page.
 - **Windows** opens the tagged release page to download the installer manually.
   If a release has no Windows package, use v0.7.14 as described above.

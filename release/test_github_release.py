@@ -93,10 +93,11 @@ class FakeClient:
 
 class PublicToolkitVersionTest(unittest.TestCase):
     def test_reduced_profiles_are_exact_tag_only_and_omit_windows(self):
-        reduced = {'v0.7.13', 'v0.7.15', 'v0.7.16', 'v0.7.17'}
+        reduced = {'v0.7.13', 'v0.7.15', 'v0.7.16', 'v0.7.17', 'v0.7.18'}
         for tag in ('v0.7.12', 'v0.7.13', 'v0.7.13+build.1', 'v0.7.14',
                     'v0.7.15', 'v0.7.15+build.1', 'v0.7.16',
-                    'v0.7.16+build.1', 'v0.7.17', 'v0.7.17+build.1', 'v0.7.18'):
+                    'v0.7.16+build.1', 'v0.7.17', 'v0.7.17+build.1', 'v0.7.18',
+                    'v0.7.18+build.1', 'v0.7.19'):
             with self.subTest(tag=tag):
                 windows = tag not in reduced
                 self.assertEqual(full_profile_for_tag(tag), 'full' if windows else 'linux-macos')
@@ -124,7 +125,7 @@ class PublicToolkitVersionTest(unittest.TestCase):
         self.assertNotIn('Windows', body)
 
     def test_reduced_download_guides_link_windows_users_to_the_previous_full_release(self):
-        for tag in ('v0.7.15', 'v0.7.16', 'v0.7.17'):
+        for tag in ('v0.7.15', 'v0.7.16', 'v0.7.17', 'v0.7.18'):
             with self.subTest(tag=tag):
                 files = profile_files(tag[1:], tag, 'public', True)
                 body = download_guide({'tag': tag, 'version': tag[1:],

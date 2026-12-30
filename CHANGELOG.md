@@ -4,6 +4,14 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.18
+
+- Show a progress bar while an update is being prepared and while UPeg restarts.
+  A failed restart can be retried without downloading again.
+- This release includes Linux, macOS and web packages and no Windows packages.
+  Download the Windows CLI ZIP or unsigned desktop MSIX from
+  [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+
 ## v0.7.17
 
 - Restore the regular Pegboard window size after an app restart or when

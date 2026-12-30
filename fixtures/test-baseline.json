@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T00:48:46Z",
+  "generatedAt": "2026-12-30T19:00:23Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -26769,7 +26769,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1683,
+      "total": 1692,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -26777,6 +26777,13 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
           "fullName": "should allow retry after a failed operation and prevent duplicate work"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "should leave the app open when the native installer opens downloads",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "should leave the app open when the native installer opens downloads"
         },
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -26801,10 +26808,31 @@
         },
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "should remain busy through a delayed restart and block duplicates",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "should remain busy through a delayed restart and block duplicates"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "should retry only the restart after quitting fails",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "should retry only the restart after quitting fails"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
           "methodName": "should share a startup check with a manual check and surface a dismissed release",
           "status": "passed",
           "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
           "fullName": "should share a startup check with a manual check and surface a dismissed release"
+        },
+        {
+          "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "methodName": "uses the native platform message without exception metadata",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
+          "fullName": "uses the native platform message without exception metadata"
         },
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_test.dart",
@@ -31782,6 +31810,27 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/widget_tests/tray_platform_test.dart",
           "fullName": "isTraySupported::isTraySupported_returns_the_support_flag_matching_the_target"
+        },
+        {
+          "className": "defaultCloseWindow",
+          "methodName": "should keep the window plugin exit on macOS and Windows",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/tray_quit_test.dart",
+          "fullName": "defaultCloseWindow::should keep the window plugin exit on macOS and Windows"
+        },
+        {
+          "className": "defaultCloseWindow",
+          "methodName": "should report a cancelled Linux exit response",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/tray_quit_test.dart",
+          "fullName": "defaultCloseWindow::should report a cancelled Linux exit response"
+        },
+        {
+          "className": "defaultCloseWindow",
+          "methodName": "should request Flutter application exit on Linux",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/tray_quit_test.dart",
+          "fullName": "defaultCloseWindow::should request Flutter application exit on Linux"
         },
         {
           "className": "dispatchTrayCommand quit",
@@ -37483,6 +37532,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should allow retry after installation and restart errors",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should allow retry after installation and restart errors"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should allow unchecked credential PATH readiness to run",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38250,6 +38306,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "showSettingsOverlay::should open approval for a newer version without installing"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "should reopen restart failure from settings",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should reopen restart failure from settings"
         },
         {
           "className": "showSettingsOverlay",

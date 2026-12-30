@@ -9,6 +9,8 @@ import 'package:upeg/src/platform/desktop_update.dart';
 import 'package:upeg/src/platform/tray.dart';
 import 'package:upeg/src/rust/api/i18n.dart';
 import 'package:upeg/src/state/desktop_update_provider.dart';
+import 'package:upeg/src/state/accent.dart';
+import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/widgets/desktop_update_button.dart';
 
@@ -30,6 +32,44 @@ class _UpdateDialogRobot {
       isNull,
     );
   }
+
+  void expectProgress(String status) {
+    expect(find.text(status), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<TextButton>(find.byType(TextButton)).onPressed,
+      isNull,
+    );
+    expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isFalse);
+  }
+
+  void expectAmberProgressStyle() {
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    final context = tester.element(find.byType(LinearProgressIndicator));
+    final colors = Theme.of(context).colorScheme;
+    expect(MediaQuery.textScalerOf(context).scale(10), 14);
+    expect(progress.value, isNull);
+    expect(progress.color, colors.primary);
+    expect(progress.backgroundColor, colors.onSurface.withValues(alpha: 0.12));
+    expect(progress.color, isNot(progress.backgroundColor));
+    expect(progress.minHeight, 6);
+  }
+
+  void expectNoProgress() =>
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+  Future<void> tapLabel(String label) async {
+    await tester.tap(find.text(label));
+    await tester.pump();
+  }
+
+  void expectLabel(String label) => expect(find.text(label), findsOneWidget);
 
   void expectCurrent() {
     expect(find.text('desktop.update.up_to_date'), findsOneWidget);
@@ -123,9 +163,16 @@ void main() {
     'approval runs once, blocks duplicate dialogs, and quits after install',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      tester.view.physicalSize = const Size(400, 500);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
       final gate = Completer<String?>();
       var calls = 0;
       var quits = 0;
+      final quitGate = Completer<void>();
       final container = ProviderContainer(
         overrides: [
           localeProvider.overrideWithValue(LocaleDto.en),
@@ -148,6 +195,7 @@ void main() {
           ),
           quitAppProvider.overrideWithValue(() async {
             quits++;
+            await quitGate.future;
           }),
         ],
       );
@@ -156,21 +204,39 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: Scaffold(body: DesktopUpdateButton())),
+          child: MaterialApp(
+            theme: UpegTheme.forAccent(
+              Accent.amber,
+              brightness: Brightness.light,
+            ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.4)),
+              child: child!,
+            ),
+            home: const Scaffold(body: DesktopUpdateButton()),
+          ),
         ),
       );
       await tester.tap(find.byType(IconButton));
       await tester.pumpAndSettle();
+      final robot = _UpdateDialogRobot(tester);
+      robot.expectNoProgress();
       await tester.tap(find.text('desktop.update.approve'));
       await tester.pump();
       expect(calls, 1);
-      expect(find.text('desktop.update.busy'), findsOneWidget);
+      robot.expectProgress('desktop.update.busy');
+      robot.expectAmberProgressStyle();
       final context = tester.element(find.byType(DesktopUpdateButton));
       await showDesktopUpdateDialog(context);
       expect(find.byType(AlertDialog), findsOneWidget);
       gate.complete('installed');
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(quits, 1);
+      robot.expectProgress('desktop.update.restarting');
+      quitGate.complete();
+      await tester.pumpAndSettle();
       Navigator.of(tester.element(find.byType(AlertDialog))).pop();
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
@@ -179,11 +245,71 @@ void main() {
     },
   );
 
+  testWidgets('should allow retry after installation and restart errors', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    var installs = 0;
+    var quits = 0;
+    final container = ProviderContainer(
+      overrides: [
+        localeProvider.overrideWithValue(LocaleDto.en),
+        i18nTranslateOverride.overrideWithValue((key, _) => key),
+        i18nTranslateArgsOverride.overrideWithValue(
+          (key, _, keys, values) => key,
+        ),
+        updateDismissalReaderProvider.overrideWithValue(() async => null),
+        desktopUpdateServiceProvider.overrideWithValue(
+          DesktopUpdateService(
+            platform: TargetPlatform.linux,
+            resolveLatest: () async => Uri.parse(
+              'https://github.com/5pecia1/UPeg/releases/tag/v2.0.0',
+            ),
+            nativeUpdate: (_) async {
+              installs++;
+              if (installs == 1) throw const DesktopUpdateException('offline');
+              return 'installed';
+            },
+          ),
+        ),
+        quitAppProvider.overrideWithValue(() async {
+          quits++;
+          if (quits == 1) throw StateError('restart failed');
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(desktopUpdateProvider.notifier).check('1.0.0');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Scaffold(body: DesktopUpdateButton())),
+      ),
+    );
+    final robot = _UpdateDialogRobot(tester);
+    await robot.openFromButton();
+    await robot.tapLabel('desktop.update.approve');
+    robot.expectNoProgress();
+    robot.expectLabel('desktop.update.failed\n\noffline');
+    await robot.tapLabel('desktop.update.approve');
+    robot.expectNoProgress();
+    robot.expectLabel('desktop.update.retry_restart');
+    await robot.tapLabel('desktop.update.retry_restart');
+    expect(installs, 2);
+    expect(quits, 2);
+    Navigator.of(tester.element(find.byType(AlertDialog))).pop();
+    await tester.pumpAndSettle();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('Later dismisses without download, Windows approval opens page', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     var opens = 0;
+    final openGate = Completer<bool>();
+    final dismissGate = Completer<void>();
+    var dismissCalls = 0;
     String? dismissed;
     final container = ProviderContainer(
       overrides: [
@@ -195,6 +321,8 @@ void main() {
         updateDismissalReaderProvider.overrideWithValue(() async => null),
         updateDismissalWriterProvider.overrideWithValue((value) async {
           dismissed = value;
+          dismissCalls++;
+          await dismissGate.future;
         }),
         desktopUpdateServiceProvider.overrideWithValue(
           DesktopUpdateService(
@@ -204,7 +332,7 @@ void main() {
             ),
             openUrl: (_) async {
               opens++;
-              return true;
+              return openGate.future;
             },
           ),
         ),
@@ -227,8 +355,19 @@ void main() {
     await tester.tap(find.byType(IconButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('desktop.update.open_download'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    final robot = _UpdateDialogRobot(tester);
+    robot.expectProgress('desktop.update.opening');
+    await showDesktopUpdateDialog(robot.context);
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(opens, 1);
+    openGate.complete(true);
+    await tester.pumpAndSettle();
+    robot.expectNoDialog();
+    expect(dismissCalls, 2);
+    expect(opens, 1);
+    dismissGate.complete();
+    await tester.pump();
     debugDefaultTargetPlatformOverride = null;
   });
 

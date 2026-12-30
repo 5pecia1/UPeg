@@ -264,7 +264,10 @@ class _UpdateSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final update = ref.watch(desktopUpdateProvider);
     final tokens = context.upeg;
-    final status = update.checking
+    final retryRestart = update.phase == DesktopUpdatePhase.restartFailed;
+    final status = retryRestart
+        ? 'desktop.update.restart_failed'
+        : update.checking
         ? 'desktop.update.checking'
         : switch (update.checkStatus) {
             UpdateCheckStatus.upToDate => 'desktop.update.up_to_date',
@@ -299,9 +302,15 @@ class _UpdateSettings extends ConsumerWidget {
               ),
             ),
             onPressed:
-                update.currentVersion == null || update.checking || update.busy
+                (update.currentVersion == null && !retryRestart) ||
+                    update.checking ||
+                    update.busy
                 ? null
                 : () async {
+                    if (retryRestart) {
+                      await showDesktopUpdateDialog(context);
+                      return;
+                    }
                     await ref
                         .read(desktopUpdateProvider.notifier)
                         .checkManually();
@@ -312,7 +321,31 @@ class _UpdateSettings extends ConsumerWidget {
                       await showDesktopUpdateDialog(context);
                     }
                   },
-            child: Text(t(ref, 'desktop.update.check')),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (update.checking) ...[
+                  const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    t(
+                      ref,
+                      retryRestart
+                          ? 'desktop.update.retry_restart'
+                          : 'desktop.update.check',
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (status != null)
             Padding(

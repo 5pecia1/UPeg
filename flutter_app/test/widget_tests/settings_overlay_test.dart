@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/pages/popup_page.dart';
 import 'package:upeg/src/platform/desktop_update.dart';
+import 'package:upeg/src/platform/app_lifecycle.dart';
 import 'package:upeg/src/platform/file_picker_bridge.dart';
 import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
 import 'package:upeg/src/rust/api/palette.dart';
@@ -169,10 +170,15 @@ Widget _hostHarness({
   Widget? home,
   DesktopUpdateService? updateService,
   Future<String?> Function()? dismissedUpdate,
+  Future<void> Function()? quitApp,
+  Future<void> Function(String)? dismissWriter,
 }) {
   return ProviderScope(
     overrides: [
       ...basePopupOverrides(),
+      if (quitApp != null) quitAppProvider.overrideWithValue(quitApp),
+      if (dismissWriter != null)
+        updateDismissalWriterProvider.overrideWithValue(dismissWriter),
       if (updateService != null)
         desktopUpdateServiceProvider.overrideWithValue(updateService),
       if (dismissedUpdate != null)
@@ -246,10 +252,10 @@ class _UpdateSettingsRobot {
   _UpdateSettingsRobot(this.tester);
   final WidgetTester tester;
   Finder get check => find.text('desktop.update.check');
-  Future<void> open() async {
+  Future<void> open({String button = 'desktop.update.check'}) async {
     await tester.tap(find.byKey(const Key('open-settings-btn')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(check);
+    await tester.ensureVisible(find.text(button));
     await tester.pumpAndSettle();
   }
 
@@ -258,8 +264,32 @@ class _UpdateSettingsRobot {
     await tester.pump();
   }
 
+  Future<void> tap(String label) async {
+    await tester.tap(find.text(label));
+    await tester.pump();
+  }
+
+  Future<void> tapDialog(String label) async {
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text(label)),
+    );
+    await tester.pump();
+  }
+
+  void expectProgress() {
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+  }
+
   void expectVisible(String key) => expect(find.text(key), findsOneWidget);
   void expectAbsent(String key) => expect(find.text(key), findsNothing);
+  void expectCheckingIndicator() =>
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  void expectNoCheckingIndicator() =>
+      expect(find.byType(CircularProgressIndicator), findsNothing);
 }
 
 void main() {
@@ -356,6 +386,72 @@ void main() {
       robot.expectVisible('desktop.update.approve');
       robot.expectVisible('desktop.update.later');
       expect(installs, 0);
+      Navigator.of(tester.element(find.text('desktop.update.later'))).pop();
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('should reopen restart failure from settings', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final installGate = Completer<String?>();
+      var installations = 0;
+      var quits = 0;
+      final service = DesktopUpdateService(
+        platform: TargetPlatform.macOS,
+        resolveLatest: () async =>
+            Uri.parse('https://github.com/5pecia1/UPeg/releases/tag/v2.0.0'),
+        nativeUpdate: (_) {
+          installations++;
+          return installGate.future;
+        },
+      );
+      await tester.pumpWidget(
+        _hostHarness(
+          updateService: service,
+          dismissedUpdate: () async => null,
+          dismissWriter: (_) async {},
+          quitApp: () async {
+            quits++;
+            throw StateError('restart failed');
+          },
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('open-settings-btn'))),
+      );
+      await container.read(desktopUpdateProvider.notifier).check('1.0.0');
+      final robot = _UpdateSettingsRobot(tester);
+      await robot.open();
+      await robot.tapCheck();
+      await tester.pumpAndSettle();
+      robot.expectVisible('desktop.update.approve');
+      await robot.tap('desktop.update.approve');
+      robot.expectVisible('desktop.update.busy');
+      robot.expectProgress();
+      expect(installations, 1);
+      installGate.complete('installed');
+      await tester.pumpAndSettle();
+      robot.expectVisible(
+        'desktop.update.restart_failed\n\nBad state: restart failed',
+      );
+      expect(quits, 1);
+      await robot.tap('desktop.update.later');
+      await tester.pumpAndSettle();
+      robot.expectVisible('desktop.update.restart_failed');
+      robot.expectAbsent('desktop.update.available');
+      robot.expectVisible('desktop.update.retry_restart');
+      await robot.tap('desktop.update.retry_restart');
+      await tester.pumpAndSettle();
+      robot.expectVisible(
+        'desktop.update.restart_failed\n\nBad state: restart failed',
+      );
+      await robot.tapDialog('desktop.update.retry_restart');
+      await tester.pumpAndSettle();
+      expect(installations, 1);
+      expect(quits, 2);
+      await robot.tap('desktop.update.later');
+      await tester.pumpAndSettle();
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -390,9 +486,11 @@ void main() {
       robot.expectVisible('desktop.update.installed');
       await robot.tapCheck();
       robot.expectVisible('desktop.update.checking');
+      robot.expectCheckingIndicator();
       gate.completeError(Exception('offline'));
       await tester.pumpAndSettle();
       robot.expectAbsent('desktop.update.checking');
+      robot.expectNoCheckingIndicator();
       robot.expectVisible('desktop.update.check_failed');
       await robot.tapCheck();
       await tester.pumpAndSettle();
