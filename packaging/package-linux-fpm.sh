@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Package the Flutter Linux bundle with the same layout for DEB and RPM.
 set -euo pipefail
+umask 022
 
 format="${1:-}"
 case "$format" in deb|rpm) ;; *) echo 'usage: package-linux-fpm.sh {deb|rpm}' >&2; exit 2 ;; esac
 SOURCE_ROOT="${UPEG_SOURCE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$SOURCE_ROOT"
 command -v fpm >/dev/null 2>&1 || { echo 'error: fpm not installed (gem install fpm)' >&2; exit 1; }
-if [ "$format" = rpm ]; then
-  command -v rpmbuild >/dev/null 2>&1 || { echo 'error: rpmbuild not installed (install rpm)' >&2; exit 1; }
-  command -v cpio >/dev/null 2>&1 || { echo 'error: cpio not installed' >&2; exit 1; }
+if [ "$format" = deb ]; then
+  required_tools=(dpkg-deb)
+else
+  required_tools=(rpmbuild rpm rpm2cpio cpio)
 fi
+for tool in "${required_tools[@]}"; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "error: $tool not installed" >&2; exit 1; }
+done
 
 out="${UPEG_PACKAGE_OUT:-target/packages}/linux"
 mkdir -p "$out"
@@ -31,6 +36,9 @@ sed 's|^Exec=upeg %u$|Exec=/opt/upeg/upeg %u|' packaging/linux/io.github._5pecia
 cp packaging/linux/io.github._5pecia1.upeg.metainfo.xml "$stage/usr/share/metainfo/io.github._5pecia1.upeg.metainfo.xml"
 cp flutter_app/web/icons/Icon-512.png "$stage/usr/share/icons/hicolor/512x512/apps/upeg.png"
 bash packaging/release-files.sh stage "$stage/usr/share/doc/upeg"
+# A preserved bundle or an upstream archive can carry wider modes than the umask.
+find -P "$stage" \
+  \( -type d -o -type f \) -perm /022 -exec chmod go-w -- {} +
 version="$(bash packaging/release-files.sh version)"
 version="${version#v}"
 case "$version" in
@@ -65,7 +73,8 @@ for dependency in "${dependencies[@]}"; do
 done
 fpm_args=(-s dir -t "$format" -n upeg -v "$version" --architecture "$architecture")
 if [ "$format" = rpm ]; then
-  fpm_args+=(--iteration 1)
+  # Own the app's directories so RPM can apply their modes on installation.
+  fpm_args+=(--iteration 1 --directories /opt/upeg)
 fi
 fpm "${fpm_args[@]}" "${dependency_args[@]}" \
   --description 'Universal Pegboard' \
@@ -73,14 +82,26 @@ fpm "${fpm_args[@]}" "${dependency_args[@]}" \
   --maintainer 'upeg contributors' \
   --url https://github.com/5pecia1/UPeg \
   -C "$stage" --package "$package" .
-if [ "$format" = deb ] && command -v dpkg-deb >/dev/null 2>&1; then
+# Read package metadata so extraction cannot mask overly permissive modes.
+check_package_modes() {
+  awk '
+    $1 ~ /^[-dh]/ && (substr($1, 6, 1) == "w" || substr($1, 9, 1) == "w") {
+      print "error: package entry is writable by group or others: " $0 > "/dev/stderr"
+      failed = 1
+    }
+    END { exit failed }
+  '
+}
+if [ "$format" = deb ]; then
+  dpkg-deb --contents "$package" | check_package_modes
   dpkg-deb -x "$package" "$stage/probe"
-  test -s "$stage/probe/usr/share/doc/upeg/NOTICE"
-  python3 packaging/bundle-exiftool.py check "$stage/probe/opt/upeg/exiftool"
-elif [ "$format" = rpm ] && command -v rpm >/dev/null 2>&1; then
+else
+  rpm --dbpath "$stage/rpmdb" -qp --queryformat '[%{FILEMODES:perms} %{FILENAMES}\n]' "$package" |
+    check_package_modes
   mkdir "$stage/probe"
   (cd "$stage/probe" && rpm2cpio "$package" | cpio -idm --quiet --no-absolute-filenames)
-  test -s "$stage/probe/usr/share/doc/upeg/NOTICE"
-  python3 packaging/bundle-exiftool.py check "$stage/probe/opt/upeg/exiftool"
 fi
+test -x "$stage/probe/opt/upeg/upeg"
+test -s "$stage/probe/usr/share/doc/upeg/NOTICE"
+python3 packaging/bundle-exiftool.py check "$stage/probe/opt/upeg/exiftool"
 ls -la "$out"

@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart' show windowManager;
 
+import 'package:upeg/src/platform/desktop_window_size.dart'
+    show flushDesktopWindowSizeProvider;
 import 'package:upeg/src/platform/window.dart' show isWindowManagerSupported;
 import 'package:upeg/src/platform/tray_animation.dart' show stopTrayAnimation;
 import 'package:upeg/src/rust/api/boot.dart' as frb_boot;
@@ -86,7 +88,10 @@ final quitAppProvider = Provider<QuitAppFn>(
       () => runQuitWithDraftFlush(
         flushDrafts: ref.read(inlineDraftProvider).flushAll,
         flushOutcomes: ref.read(flushPendingOutcomesProvider),
-        quit: runAppQuit,
+        quit: () async {
+          await ref.read(flushDesktopWindowSizeProvider)();
+          await runAppQuit();
+        },
       ),
 );
 

@@ -104,21 +104,26 @@ Map<String, String> _readEnv() {
   }
 }
 
-/// Apply geometry + decoration for the given [mode]. No-op on
+/// Apply geometry and decoration and return the requested size, or null on
 /// unsupported platforms.
-Future<void> applyWindowMode(WindowMode mode) async {
-  if (!isWindowManagerSupported) return;
-  await applyWindowModeWith(mode, const _WindowManagerDriver());
+Future<Size?> applyWindowMode(WindowMode mode, {Size? fullSize}) async {
+  if (!isWindowManagerSupported) return null;
+  return applyWindowModeWith(
+    mode,
+    const _WindowManagerDriver(),
+    fullSize: fullSize,
+  );
 }
 
 @visibleForTesting
-Future<void> applyWindowModeWith(
+Future<Size> applyWindowModeWith(
   WindowMode mode,
-  WindowModeDriver driver,
-) async {
+  WindowModeDriver driver, {
+  Size? fullSize,
+}) async {
   final size = switch (mode) {
     WindowMode.popup => _popupSize,
-    WindowMode.full => _fullSize,
+    WindowMode.full => fullSize ?? _fullSize,
   };
   final decorated = switch (mode) {
     WindowMode.popup => false,
@@ -131,6 +136,7 @@ Future<void> applyWindowModeWith(
   );
   await driver.show();
   await driver.focus();
+  return size;
 }
 
 Future<void> _setHasShadowIfSupported(

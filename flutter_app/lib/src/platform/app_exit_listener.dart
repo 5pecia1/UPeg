@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/platform/app_lifecycle.dart'
     show flushPendingOutcomesProvider;
+import 'package:upeg/src/platform/desktop_window_size.dart'
+    show flushDesktopWindowSizeProvider;
 import 'package:upeg/src/state/inline_draft_provider.dart';
 
 class AppExitListener extends ConsumerStatefulWidget {
@@ -33,6 +35,7 @@ class _AppExitListenerState extends ConsumerState<AppExitListener> {
     // Another observer may still cancel the OS request, so keep the instance
     // lock until process exit instead of running the explicit quit pipeline.
     ref.read(inlineDraftProvider).flushAll();
+    await ref.read(flushDesktopWindowSizeProvider)();
     await ref.read(flushPendingOutcomesProvider)();
     return AppExitResponse.exit;
   }

@@ -4,6 +4,18 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.17
+
+- Restore the regular Pegboard window size after an app restart or when
+  returning from popup mode. Maximizing or entering full screen does not
+  overwrite the saved size.
+- The v0.7.17 DEB and RPM packages restrict write permissions on packaged files
+  and directories.
+- Update the Linux notification dependency to zbus 6.11.0.
+- This release includes Linux, macOS and web packages. Windows packages are not
+  included. Windows users can download the CLI ZIP or unsigned desktop MSIX from
+  [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+
 ## v0.7.15
 
 - This release includes Linux, macOS, and web packages. Like v0.7.13, it has
