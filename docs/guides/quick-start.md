@@ -34,8 +34,17 @@ On macOS, `Cmd+,` opens settings and `Cmd+N` creates a board. On Windows and
 Linux, use `Ctrl+,` and `Ctrl+N`. On the board, `Ctrl+Tab` and
 `Ctrl+Shift+Tab` switch boards. Press `?` for keyboard help.
 
-Installing the desktop app does not add a CLI command to your `PATH`. Install
-the CLI separately to follow the terminal commands below.
+Installing the desktop app does not add a CLI command to your `PATH`. Starting
+in v0.7.19 on supported platforms, use **Settings → Command-line tool (CLI)**
+to review and approve CLI installation, or install it separately. See
+[companion installation](installation.md#install-the-companion-app-or-cli) for
+platforms, PATH and MCP reconnection. You can select a CLI executable outside
+`PATH` in the Desktop install panel. From the CLI, `upeg desktop` opens or
+installs the app on supported local desktops. On Linux, `upeg desktop
+--appimage /absolute/path/to/app.AppImage` asks before opening that selected
+file. `upeg desktop --repair VERSION` rechecks a known-version managed AppImage
+and restores its receipt. It fetches release metadata and checksums without
+downloading or opening the AppImage.
 
 ## 1. Call a Tool
 
@@ -281,10 +290,14 @@ upeg mcp --board dev        # scope to one board's pins + guidance
 upeg board dev connect      # print an MCP client config for that board
 ```
 
+If your MCP configuration uses a CLI path inside a version-specific folder,
+copy the board connection settings again once and reconnect the client. Settings
+that use the stable managed CLI link only need a reconnect after later updates.
+
 `connect` prints `mcpServers` JSON that reproduces the current environment —
 `command`/`args` pin the working directory via `--working-directory`,
-`env.UPEG_PROJECT_MANIFEST_PATH` is pinned to the project file's absolute
-path (or `off`), and no secret values are copied. For Codex, translate one
+`env.UPEG_PROJECT_MANIFEST_PATH` is pinned to the absolute project root
+(or `off`), and no secret values are copied. For Codex, translate one
 entry from the printed JSON into `~/.codex/config.toml` like this, copying
 the actual absolute `command` path, working directory, board name, and every
 emitted `env` value from your output:
@@ -298,7 +311,7 @@ args = ["--working-directory", "/absolute/path/to/repo", "mcp", "--board", "dev"
 UPEG_PROJECT_MANIFEST_PATH = "off"
 ```
 
-For a project board, use its printed absolute project manifest path in
+For a project board, use its printed absolute project root in
 `UPEG_PROJECT_MANIFEST_PATH`. Codex accepts the `command`, `args`, and
 `[mcp_servers.<name>.env]` fields in its
 [MCP configuration](https://developers.openai.com/codex/mcp). For Claude Code,

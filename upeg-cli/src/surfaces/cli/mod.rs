@@ -24,7 +24,8 @@ use crate::inventory::command::InterfaceCommand;
 #[command(
     name = "upeg",
     version,
-    about = "Universal Pegboard — pin once, call anywhere."
+    about = "Universal Pegboard — pin once, call anywhere.",
+    after_help = "Desktop companion: upeg desktop | upeg desktop --check [--json]"
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -51,6 +52,106 @@ pub struct Cli {
     /// Select a `.upeg` project root without changing process cwd.
     #[arg(long, global = true, value_name = "DIR")]
     pub project: Option<std::path::PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DesktopRequest {
+    Open,
+    Check { json: bool },
+    AppImage(std::path::PathBuf),
+    Repair(String),
+}
+
+#[derive(Parser, Debug)]
+#[command(bin_name = "upeg desktop", disable_help_flag = true)]
+pub(crate) struct DesktopArgs {
+    #[arg(long, conflicts_with_all = ["appimage", "repair"])]
+    check: bool,
+    #[arg(long, requires = "check")]
+    json: bool,
+    #[arg(long, value_name = "PATH", conflicts_with = "repair")]
+    appimage: Option<std::path::PathBuf>,
+    #[arg(long, value_name = "VERSION", value_parser = parse_desktop_version)]
+    repair: Option<String>,
+    #[arg(long, value_name = "DIR")]
+    working_directory: Option<std::path::PathBuf>,
+    #[arg(long, value_name = "DIR")]
+    pub(crate) project: Option<std::path::PathBuf>,
+}
+
+fn parse_desktop_version(version: &str) -> Result<String, &'static str> {
+    crate::app::companion_release::stable_version(version)
+        .then(|| version.to_owned())
+        .ok_or("expected a stable version such as 0.7.18")
+}
+
+impl DesktopArgs {
+    pub(crate) fn request(self) -> DesktopRequest {
+        if self.check {
+            DesktopRequest::Check { json: self.json }
+        } else if let Some(path) = self.appimage {
+            DesktopRequest::AppImage(path)
+        } else if let Some(version) = self.repair {
+            DesktopRequest::Repair(version)
+        } else {
+            DesktopRequest::Open
+        }
+    }
+}
+
+impl Cli {
+    /// Validate the companion's arguments before loading Tools.
+    pub fn prepare_desktop_request(&mut self) -> Result<bool, clap::Error> {
+        let Some(args) = self.desktop_args() else {
+            return Ok(false);
+        };
+        let args = args?;
+        if let Some(path) = args.working_directory {
+            if self.working_directory.is_some() {
+                return Err(clap::Error::raw(
+                    clap::error::ErrorKind::ArgumentConflict,
+                    "--working-directory may only be specified once",
+                ));
+            }
+            self.working_directory = Some(path);
+        }
+        if let Some(path) = args.project {
+            if self.project.is_some() {
+                return Err(clap::Error::raw(
+                    clap::error::ErrorKind::ArgumentConflict,
+                    "--project may only be specified once",
+                ));
+            }
+            self.project = Some(path);
+        }
+        Ok(true)
+    }
+
+    /// Match only the Desktop toolkit/companion help spelling.
+    pub fn is_desktop_help(&self) -> bool {
+        matches!(
+            &self.command,
+            Some(Command::External(tokens)) if
+                matches!(tokens.as_slice(), [toolkit, help]
+                    if toolkit == "desktop" && matches!(help.to_str(), Some("--help" | "-h")))
+        )
+    }
+
+    pub(crate) fn desktop_args(&self) -> Option<Result<DesktopArgs, clap::Error>> {
+        let Some(Command::External(tokens)) = &self.command else {
+            return None;
+        };
+        let (name, args) = tokens.split_first()?;
+        if name != "desktop"
+            || self.is_desktop_help()
+            || args
+                .first()
+                .is_some_and(|arg| !arg.as_encoded_bytes().starts_with(b"-"))
+        {
+            return None;
+        }
+        Some(DesktopArgs::try_parse_from(tokens))
+    }
 }
 
 mod storage;

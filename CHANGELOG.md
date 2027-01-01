@@ -4,6 +4,18 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.19
+
+- Install the CLI from Desktop settings or the board connection screen, or run
+  `upeg desktop` to open or install Desktop. Automatic companion installation
+  supports official Apple Silicon macOS and GNU/Linux x86_64 releases; other
+  environments can use the manual installation instructions.
+- If an existing MCP configuration points to a version-specific CLI path, copy
+  the board connection settings again and reconnect the client.
+- This release includes Linux, macOS and web packages and no Windows packages.
+  Download the Windows CLI ZIP or unsigned desktop MSIX from
+  [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
+
 ## v0.7.18
 
 - Show a progress bar while an update is being prepared and while UPeg restarts.

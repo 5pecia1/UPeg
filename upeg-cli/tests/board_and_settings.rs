@@ -275,6 +275,69 @@ required = true
 }
 
 #[test]
+fn first_settings_write_initializes_default_storage_for_board_commands() {
+    for explicit_home in [false, true] {
+        let profile = tempfile::tempdir().expect("profile");
+        let home = profile.path().canonicalize().expect("absolute profile");
+        let root = home.join(".upeg");
+        let command = |args: &[&str]| {
+            let mut command = cli(&home, args);
+            command
+                .env("HOME", &home)
+                .env("USERPROFILE", &home)
+                .env_remove("APPDATA")
+                .env_remove("UPEG_HOME");
+            if explicit_home {
+                command.env("UPEG_HOME", &root);
+            }
+            command.output().expect("run upeg")
+        };
+
+        success(command(&["settings", "get", "locale"]));
+        assert!(
+            !command(&["settings", "set", "locale", "invalid"])
+                .status
+                .success()
+        );
+        assert!(!root.exists());
+
+        assert_eq!(
+            success(command(&["settings", "set", "locale", "ko"])),
+            "ko\n"
+        );
+        let paths: Value =
+            serde_json::from_str(&success(command(&["paths", "--json"]))).expect("paths JSON");
+        assert_eq!(paths["layout"], "split-v2");
+        assert_eq!(success(command(&["settings", "get", "locale"])), "ko\n");
+        success(command(&["board", "list", "--json"]));
+    }
+}
+
+#[test]
+fn settings_refuses_split_preferences_without_a_storage_marker() {
+    let root = tempfile::tempdir().expect("config root");
+    let config = root.path().join("config");
+    std::fs::create_dir(&config).expect("split config");
+    let path = upeg_core::paths::tweaks_path_in(&config);
+    let stored = r#"{"locale":"En"}"#;
+    std::fs::write(&path, stored).expect("seed split prefs");
+
+    let output = run(root.path(), &["settings", "set", "locale", "ko"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid storage marker"));
+    assert_eq!(
+        std::fs::read_to_string(path).expect("read split prefs"),
+        stored
+    );
+    assert_eq!(
+        std::fs::read_dir(root.path())
+            .expect("storage entries")
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn settings_patch_shared_record_concurrently_and_reject_invalid_values() {
     let root = tempfile::tempdir().expect("config root");
     let root = root.path();

@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/rust/api/i18n.dart';
 import 'package:upeg/src/rust/api/pegboard.dart' show BoardDto;
 import 'package:upeg/src/state/board_details_provider.dart';
+import 'package:upeg/src/state/cli_install_provider.dart';
+import 'package:upeg/src/widgets/cli_install_panel.dart';
 import 'package:upeg/src/state/boards_provider.dart';
 import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
@@ -15,6 +17,7 @@ import 'package:upeg/src/widgets/board_tabs.dart';
 import 'package:upeg/src/widgets/copy_to_clipboard_button.dart';
 
 import '../shared/fake_board_details.dart';
+import '../shared/fake_cli_install.dart';
 import 'i18n_test_catalog.dart';
 import 'fake_keyboard_resolver.dart';
 import 'pegboard_selection_overrides.dart';
@@ -24,6 +27,7 @@ class BoardDetailsRobot {
   final WidgetTester tester;
   late FakeBoardDetails store;
   final clipboard = BoardDetailsClipboard();
+  late FakeCliInstall cli;
 
   Future<void> open({
     bool project = false,
@@ -44,6 +48,7 @@ class BoardDetailsRobot {
       unresolvedPins: unresolvedPins,
     );
     clipboard.fails = copyFails;
+    cli = FakeCliInstall(available: cliAvailable);
     tester.view.physicalSize = const Size(1200, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -55,12 +60,16 @@ class BoardDetailsRobot {
           ...i18nTestOverrides,
           ...pegboardSelectionOverrides(boardKey: boardDetailsTestKey),
           fakeKeyboardResolverOverride,
+          supportsCliInstallPanelProvider.overrideWithValue(true),
+          cliInstallServiceProvider.overrideWithValue(cli),
           boardsLoaderProvider.overrideWithValue(
             () => const [BoardDto(key: boardDetailsTestKey, title: 'Review')],
           ),
           boardDetailsLoaderProvider.overrideWithValue(store.load),
           boardGuidanceSaverProvider.overrideWithValue(store.save),
-          boardConnectionLoaderProvider.overrideWithValue(store.preview),
+          boardConnectionLoaderProvider.overrideWithValue(
+            (key, path) => store.preview(key, path),
+          ),
           clipboardWriterProvider.overrideWithValue(clipboard),
         ],
         child: MaterialApp(
@@ -86,6 +95,66 @@ class BoardDetailsRobot {
     }
     expect(find.byKey(BoardDetailsKeys.dialog), findsOneWidget);
     expect(tester.takeException(), isNull);
+  }
+
+  Future<void> expectCliInstallConfirmation() async {
+    await tester.ensureVisible(find.byKey(CliInstallKeys.prepare));
+    await tester.tap(find.byKey(CliInstallKeys.prepare));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0.7.18'), findsWidgets);
+    expect(find.textContaining('/test/.local/bin/upeg'), findsOneWidget);
+    expect(find.byKey(CliInstallKeys.approve), findsOneWidget);
+  }
+
+  Future<void> finishInstall({required bool fail}) async {
+    await tester.tap(find.byKey(CliInstallKeys.approve));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    expectCopyDisabled();
+    cli.available = true;
+    store.cliAvailable = true;
+    store.installedPath = true;
+    final status = await cli.status();
+    if (fail) {
+      cli.completed.completeError(
+        StateError('install failed after file appeared'),
+      );
+    } else {
+      cli.completed.complete(status);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  void expectInstalledConfigurationCopied() {
+    expect(clipboard.text, contains('/test/.local/bin/upeg'));
+    expect(find.byKey(BoardDetailsKeys.copied), findsOneWidget);
+  }
+
+  Future<void> selectAndReopenAfterReplacement() async {
+    final context = tester.element(find.byKey(BoardDetailsKeys.dialog));
+    final container = ProviderScope.containerOf(context);
+    await container
+        .read(cliInstallProvider.notifier)
+        .select('/test/.local/bin/upeg');
+    await tester.pumpAndSettle();
+    final calls = cli.statusRequests.length;
+    store.selectedInvalid = true;
+    await tester.tap(find.byKey(BoardDetailsKeys.connection));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BoardDetailsKeys.connection));
+    await tester.pumpAndSettle();
+    expect(container.read(cliInstallProvider).status?.path, isNull);
+    expect(cli.statusRequests.length, calls);
+    expectCopyDisabled();
+  }
+
+  void expectCopyDisabled() {
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(BoardDetailsKeys.copy))
+          .onPressed,
+      isNull,
+    );
   }
 
   Future<void> editGuidance(String description, String instructions) async {
@@ -215,8 +284,26 @@ class BoardDetailsRobot {
   }
 
   void expectCliUnavailable() {
-    expect(find.textContaining('upeg CLI가 설치되어 있지 않거나'), findsOneWidget);
+    expect(
+      find.textContaining('upeg CLI를 설치하거나 신뢰하는 CLI 경로를 선택하세요'),
+      findsNothing,
+    );
+    expect(
+      find.textContaining('Install or select a verified UPeg CLI'),
+      findsNothing,
+    );
+    expect(find.textContaining('1. 아래 도구와 기본값을 확인하세요'), findsNothing);
     expect(find.text('연결 완료'), findsNothing);
+  }
+
+  Future<void> failPreviewAndCopy() async {
+    store.previewFails = true;
+    await copyConfiguration();
+  }
+
+  void expectNoClipboardWrite() {
+    expect(clipboard.text, isNull);
+    expect(find.byKey(BoardDetailsKeys.copied), findsNothing);
   }
 
   void expectCopyFailure() {

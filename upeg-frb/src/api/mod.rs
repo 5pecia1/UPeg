@@ -21,6 +21,7 @@ pub mod backup;
 pub mod board_details;
 pub mod boot;
 pub mod capability;
+pub mod cli_install;
 pub mod deep_link;
 pub mod diagnostics;
 pub mod dispatch_stream;

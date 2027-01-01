@@ -10,6 +10,7 @@ import 'api/backup.dart';
 import 'api/board_details.dart';
 import 'api/boot.dart';
 import 'api/capability.dart';
+import 'api/cli_install.dart';
 import 'api/deep_link.dart';
 import 'api/diagnostics.dart';
 import 'api/dispatch_stream.dart';
@@ -153,6 +154,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CanonicalToolResult dco_decode_box_autoadd_canonical_tool_result(dynamic raw);
+
+  @protected
+  CliInstallPlanDto dco_decode_box_autoadd_cli_install_plan_dto(dynamic raw);
+
+  @protected
+  CliStatusReasonDto dco_decode_box_autoadd_cli_status_reason_dto(dynamic raw);
 
   @protected
   ControlledEmbedSettingsDto
@@ -302,6 +309,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChordModifierDto dco_decode_chord_modifier_dto(dynamic raw);
+
+  @protected
+  CliInstallPhaseDto dco_decode_cli_install_phase_dto(dynamic raw);
+
+  @protected
+  CliInstallPlanDto dco_decode_cli_install_plan_dto(dynamic raw);
+
+  @protected
+  CliStatusDto dco_decode_cli_status_dto(dynamic raw);
+
+  @protected
+  CliStatusReasonDto dco_decode_cli_status_reason_dto(dynamic raw);
 
   @protected
   ControlledEmbedSettingsDto dco_decode_controlled_embed_settings_dto(
@@ -577,6 +596,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CanonicalToolResult? dco_decode_opt_box_autoadd_canonical_tool_result(
+    dynamic raw,
+  );
+
+  @protected
+  CliStatusReasonDto? dco_decode_opt_box_autoadd_cli_status_reason_dto(
     dynamic raw,
   );
 
@@ -1001,6 +1025,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CliInstallPlanDto sse_decode_box_autoadd_cli_install_plan_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CliStatusReasonDto sse_decode_box_autoadd_cli_status_reason_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ControlledEmbedSettingsDto
   sse_decode_box_autoadd_controlled_embed_settings_dto(
     SseDeserializer deserializer,
@@ -1198,6 +1232,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChordModifierDto sse_decode_chord_modifier_dto(SseDeserializer deserializer);
+
+  @protected
+  CliInstallPhaseDto sse_decode_cli_install_phase_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CliInstallPlanDto sse_decode_cli_install_plan_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CliStatusDto sse_decode_cli_status_dto(SseDeserializer deserializer);
+
+  @protected
+  CliStatusReasonDto sse_decode_cli_status_reason_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ControlledEmbedSettingsDto sse_decode_controlled_embed_settings_dto(
@@ -1543,6 +1595,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CanonicalToolResult? sse_decode_opt_box_autoadd_canonical_tool_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CliStatusReasonDto? sse_decode_opt_box_autoadd_cli_status_reason_dto(
     SseDeserializer deserializer,
   );
 
@@ -2085,6 +2142,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_cli_install_plan_dto(
+    CliInstallPlanDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cli_status_reason_dto(
+    CliStatusReasonDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_controlled_embed_settings_dto(
     ControlledEmbedSettingsDto self,
     SseSerializer serializer,
@@ -2321,6 +2390,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_chord_modifier_dto(
     ChordModifierDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cli_install_phase_dto(
+    CliInstallPhaseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cli_install_plan_dto(
+    CliInstallPlanDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cli_status_dto(CliStatusDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cli_status_reason_dto(
+    CliStatusReasonDto self,
     SseSerializer serializer,
   );
 
@@ -2756,6 +2846,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_canonical_tool_result(
     CanonicalToolResult? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_cli_status_reason_dto(
+    CliStatusReasonDto? self,
     SseSerializer serializer,
   );
 

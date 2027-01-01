@@ -1,8 +1,5 @@
 ---
 okf_version: "0.2"
-title: Universal Pegboard
-description: "Pin a tool once, call it from anywhere — one Tool definition on CLI, TUI, Desktop, PWA, Chrome extension, MCP, and HTTP."
-template: home.html
 ---
 
 # Universal Pegboard

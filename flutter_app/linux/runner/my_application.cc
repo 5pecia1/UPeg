@@ -3,6 +3,7 @@
 #include <flutter_linux/flutter_linux.h>
 #include <pwd.h>
 #include <stdlib.h>
+#include <sysexits.h>
 #include <unistd.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -301,6 +302,9 @@ static gboolean my_application_local_command_line(GApplication* application,
   MyApplication* self = MY_APPLICATION(application);
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+  const bool require_new_instance =
+      g_strcmp0(g_getenv("UPEG_REQUIRE_NEW_DESKTOP_INSTANCE"), "1") == 0;
+  g_unsetenv("UPEG_REQUIRE_NEW_DESKTOP_INSTANCE");
 
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
@@ -320,6 +324,14 @@ static gboolean my_application_local_command_line(GApplication* application,
   }
 
   if (g_application_get_is_remote(application)) {
+    // A CLI launch with a selected project cannot use the primary instance's
+    // project, even if its Rust instance lock has not been written yet.
+    if (require_new_instance) {
+      g_printerr(
+          "upeg: already running; quit it before opening the selected project\n");
+      *exit_status = EX_TEMPFAIL;  // Handled by the CLI launcher.
+      return TRUE;
+    }
     g_printerr("upeg: already running; activated the existing window\n");
     g_application_activate(application);
     if (g_strv_length(self->dart_entrypoint_arguments) > 0) {

@@ -129,3 +129,53 @@ fn a_project_manifest_absent_at_start_is_detected_once_created() {
         },
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn desktop_preview_suppresses_gui_config_then_accepts_an_explicit_cli() {
+    use std::os::unix::fs::PermissionsExt;
+
+    crate::test_support::with_seeded_pegboard_home(
+        "board-desktop-launcher",
+        |_| {},
+        || {
+            let _environment = SourceEnvironment::isolated();
+            upeg_sources::load_local_runtime_sources(&upeg_sources::RuntimeSourceConfig::from_env());
+            let board = BoardKey::parse("personal").expect("board");
+            let host = std::env::current_exe().expect("embedded host");
+            let absent = desktop_connection_preview(&board, Some(&host)).expect("preview");
+            assert_eq!(
+                absent.readiness.status,
+                BoardToolReadinessStatus::Unavailable
+            );
+            assert!(absent.config.is_null());
+
+            let cli = upeg_core::paths::config_root()
+                .unwrap()
+                .join("selected cli");
+            std::fs::write(
+                &cli,
+                "#!/bin/sh\ncase \"$*\" in\n--version) echo 'upeg 1.2.3';;\n'mcp --help') echo '--board --working-directory';;\n*) exit 1;;\nesac\n",
+            ).unwrap();
+            std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let unselected = desktop_connection_preview(&board, Some(&cli)).unwrap();
+            assert!(unselected.config.is_null());
+            let selected = crate::cli_install::status(cli.to_str());
+            assert_eq!(selected.path.as_deref(), cli.to_str());
+            let ready = desktop_connection_preview(&board, Some(&cli)).expect("verified CLI");
+            let server = &ready.config["mcpServers"]["upeg-personal"];
+            assert_eq!(server["command"], serde_json::json!(cli));
+            assert_eq!(server["args"][4], "personal");
+            assert_eq!(
+                server["env"]["UPEG_HOME"],
+                serde_json::json!(upeg_core::paths::storage_root().unwrap())
+            );
+            let marker = cli.with_file_name("unexpected execution");
+            std::fs::write(&cli, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+            let replaced = desktop_connection_preview(&board, Some(&cli)).unwrap();
+            assert!(replaced.config.is_null());
+            assert!(!marker.exists());
+            std::fs::remove_file(cli).unwrap();
+        },
+    );
+}

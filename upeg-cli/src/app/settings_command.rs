@@ -3,6 +3,7 @@ use std::io;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use upeg_core::paths::{StorageLease, tweaks_path, tweaks_path_in};
 use upeg_core::prefs::{Accent, Locale, Theme};
 use upeg_runtime::persistence::{io::update_to_path, native_default_tweaks};
 
@@ -10,10 +11,10 @@ use crate::error::CliError;
 use crate::surfaces::cli::{SettingKey, SettingsAction};
 
 pub(super) fn run(action: SettingsAction) -> Result<String, CliError> {
-    let path = upeg_core::paths::tweaks_path()
-        .ok_or_else(|| CliError::tool_failed("settings: config root unavailable"))?;
     match action {
         SettingsAction::Get { key, json } => {
+            let path = tweaks_path()
+                .ok_or_else(|| CliError::tool_failed("settings: config root unavailable"))?;
             let record = read(&path).map_err(settings_error)?;
             if let Some(key) = key {
                 return render_one(
@@ -44,6 +45,8 @@ pub(super) fn run(action: SettingsAction) -> Result<String, CliError> {
         }
         SettingsAction::Set { key, value, json } => {
             let saved = key.persisted(&value).map_err(settings_error)?;
+            let storage = StorageLease::acquire().map_err(settings_error)?;
+            let path = tweaks_path_in(&storage.location().paths.config_dir);
             update_to_path(&path, |current| {
                 let mut record = parse(current)?;
                 record.insert(key.name().into(), saved);

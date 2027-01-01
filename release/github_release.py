@@ -18,13 +18,14 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from artifacts import GateError, PUBLIC_REPO, full_profile_for_tag, safe_name, verify_mirror
+from artifacts import GateError, PUBLIC_REPO, VERSION_PATTERN, full_profile_for_tag, safe_name, verify_mirror
 
 API = 'https://api.github.com'
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 DOWNLOAD_GUIDE_MARKER = '<!-- upeg-download-guide -->'
 INSTALL_GUIDE_URL = f'https://github.com/{PUBLIC_REPO}/blob/main/docs/guides/installation.md'
+COMPANION_INSTALL_RELEASE = (0, 7, 19)
 
 
 class APIError(GateError):
@@ -218,6 +219,18 @@ def checked_assets(client: Client, base: str, release_id: int,
     return present
 
 
+def supports_companion_install(version: str) -> bool:
+    match = VERSION_PATTERN.fullmatch(version)
+    if match is None or match.group(4) is not None or '+' in version or not version.isascii():
+        return False
+    parts = match.groups()[:3]
+    # The companion installer parses each version component as a Rust u64.
+    if any(len(part) > 20 for part in parts):
+        return False
+    core = tuple(map(int, parts))
+    return max(core) < 2**64 and core >= COMPANION_INSTALL_RELEASE
+
+
 def download_guide(document: dict) -> str:
     """Render user downloads from a verified manifest without changing notes."""
     tag, version = document['tag'], document['version']
@@ -240,6 +253,17 @@ def download_guide(document: dict) -> str:
     archive_instructions = 'Use the CLI archives below for a manual installation of this release.'
     if cli[-1][2] in names:
         archive_instructions = 'For Windows or a manual installation of this release, use the CLI archive below.'
+    installer_destination = 'The installer writes `~/.local/bin/upeg`.'
+    companion_instructions = []
+    if supports_companion_install(version):
+        companion_instructions = [
+            'On Apple Silicon Macs and Linux x86_64 (glibc), open **Settings → Command-line tool (CLI)** '
+            'to install the CLI from Desktop. From an interactive terminal on the local graphical desktop, '
+            'run `upeg desktop` to open the app or install it after approval.',
+            '',
+        ]
+    else:
+        installer_destination += ' Desktop apps are installed separately.'
     availability = []
     if full_profile_for_tag(tag) == 'linux-macos':
         availability.append('This release has packages for macOS and Linux.')
@@ -266,14 +290,14 @@ def download_guide(document: dict) -> str:
         DOWNLOAD_GUIDE_MARKER,
         f'## Install UPeg {tag}', '',
         'Choose the desktop app for the graphical interface, or the CLI for terminal use.', '', *availability,
+        *companion_instructions,
         '### Desktop app', '', *table(desktop), '',
         '### CLI', '',
         'Install the latest stable CLI on macOS Apple Silicon or Linux x86_64/ARM64 (glibc):', '',
         '```sh',
         'curl -fsSL https://raw.githubusercontent.com/5pecia1/UPeg/main/install.sh | sh',
         '```', '',
-        'The installer writes `~/.local/bin/upeg`. Desktop apps are installed separately. '
-        + archive_instructions, '',
+        f'{installer_destination} {archive_instructions}', '',
         *table(cli), '',
         f'[Installation guide]({INSTALL_GUIDE_URL})', '',
         '### Toolkits and verification', '',

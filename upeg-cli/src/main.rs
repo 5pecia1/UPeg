@@ -40,14 +40,20 @@ fn main() -> ExitCode {
     // Parse FIRST so --quiet (and any future global flags) can suppress
     // the auto-loader's stderr summaries before they fire. clap exits
     // with the usual code for --help / --version / parse errors.
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
     if let Some(help) = cli.board_scoped_help() {
         return print_result(Ok(help));
     }
+    let desktop = cli
+        .prepare_desktop_request()
+        .unwrap_or_else(|error| error.exit());
     let quiet = cli.quiet;
     if let Err(error) = apply_working_directory(cli.working_directory.as_deref()) {
         eprintln!("{error}");
         return ExitCode::FAILURE;
+    }
+    if desktop {
+        return print_result(run(cli));
     }
 
     if matches!(
@@ -60,6 +66,21 @@ fn main() -> ExitCode {
         )
     ) {
         return print_result(run(cli));
+    }
+    if cli.is_desktop_help() && cli.project.is_none() {
+        let sources = RuntimeSourceConfig::from_env();
+        if sources.project_manifest.is_none()
+            && [
+                sources.toolkits_dir,
+                sources.wasm_dir,
+                sources.mcp_import_dir,
+            ]
+            .iter()
+            .flatten()
+            .all(|path| !path.is_dir())
+        {
+            return print_result(run(cli));
+        }
     }
     let _storage = match upeg_core::paths::StorageLease::acquire() {
         Ok(lease) => lease,

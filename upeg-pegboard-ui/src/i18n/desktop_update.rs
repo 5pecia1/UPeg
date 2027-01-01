@@ -4,7 +4,7 @@ use phf::{Map, phf_map};
 
 pub(super) static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.update.check" => "Check for updates",
-    "desktop.update.installed" => "Installed version: {version}",
+    "desktop.update.installed" => "Desktop version: {version}",
     "desktop.update.checking" => "Checking for updates…",
     "desktop.update.up_to_date" => "You are up to date.",
     "desktop.update.check_failed" => "Could not check for updates. Try again.",
@@ -26,7 +26,7 @@ pub(super) static EN: Map<&'static str, &'static str> = phf_map! {
 
 pub(super) static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.update.check" => "업데이트 확인",
-    "desktop.update.installed" => "설치된 버전: {version}",
+    "desktop.update.installed" => "Desktop 버전: {version}",
     "desktop.update.checking" => "업데이트 확인 중…",
     "desktop.update.up_to_date" => "최신 버전을 사용 중입니다.",
     "desktop.update.check_failed" => "업데이트를 확인하지 못했습니다. 다시 시도해 주세요.",

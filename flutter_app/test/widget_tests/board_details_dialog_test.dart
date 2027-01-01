@@ -83,13 +83,67 @@ void main() {
     robot.expectBrowserSave();
   });
 
+  testWidgets(
+    'should refuse copying when the CLI preview no longer validates',
+    (tester) async {
+      final robot = BoardDetailsRobot(tester);
+      await robot.open();
+      await robot.openConnection();
+      await robot.failPreviewAndCopy();
+      robot.expectNoClipboardWrite();
+    },
+  );
+
+  testWidgets('copying refuses a CLI removed after the preview', (
+    tester,
+  ) async {
+    final robot = BoardDetailsRobot(tester);
+    await robot.open();
+    await robot.openConnection();
+    robot.store.cliAvailable = false;
+    await robot.copyConfiguration();
+    robot.expectNoClipboardWrite();
+    expect(find.textContaining('cli.error_changed'), findsOneWidget);
+    expect(find.textContaining('cli.failed_generic'), findsNothing);
+  });
+
   testWidgets('a missing CLI executable is shown as not ready to connect', (
     tester,
   ) async {
     final robot = BoardDetailsRobot(tester);
     await robot.open(cliAvailable: false);
+    await robot.editGuidance('작성 중인 설명', '# 작성 중인 지침');
     await robot.openConnection();
     robot.expectCliUnavailable();
+    robot.expectCopyDisabled();
+    await robot.expectCliInstallConfirmation();
+    robot.expectEditorText('작성 중인 설명', '# 작성 중인 지침');
+  });
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'should reload and copy after delayed install ${fail ? 'failure' : 'success'}',
+      (tester) async {
+        final robot = BoardDetailsRobot(tester);
+        await robot.open(cliAvailable: false);
+        await robot.editGuidance('작성 중인 설명', '# 작성 중인 지침');
+        await robot.openConnection();
+        await robot.expectCliInstallConfirmation();
+        await robot.finishInstall(fail: fail);
+        robot.expectEditorText('작성 중인 설명', '# 작성 중인 지침');
+        await robot.copyConfiguration();
+        robot.expectInstalledConfigurationCopied();
+      },
+    );
+  }
+
+  testWidgets('should require reselection when a selected executable changes', (
+    tester,
+  ) async {
+    final robot = BoardDetailsRobot(tester);
+    await robot.open();
+    await robot.openConnection();
+    await robot.selectAndReopenAfterReplacement();
   });
 
   testWidgets(
@@ -110,5 +164,6 @@ void main() {
     await robot.openConnection();
     await robot.copyConfiguration();
     robot.expectCopyFailure();
+    expect(find.textContaining('cli.copy_error'), findsOneWidget);
   });
 }

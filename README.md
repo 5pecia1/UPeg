@@ -89,6 +89,12 @@ also choose **Settings → Check for updates** on Linux and on Intel and Apple
 Silicon Macs. Supported macOS and Linux installations offer in-app updates.
 Windows opens the release page.
 
+**Companion installation, available since v0.7.19,** supports Apple Silicon Macs and GNU/Linux
+x86_64 desktops. Use **Settings → Command-line tool (CLI)** in Desktop or run
+`upeg desktop` in a local interactive terminal, then review and approve the
+installation. See the [installation guide](docs/guides/installation.md#install-the-companion-app-or-cli)
+for details, including how to update MCP settings that use an older CLI path.
+
 For checksum checks, manual installs, web deployment, or building from source,
 see the [installation guide](docs/guides/installation.md).
 

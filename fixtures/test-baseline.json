@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T19:00:23Z",
+  "generatedAt": "2026-12-31T18:20:31Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -12,7 +12,7 @@
         "--all-targets",
         "--no-fail-fast"
       ],
-      "total": 3817,
+      "total": 3851,
       "tests": [
         {
           "className": "adapters::credentials::tests",
@@ -904,6 +904,48 @@
           "fullName": "app::args::schema_bound_tests::too_many_positionals_are_a_single_tool_error"
         },
         {
+          "className": "app::board_agent::launcher::tests",
+          "methodName": "changed_executable_is_not_probed_again_for_help",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::launcher::tests::changed_executable_is_not_probed_again_for_help"
+        },
+        {
+          "className": "app::board_agent::launcher::tests",
+          "methodName": "gui_aliases_bundles_and_temporary_appimage_are_not_cli_candidates",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::launcher::tests::gui_aliases_bundles_and_temporary_appimage_are_not_cli_candidates"
+        },
+        {
+          "className": "app::board_agent::launcher::tests",
+          "methodName": "managed_release_requires_a_choice_if_another_install_is_present",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::launcher::tests::managed_release_requires_a_choice_if_another_install_is_present"
+        },
+        {
+          "className": "app::board_agent::launcher::tests",
+          "methodName": "managed_selection_allows_release_updates_but_never_becomes_external",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::launcher::tests::managed_selection_allows_release_updates_but_never_becomes_external"
+        },
+        {
+          "className": "app::board_agent::launcher::tests",
+          "methodName": "path_candidates_do_not_run_automatically_and_aliases_are_deduplicated",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::launcher::tests::path_candidates_do_not_run_automatically_and_aliases_are_deduplicated"
+        },
+        {
+          "className": "app::board_agent::launcher::tests",
+          "methodName": "selected_outdated_or_invalid_cli_is_unavailable",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::launcher::tests::selected_outdated_or_invalid_cli_is_unavailable"
+        },
+        {
           "className": "app::board_agent::revision_tests",
           "methodName": "completing_a_deferred_import_does_not_change_the_board_revision",
           "status": "passed",
@@ -937,6 +979,13 @@
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
           "fullName": "app::board_agent::source_tests::an_import_declaration_added_after_start_is_detected_at_first_preview"
+        },
+        {
+          "className": "app::board_agent::source_tests",
+          "methodName": "desktop_preview_suppresses_gui_config_then_accepts_an_explicit_cli",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::board_agent::source_tests::desktop_preview_suppresses_gui_config_then_accepts_an_explicit_cli"
         },
         {
           "className": "app::board_agent::tool::tests",
@@ -1063,6 +1112,125 @@
           "status": "passed",
           "target": "upeg_cli::src/lib.rs",
           "fullName": "app::call_output::tests::pretty_indents_a_multi_line_value"
+        },
+        {
+          "className": "app::cli_install::tests",
+          "methodName": "publish_never_clobbers_concurrent_installations_or_leaves_staging",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::cli_install::tests::publish_never_clobbers_concurrent_installations_or_leaves_staging"
+        },
+        {
+          "className": "app::cli_install::tests",
+          "methodName": "publish_remains_visible_through_a_linked_bin_directory",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::cli_install::tests::publish_remains_visible_through_a_linked_bin_directory"
+        },
+        {
+          "className": "app::cli_install::tests",
+          "methodName": "publish_respects_the_installer_lock_and_uses_a_relative_launcher",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::cli_install::tests::publish_respects_the_installer_lock_and_uses_a_relative_launcher"
+        },
+        {
+          "className": "app::cli_install::tests",
+          "methodName": "stale_plans_and_duplicate_installs_are_rejected_before_any_io",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::cli_install::tests::stale_plans_and_duplicate_installs_are_rejected_before_any_io"
+        },
+        {
+          "className": "app::cli_install::tests",
+          "methodName": "timeout_stops_the_shell_and_its_verification_child",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::cli_install::tests::timeout_stops_the_shell_and_its_verification_child"
+        },
+        {
+          "className": "app::companion_release::tests",
+          "methodName": "companion_requires_an_exact_release_asset_and_checksum",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::companion_release::tests::companion_requires_an_exact_release_asset_and_checksum"
+        },
+        {
+          "className": "app::companion_release::tests",
+          "methodName": "install_directory_lock_accepts_an_alias_and_contends_with_its_target",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::companion_release::tests::install_directory_lock_accepts_an_alias_and_contends_with_its_target"
+        },
+        {
+          "className": "app::companion_release::tests",
+          "methodName": "install_directory_lock_rejects_retargeting_and_replacement",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::companion_release::tests::install_directory_lock_rejects_retargeting_and_replacement"
+        },
+        {
+          "className": "app::companion_release::tests",
+          "methodName": "remote_release_inputs_exclude_other_identity_and_suffixes",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::companion_release::tests::remote_release_inputs_exclude_other_identity_and_suffixes"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "another_approved_install_stops_before_the_asset_download",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::another_approved_install_stops_before_the_asset_download"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "application_menu_preserves_user_entries_and_recovers_after_a_conflict",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::application_menu_preserves_user_entries_and_recovers_after_a_conflict"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "application_menu_uses_package_metadata_and_quotes_its_executable",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::application_menu_uses_package_metadata_and_quotes_its_executable"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "launch_reports_delayed_project_refusal_and_allows_reactivation",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::launch_reports_delayed_project_refusal_and_allows_reactivation"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "legacy_update_can_restore_a_receipt_without_changing_either_image",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::legacy_update_can_restore_a_receipt_without_changing_either_image"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "project_launch_accepts_a_lock_from_the_runner_or_its_appimage_child",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::project_launch_accepts_a_lock_from_the_runner_or_its_appimage_child"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "project_launch_requires_confirmation_even_if_the_executable_exits_cleanly",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::project_launch_requires_confirmation_even_if_the_executable_exits_cleanly"
+        },
+        {
+          "className": "app::desktop::linux::tests",
+          "methodName": "project_launch_times_out_with_an_unrelated_lock",
+          "status": "passed",
+          "target": "upeg_cli::src/lib.rs",
+          "fullName": "app::desktop::linux::tests::project_launch_times_out_with_an_unrelated_lock"
         },
         {
           "className": "app::dynamic_route::tests",
@@ -8947,6 +9115,13 @@
           "fullName": "tui_state_machine_transitions_are_pure_and_stable"
         },
         {
+          "className": "board_agent_launcher::tests/board_agent_launcher.rs",
+          "methodName": "mcp_configuration_keeps_the_active_launcher_across_link_swaps",
+          "status": "passed",
+          "target": "board_agent_launcher::tests/board_agent_launcher.rs",
+          "fullName": "mcp_configuration_keeps_the_active_launcher_across_link_swaps"
+        },
+        {
           "className": "unix",
           "methodName": "a_generated_board_connection_honours_the_guidance_and_tool_execution_contract_end_to_end",
           "status": "passed",
@@ -8959,6 +9134,13 @@
           "status": "passed",
           "target": "board_and_settings::tests/board_and_settings.rs",
           "fullName": "a_new_profile_uses_the_terminal_locale_hint_until_a_locale_is_saved"
+        },
+        {
+          "className": "board_and_settings::tests/board_and_settings.rs",
+          "methodName": "first_settings_write_initializes_default_storage_for_board_commands",
+          "status": "passed",
+          "target": "board_and_settings::tests/board_and_settings.rs",
+          "fullName": "first_settings_write_initializes_default_storage_for_board_commands"
         },
         {
           "className": "board_and_settings::tests/board_and_settings.rs",
@@ -9001,6 +9183,13 @@
           "status": "passed",
           "target": "board_and_settings::tests/board_and_settings.rs",
           "fullName": "settings_patch_shared_record_concurrently_and_reject_invalid_values"
+        },
+        {
+          "className": "board_and_settings::tests/board_and_settings.rs",
+          "methodName": "settings_refuses_split_preferences_without_a_storage_marker",
+          "status": "passed",
+          "target": "board_and_settings::tests/board_and_settings.rs",
+          "fullName": "settings_refuses_split_preferences_without_a_storage_marker"
         },
         {
           "className": "chrome_ext::tests/chrome_ext.rs",
@@ -9505,6 +9694,55 @@
           "status": "passed",
           "target": "data_tools::tests/data_tools.rs",
           "fullName": "two_inference_steps_join_into_the_same_schema_diff_as_direct_calls"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "desktop_check_accepts_json_before_check",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "desktop_check_accepts_json_before_check"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "desktop_check_reports_local_state_without_booting_the_toolbox",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "desktop_check_reports_local_state_without_booting_the_toolbox"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "desktop_companion_keeps_dynamic_tool_and_toolkit_help",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "desktop_companion_keeps_dynamic_tool_and_toolkit_help"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "desktop_help_on_clean_home_does_not_create_a_store",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "desktop_help_on_clean_home_does_not_create_a_store"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "desktop_options_are_validated_before_loading_tools",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "desktop_options_are_validated_before_loading_tools"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "managed_image_must_match_an_installer_or_update_receipt",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "managed_image_must_match_an_installer_or_update_receipt"
+        },
+        {
+          "className": "desktop_entry::tests/desktop_entry.rs",
+          "methodName": "noninteractive_desktop_never_installs_or_launches",
+          "status": "passed",
+          "target": "desktop_entry::tests/desktop_entry.rs",
+          "fullName": "noninteractive_desktop_never_installs_or_launches"
         },
         {
           "className": "examples_validate::tests/examples_validate.rs",
@@ -26769,7 +27007,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1692,
+      "total": 1715,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -27162,6 +27400,48 @@
           "status": "passed",
           "target": "flutter::flutter_app/test/rust_tests/canonical_tool_result_view_test.dart",
           "fullName": "non-JSON details are shown verbatim"
+        },
+        {
+          "className": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "methodName": "should clear an earlier verified CLI when reselection fails",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "fullName": "should clear an earlier verified CLI when reselection fails"
+        },
+        {
+          "className": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "methodName": "should invalidate preview when the same CLI is selected again",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "fullName": "should invalidate preview when the same CLI is selected again"
+        },
+        {
+          "className": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "methodName": "should reload the board preview after the selected CLI changes",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "fullName": "should reload the board preview after the selected CLI changes"
+        },
+        {
+          "className": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "methodName": "should report cancellation when the download accepts it",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "fullName": "should report cancellation when the download accepts it"
+        },
+        {
+          "className": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "methodName": "should require selection and share a single install when requests overlap",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "fullName": "should require selection and share a single install when requests overlap"
+        },
+        {
+          "className": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "methodName": "should retry a cancellation rejected before download starts",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state/cli_install_provider_test.dart",
+          "fullName": "should retry a cancellation rejected before download starts"
         },
         {
           "className": "Accent.fromFrb",
@@ -36881,10 +37161,52 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "cancelling file picker does not show a failure",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cancelling file picker does not show a failure"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "clearing_the_console_keeps_the_result_and_page_and_only_clears_the_run_history",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "clearing_the_console_keeps_the_result_and_page_and_only_clears_the_run_history"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "cli_download failure requires fresh approval",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cli_download failure requires fresh approval"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "cli_download retries metadata before approval",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cli_download retries metadata before approval"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "cli_install failure requires fresh approval",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cli_install failure requires fresh approval"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "cli_install retries metadata before approval",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cli_install retries metadata before approval"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "cli_prepare retries metadata before approval",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "cli_prepare retries metadata before approval"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -36951,6 +37273,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "copying refuses a CLI removed after the preview",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "copying refuses a CLI removed after the preview"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "debug_requests_an_app_session_with_the_manifest_user_agent_and_viewport",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36983,6 +37312,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "failed inline result cannot copy hidden error text"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "file picker failure has its own message and retry clears it",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "file picker failure has its own message and retry clears it"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37462,6 +37798,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "reopening refreshes automatic CLI state from false",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "reopening refreshes automatic CLI state from false"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "reopening refreshes automatic CLI state from true",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "reopening refreshes automatic CLI state from true"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "rerunning_keeps_the_modal_and_page_while_updating_the_shared_run_events",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37931,10 +38281,31 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should refuse copying when the CLI preview no longer validates",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should refuse copying when the CLI preview no longer validates"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should reject external SVG content from preview while allowing save",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should reject external SVG content from preview while allowing save"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should reload and copy after delayed install failure",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should reload and copy after delayed install failure"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should reload and copy after delayed install success",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should reload and copy after delayed install success"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37970,6 +38341,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should report copying only after clipboard write completes"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should require reselection when a selected executable changes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should require reselection when a selected executable changes"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38078,6 +38456,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should share the approval and block duplicate requests on a narrow screen",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should share the approval and block duplicate requests on a narrow screen"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should show SVG options and AI DPI for batch conversion",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38124,6 +38509,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should show summary and warnings and expand grouped tags"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should show the installation guide when the platform is unsupported",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should show the installation guide when the platform is unsupported"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38376,6 +38768,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "sparse desktop board builds viewport cells and reveals its last pin"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "status failure retries status lookup",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "status failure retries status lookup"
         },
         {
           "className": "flutter::widget_tester.dart",

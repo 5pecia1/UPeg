@@ -82,6 +82,12 @@ Apple Silicon Mac에서는 **설정 → 업데이트 확인**으로 직접 확�
 지원되는 macOS와 Linux 설치는 앱 안에서 갱신할 수 있다. Windows에서는 릴리스
 페이지를 연다.
 
+**v0.7.19부터 제공되는 상호 설치**는 Apple Silicon Mac과 GNU/Linux x86_64 데스크톱을 지원한다.
+Desktop의 **설정 → 명령줄 도구(CLI)** 또는 로컬 대화형 터미널의 `upeg desktop`으로
+시작해 설치 내용을 확인하고 승인한다.
+기존 CLI 경로를 사용하는 MCP 설정 변경 등 자세한 내용은
+[설치 가이드](docs/guides/installation.md#install-the-companion-app-or-cli)를 참고한다.
+
 체크섬 확인, 수동 설치, 웹 배포 및 소스 빌드는
 [설치 가이드](docs/guides/installation.md)를 따른다.
 

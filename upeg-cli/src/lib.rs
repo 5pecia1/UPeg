@@ -34,8 +34,8 @@ pub(crate) mod surfaces;
 pub(crate) mod test_support;
 pub(crate) mod toolkit_schema_command;
 
-pub use app::board_agent;
 pub use app::run;
+pub use app::{board_agent, cli_install};
 pub use domain::execution::dispatch::{Outcome, dispatch_tool, text_success};
 pub use error::CliError;
 pub use infrastructure::paths::{
