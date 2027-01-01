@@ -23,6 +23,10 @@ import 'i18n_test_catalog_media.dart';
 
 /// En/Ko fixture rows for the catalog keys exercised by widget tests.
 const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
+  'cli.confirm': {
+    LocaleDto.en: 'Install CLI {version} ({size})?',
+    LocaleDto.ko: 'CLI {version} ({size})을 설치할까요?',
+  },
   'settings.radio.pin_handle': {LocaleDto.en: 'handle', LocaleDto.ko: '손잡이'},
   'settings.pin_handle.peg': {LocaleDto.en: 'Peg', LocaleDto.ko: '페그'},
   'settings.pin_handle.dots': {LocaleDto.en: '6 dots', LocaleDto.ko: '점 6개'},
@@ -45,9 +49,8 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
   },
   'board.connection.cli_unavailable': {
     LocaleDto.en:
-        'The upeg CLI is not installed or cannot be found. Install it on PATH before using this configuration.',
-    LocaleDto.ko:
-        'upeg CLI가 설치되어 있지 않거나 찾을 수 없습니다. 설정을 사용하기 전에 PATH에서 실행할 수 있도록 설치하세요.',
+        'Install the upeg CLI or select a trusted CLI path to use this configuration.',
+    LocaleDto.ko: '이 설정을 사용하려면 upeg CLI를 설치하거나 신뢰하는 CLI 경로를 선택하세요.',
   },
   "board.details.open": {LocaleDto.en: "Board details", LocaleDto.ko: "보드 상세"},
   "board.details.title": {

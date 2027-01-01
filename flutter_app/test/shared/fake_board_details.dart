@@ -27,9 +27,12 @@ class FakeBoardDetails {
   final bool project;
   final bool native;
   final bool saveFails;
-  final bool cliAvailable;
+  bool cliAvailable;
+  bool installedPath = false;
+  bool selectedInvalid = false;
   final bool projectChanged;
   final bool unresolvedPins;
+  bool previewFails = false;
   String description = '검토용 보드';
   String instructions = '# 점검\n먼저 상태를 확인한다.';
 
@@ -58,8 +61,8 @@ class FakeBoardDetails {
     this.instructions = instructions;
   }
 
-  Future<BoardConnectionPreviewDto> preview(String key) async {
-    if (!native) throw StateError('native 연결 없음');
+  Future<BoardConnectionPreviewDto> preview(String key, [String? path]) async {
+    if (!native || previewFails) throw StateError('native 연결 없음');
     return BoardConnectionPreviewDto(
       boardKey: key,
       executionDirectory: boardDetailsTestDirectory,
@@ -85,7 +88,16 @@ class FakeBoardDetails {
                 readinessReasons: ['원격 서비스 상태를 확인하지 않았습니다.'],
               ),
             ],
-      configJson: boardDetailsTestConfig,
+      configJson: selectedInvalid && path != null
+          ? 'null'
+          : cliAvailable
+          ? (installedPath
+                ? boardDetailsTestConfig.replaceFirst(
+                    'upeg",',
+                    '/test/.local/bin/upeg",',
+                  )
+                : boardDetailsTestConfig)
+          : 'null',
       readiness: unresolvedPins
           ? BoardToolReadinessDto.unchecked
           : cliAvailable

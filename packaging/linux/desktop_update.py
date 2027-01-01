@@ -2,6 +2,7 @@
 
 import errno
 import hashlib
+import json
 from io import BytesIO
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ PAYLOAD_LIMIT = 512 * 1024 * 1024
 SHUTDOWN_TIMEOUT = 60
 APPIMAGE_MAGIC = b"\x7fELF"
 APPIMAGE_TYPE = b"AI\x02"
+RECEIPT_SCHEMA = "upeg-desktop-appimage/v1"
 
 
 class ReleaseAssetRedirect(HTTPRedirectHandler):
@@ -205,6 +207,71 @@ def timed_fetch(version, asset, directory):
         signal.alarm(0)
 
 
+def image_digest(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        digest = hashlib.sha256()
+        while chunk := source.read(128 * 1024):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+
+def read_managed_receipt(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as receipt:
+        info = os.fstat(receipt.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 4096:
+            raise ValueError("Invalid AppImage receipt file")
+        try:
+            record = json.load(receipt)
+        except (UnicodeError, ValueError) as error:
+            raise ValueError("Invalid AppImage receipt data") from error
+    if (
+        not isinstance(record, dict)
+        or record.get("schema") != RECEIPT_SCHEMA
+        or not isinstance(record.get("version"), str)
+        or VERSION.fullmatch(record["version"]) is None
+        or not isinstance(record.get("sha256"), str)
+        or re.fullmatch("[0-9a-f]{64}", record["sha256"]) is None
+    ):
+        raise ValueError("Invalid AppImage receipt data")
+    return record
+
+
+def publish_managed_receipt(image, payload, version, staging):
+    if image.name != "upeg.AppImage" or image.parent.name != "upeg-desktop":
+        return
+    anchor = image.parent / "installed.json"
+    try:
+        record = read_managed_receipt(anchor)
+    except FileNotFoundError:
+        # A manually downloaded AppImage does not become managed by updating.
+        return
+    current = image_digest(image)
+    if record["sha256"] != current:
+        try:
+            record = read_managed_receipt(image.parent / f"installed-{current}.json")
+        except FileNotFoundError as error:
+            raise ValueError("No matching AppImage receipt") from error
+        if record["sha256"] != current:
+            raise ValueError("No matching AppImage receipt")
+    digest = image_digest(payload)
+    candidate = {"schema": RECEIPT_SCHEMA, "version": version, "sha256": digest}
+    path = image.parent / f"installed-{digest}.json"
+    staged = staging / "next-receipt.json"
+    with staged.open("x", encoding="ascii") as stream:
+        json.dump(candidate, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    try:
+        # The receipt is content-addressed. Publish it before switching the
+        # image so the CLI can verify either version, including after rollback.
+        os.link(staged, path, follow_symlinks=False)
+    except FileExistsError:
+        if read_managed_receipt(path) != candidate:
+            raise ValueError("Conflicting AppImage receipt")
+
+
 def replace_appimage(image, version, staging):
     original = image_stat(image)
     payload = timed_fetch(version, f"upeg-v{version}-x86_64.AppImage", staging)
@@ -234,6 +301,11 @@ def replace_appimage(image, version, staging):
             raise ValueError("The running AppImage changed during backup")
     payload.chmod(stat.S_IMODE(original.st_mode) & 0o777)
     replacement = image_identity(payload.stat())
+    expected = image.stat()
+    publish_managed_receipt(image, payload, version, staging)
+    current = image_stat(image, links=expected.st_nlink)
+    if image_identity(current) != image_identity(original) or current.st_ctime_ns != expected.st_ctime_ns:
+        raise ValueError("The running AppImage changed while recording the update")
     os.replace(payload, image)
     return replacement
 

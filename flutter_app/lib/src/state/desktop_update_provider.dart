@@ -1,3 +1,4 @@
+import 'package:upeg/src/state/cli_install_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:upeg/src/platform/app_lifecycle.dart' show quitAppProvider;
@@ -134,7 +135,12 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdateState> {
 
   Future<DesktopUpdateAction?> perform() async {
     final version = state.version;
-    if (version == null || state.busy || state.checking) return null;
+    if (version == null ||
+        state.busy ||
+        state.checking ||
+        ref.read(cliInstallProvider).busy) {
+      return null;
+    }
     if (state.phase == DesktopUpdatePhase.restartFailed) return _restart();
 
     state = state.copyWith(phase: DesktopUpdatePhase.preparing);

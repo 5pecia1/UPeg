@@ -17,6 +17,9 @@ pub(crate) mod args;
 pub mod board_agent;
 mod board_scope;
 mod call_output;
+pub mod cli_install;
+pub(crate) mod companion_release;
+mod desktop;
 mod diagnostics_command;
 mod dynamic_route;
 mod file_output;
@@ -303,22 +306,26 @@ fn dispatch_local_or_attached(
     }))
 }
 
-/// Library entry point. Given parsed CLI arguments, returns the stdout
-/// text or an error. `main.rs` is a thin wrapper around this.
-///
-/// Not pure: command branches own their I/O. The notable side-effecting
-/// branches are `Mcp` (takes over stdin/stdout for JSON-RPC), `Http`
-/// (binds a listener and blocks), the no-command interactive case
-/// (launches the TUI event loop on a terminal stdout), and every
-/// dispatch path (writes to the execution log via the runtime).
+/// Dispatch parsed CLI arguments. Commands own their I/O and return stdout
+/// text or an error.
 ///
 /// Tests that need a deterministic, side-effect-light slice should call
 /// the granular helpers — for instance
 /// [`run_no_command_with_terminal`] with `stdout_is_terminal=false`
 /// exercises the no-command path without spawning the TUI.
 pub fn run(cli: Cli) -> Result<String, CliError> {
+    if let Some(args) = cli.desktop_args() {
+        let args = args.map_err(|error| CliError::tool_failed(error.to_string()))?;
+        let project = cli.project.or_else(|| args.project.clone());
+        return desktop::run(args.request(), project.as_deref());
+    }
     if let Some(help) = cli.board_scoped_help() {
         return Ok(help);
+    }
+    if cli.is_desktop_help() {
+        return Ok(desktop::help(
+            crate::surfaces::cli::formatters::format_toolkit_help("desktop").ok(),
+        ));
     }
     let _storage = if matches!(
         cli.command,

@@ -20,6 +20,7 @@ import 'package:upeg/src/state/diagnostics_provider.dart';
 import 'package:upeg/src/state/project_context_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/desktop_update_button.dart';
+import 'package:upeg/src/widgets/cli_install_panel.dart';
 import 'package:upeg/src/widgets/no_transition_dialog.dart';
 import 'package:upeg/src/widgets/tweaks_form.dart';
 
@@ -241,6 +242,8 @@ class _SettingsModalState extends ConsumerState<_SettingsModal> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const TweaksForm(),
+                            if (supportsCliInstallPanel)
+                              const CliInstallPanel(),
                             if (supportsDesktopUpdates) const _UpdateSettings(),
                           ],
                         ),
@@ -280,6 +283,7 @@ class _UpdateSettings extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Divider(),
           Text(
             t(ref, 'desktop.update.installed', {
               'version': update.currentVersion ?? '…',

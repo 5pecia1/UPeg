@@ -150,19 +150,23 @@ pub fn save_board_guidance(
 
 /// Preview the same scoped tools and defaults the agent receives on connection.
 /// The directory is fixed to the current process so source discovery agrees.
-pub fn preview_board_connection(board_key: String) -> Result<BoardConnectionPreviewDto, FrbError> {
-    let _catalog_read = upeg_runtime::project_scope::catalog_read_guard();
+pub fn preview_board_connection(
+    board_key: String,
+    selected_path: Option<String>,
+) -> Result<BoardConnectionPreviewDto, FrbError> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        use upeg_cli::board_agent::board_connection_preview;
+        use upeg_cli::board_agent::desktop_connection_preview;
         let key = upeg_core::BoardKey::parse(&board_key).map_err(|err| FrbError::Validation {
             field: "board_key".to_string(),
             reason: err.to_string(),
         })?;
-        let preview = board_connection_preview(&key).map_err(|err| FrbError::Validation {
-            field: "board_connection".to_string(),
-            reason: err.to_string(),
-        })?;
+        let preview =
+            desktop_connection_preview(&key, selected_path.as_deref().map(std::path::Path::new))
+                .map_err(|err| FrbError::Validation {
+                    field: "board_connection".to_string(),
+                    reason: err.to_string(),
+                })?;
         let config_json =
             serde_json::to_string_pretty(&preview.config).map_err(|err| FrbError::Internal {
                 message: err.to_string(),
@@ -197,7 +201,7 @@ pub fn preview_board_connection(board_key: String) -> Result<BoardConnectionPrev
     }
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = board_key;
+        let _ = (board_key, selected_path);
         Err(FrbError::HostUnavailable)
     }
 }

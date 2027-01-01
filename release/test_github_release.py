@@ -93,11 +93,11 @@ class FakeClient:
 
 class PublicToolkitVersionTest(unittest.TestCase):
     def test_reduced_profiles_are_exact_tag_only_and_omit_windows(self):
-        reduced = {'v0.7.13', 'v0.7.15', 'v0.7.16', 'v0.7.17', 'v0.7.18'}
+        reduced = {'v0.7.13', 'v0.7.15', 'v0.7.16', 'v0.7.17', 'v0.7.18', 'v0.7.19'}
         for tag in ('v0.7.12', 'v0.7.13', 'v0.7.13+build.1', 'v0.7.14',
                     'v0.7.15', 'v0.7.15+build.1', 'v0.7.16',
                     'v0.7.16+build.1', 'v0.7.17', 'v0.7.17+build.1', 'v0.7.18',
-                    'v0.7.18+build.1', 'v0.7.19'):
+                    'v0.7.18+build.1', 'v0.7.19', 'v0.7.19+build.1', 'v0.7.20'):
             with self.subTest(tag=tag):
                 windows = tag not in reduced
                 self.assertEqual(full_profile_for_tag(tag), 'full' if windows else 'linux-macos')
@@ -125,7 +125,7 @@ class PublicToolkitVersionTest(unittest.TestCase):
         self.assertNotIn('Windows', body)
 
     def test_reduced_download_guides_link_windows_users_to_the_previous_full_release(self):
-        for tag in ('v0.7.15', 'v0.7.16', 'v0.7.17', 'v0.7.18'):
+        for tag in ('v0.7.15', 'v0.7.16', 'v0.7.17', 'v0.7.18', 'v0.7.19'):
             with self.subTest(tag=tag):
                 files = profile_files(tag[1:], tag, 'public', True)
                 body = download_guide({'tag': tag, 'version': tag[1:],
@@ -138,6 +138,24 @@ class PublicToolkitVersionTest(unittest.TestCase):
                 self.assertNotIn(f'upeg-{tag}-x86_64.msix', body)
                 self.assertNotIn(f'upeg-{tag}-x86_64-pc-windows-msvc.zip', body)
                 self.assertNotIn('toolkits-x86_64-pc-windows-msvc-catalog.json', body)
+
+    def test_download_guide_explains_both_companion_install_paths_for_supported_stable_versions(self):
+        for tag, companion_release in (
+            ('v0.7.18', False),
+            ('v0.7.19', True),
+            ('v0.7.19+build.1', False),
+            ('v0.7.20', True),
+            ('v0.8.0-rc.1', False),
+            ('v0.7.2٢', False),
+            ('v18446744073709551616.0.0', False),
+        ):
+            with self.subTest(tag=tag):
+                files = profile_files(tag[1:], tag, 'public', True)
+                body = download_guide({'tag': tag, 'version': tag[1:],
+                                       'files': [{'name': name} for name in files]})
+                self.assertEqual('Settings → Command-line tool (CLI)' in body, companion_release)
+                self.assertEqual('run `upeg desktop`' in body, companion_release)
+                self.assertEqual('Desktop apps are installed separately.' in body, not companion_release)
 
     def test_v055_public_profile_keeps_the_historical_toolkit_set(self):
         files = expected_files('0.5.5', 'v0.5.5', ['toolkits'])

@@ -31,8 +31,10 @@ Future<void> saveBoardGuidance({
 /// The directory is fixed to the current process so source discovery agrees.
 Future<BoardConnectionPreviewDto> previewBoardConnection({
   required String boardKey,
+  String? selectedPath,
 }) => RustLib.instance.api.crateApiBoardDetailsPreviewBoardConnection(
   boardKey: boardKey,
+  selectedPath: selectedPath,
 );
 
 class BoardConnectionPreviewDto {

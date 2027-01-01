@@ -38,6 +38,8 @@ phf = { workspace = true }
 ratatui = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 toml = { workspace = true }
@@ -63,6 +65,7 @@ urlencoding = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.4", features = ["fs", "process"] }
+signal-hook = "0.3"
 
 [features]
 # `wasm-plugin` ships by default so `upeg plugin install`/`list` and
@@ -88,7 +91,6 @@ http = { workspace = true }
 http-body-util = { workspace = true }
 image = { workspace = true }
 jsonschema = { workspace = true }
-tempfile = { workspace = true }
 tower = { workspace = true }
 zip = { workspace = true }
 

@@ -5,6 +5,8 @@ import 'package:upeg/src/rust/api/board_details.dart';
 import 'package:upeg/src/rust/api/boot.dart'
     show FrbError_ProjectManifestChanged;
 import 'package:upeg/src/state/board_details_provider.dart';
+import 'package:upeg/src/state/cli_install_provider.dart';
+import 'package:upeg/src/widgets/cli_install_panel.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_details_keys.dart';
 import 'package:upeg/src/widgets/copy_to_clipboard_button.dart';
@@ -44,7 +46,9 @@ class BoardDetailsDialog extends ConsumerWidget {
                   'board.details.project_changed',
                   {'path': path},
                 ),
-                _ => t(ref, 'board.details.load_failed', {'message': '$error'}),
+                _ => t(ref, 'board.details.load_failed', {
+                  'message': t(ref, 'cli.failed_generic'),
+                }),
               }),
               TextButton(
                 onPressed: () => ref.invalidate(boardDetailsProvider(boardKey)),
@@ -248,22 +252,58 @@ class _BoardConnectionPanel extends ConsumerStatefulWidget {
 
 class _BoardConnectionPanelState extends ConsumerState<_BoardConnectionPanel> {
   bool _copied = false;
-  Object? _copyError;
+  String? _copyError;
 
   Future<void> _copy(String config) async {
+    final before = ref.read(cliInstallProvider);
+    final loader = ref.read(boardConnectionLoaderProvider);
+    final notifier = ref.read(cliInstallProvider.notifier);
+    final clipboard = ref.read(clipboardWriterProvider);
+    late final BoardConnectionPreviewDto fresh;
     try {
-      await ref.read(clipboardWriterProvider).write(config);
+      fresh = await loader(widget.boardKey, before.selectedPath);
+    } catch (_) {
+      if (!mounted ||
+          ref.read(cliInstallProvider).revision != before.revision) {
+        return;
+      }
+      await notifier.refresh();
       if (mounted) {
+        setState(() {
+          _copied = false;
+          _copyError = 'cli.failed_generic';
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    final current = ref.read(cliInstallProvider);
+    if (current.busy || current.revision != before.revision) return;
+    if (current.status?.path == null ||
+        fresh.configJson == 'null' ||
+        fresh.configJson != config) {
+      await notifier.refresh();
+      if (mounted) {
+        setState(() {
+          _copied = false;
+          _copyError = 'cli.error_changed';
+        });
+      }
+      return;
+    }
+    try {
+      await clipboard.write(fresh.configJson);
+      if (mounted && ref.read(cliInstallProvider).revision == before.revision) {
         setState(() {
           _copied = true;
           _copyError = null;
         });
       }
-    } catch (error) {
-      if (mounted) {
+    } catch (_) {
+      if (mounted && ref.read(cliInstallProvider).revision == before.revision) {
         setState(() {
           _copied = false;
-          _copyError = error;
+          _copyError = 'cli.copy_error';
         });
       }
     }
@@ -271,80 +311,136 @@ class _BoardConnectionPanelState extends ConsumerState<_BoardConnectionPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final cli = ref.watch(cliInstallProvider);
+    ref.listen(
+      cliInstallProvider.select((value) => (value.revision, value.busy)),
+      (previous, next) {
+        if (previous != next && (_copied || _copyError != null)) {
+          setState(() {
+            _copied = false;
+            _copyError = null;
+          });
+        }
+      },
+    );
+    ref.listen(boardConnectionProvider(widget.boardKey), (previous, next) {
+      final data = next.asData?.value;
+      final current = ref.read(cliInstallProvider);
+      final selected = current.selectedPath;
+      if (data?.configJson == 'null' &&
+          selected != null &&
+          current.status?.path != null &&
+          !current.busy) {
+        final revision = current.revision;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref
+                .read(cliInstallProvider.notifier)
+                .invalidateSelectedPreview(revision, selected);
+          }
+        });
+      }
+    });
     final preview = ref.watch(boardConnectionProvider(widget.boardKey));
-    return preview.when(
-      loading: () => const LinearProgressIndicator(),
-      error: (error, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(t(ref, 'board.connection.load_failed', {'message': '$error'})),
-          TextButton(
-            onPressed: () =>
-                ref.invalidate(boardConnectionProvider(widget.boardKey)),
-            child: Text(t(ref, 'board.details.retry')),
-          ),
-        ],
-      ),
-      data: (data) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 12),
-          Text(t(ref, 'board.connection.steps')),
-          if (data.readiness == BoardToolReadinessDto.unavailable)
-            Text(
-              t(ref, 'board.connection.cli_unavailable'),
-              style: TextStyle(color: context.upeg.warn),
-            ),
-          for (final reason in data.readinessReasons) Text(reason),
-          const SizedBox(height: 12),
-          if (data.projectManifestPath case final manifest?) ...[
-            Text(t(ref, 'board.connection.project')),
-            SelectableText(manifest),
-          ],
-          Text(
-            t(ref, 'board.connection.tools', {'count': '${data.tools.length}'}),
-          ),
-          if (data.tools.isEmpty)
-            Text(
-              t(
-                ref,
-                data.readiness == BoardToolReadinessDto.ready
-                    ? 'board.connection.no_tools'
-                    : 'board.connection.incomplete_tools',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (ref.watch(supportsCliInstallPanelProvider)) const CliInstallPanel(),
+        preview.when(
+          skipLoadingOnReload: false,
+          skipLoadingOnRefresh: false,
+          loading: () => const LinearProgressIndicator(),
+          error: (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t(ref, 'board.connection.load_failed', {
+                  'message': t(ref, 'cli.failed_generic'),
+                }),
               ),
-            ),
-          for (final tool in data.tools) _ToolPreview(tool: tool),
-          const SizedBox(height: 12),
-          Text(t(ref, 'board.connection.config')),
-          SelectableText(
-            data.configJson,
-            style: const TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontSize: 12,
-            ),
+              TextButton(
+                onPressed: () =>
+                    ref.invalidate(boardConnectionProvider(widget.boardKey)),
+                child: Text(t(ref, 'board.details.retry')),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: BoardDetailsKeys.copy,
-            icon: const Icon(Icons.copy_outlined),
-            onPressed: () => _copy(data.configJson),
-            label: Text(t(ref, 'board.connection.copy')),
+          data: (data) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 12),
+              if (cli.status?.path != null &&
+                  data.readiness == BoardToolReadinessDto.ready)
+                Text(t(ref, 'board.connection.steps')),
+              if (cli.status?.path != null)
+                for (final reason in data.readinessReasons) Text(reason),
+              const SizedBox(height: 12),
+              if (data.projectManifestPath case final manifest?
+                  when cli.status?.path != null) ...[
+                Text(t(ref, 'board.connection.project')),
+                SelectableText(manifest),
+              ],
+              if (cli.status?.path != null)
+                Text(
+                  t(ref, 'board.connection.tools', {
+                    'count': '${data.tools.length}',
+                  }),
+                ),
+              if (cli.status?.path != null && data.tools.isEmpty)
+                Text(
+                  t(
+                    ref,
+                    data.readiness == BoardToolReadinessDto.ready
+                        ? 'board.connection.no_tools'
+                        : 'board.connection.incomplete_tools',
+                  ),
+                ),
+              if (cli.status?.path != null)
+                for (final tool in data.tools) _ToolPreview(tool: tool),
+              const SizedBox(height: 12),
+              if (!cli.busy &&
+                  cli.status?.path != null &&
+                  data.configJson != 'null') ...[
+                Text(t(ref, 'board.connection.config')),
+                SelectableText(
+                  data.configJson,
+                  style: const TextStyle(
+                    fontFamily: upegMonoFontFamily,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: BoardDetailsKeys.copy,
+                icon: const Icon(Icons.copy_outlined),
+                onPressed:
+                    cli.busy ||
+                        cli.status?.path == null ||
+                        data.configJson == 'null'
+                    ? null
+                    : () => _copy(data.configJson),
+                label: Text(t(ref, 'board.connection.copy')),
+              ),
+              if (_copied)
+                Text(
+                  t(ref, 'board.connection.copied'),
+                  key: BoardDetailsKeys.copied,
+                ),
+              if (_copyError != null)
+                Text(
+                  t(ref, 'board.connection.copy_failed', {
+                    'message': t(ref, _copyError!),
+                  }),
+                ),
+              const SizedBox(height: 12),
+              if (cli.status?.path != null &&
+                  data.readiness == BoardToolReadinessDto.ready)
+                Text(t(ref, 'board.connection.reconnect')),
+            ],
           ),
-          if (_copied)
-            Text(
-              t(ref, 'board.connection.copied'),
-              key: BoardDetailsKeys.copied,
-            ),
-          if (_copyError != null)
-            Text(
-              t(ref, 'board.connection.copy_failed', {
-                'message': '$_copyError',
-              }),
-            ),
-          const SizedBox(height: 12),
-          Text(t(ref, 'board.connection.reconnect')),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

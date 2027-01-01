@@ -11,6 +11,60 @@ Choose a CLI or desktop package from the [latest release](https://github.com/5pe
 The latest link follows new published releases; filenames below use `<version>`
 for the selected release's numeric version. Building from source is optional.
 
+## Install the companion app or CLI
+
+Starting in v0.7.19, Desktop users on a supported build can open **Settings →
+Command-line tool (CLI)** or the board connection screen. If no CLI is found,
+review its version, download size and `~/.local/bin/upeg` destination, then
+approve installation. Existing candidates are shown for selection. An occupied
+destination is never replaced. The app verifies the CLI and refreshes the board
+connection preview. You can also select a CLI executable directly, including
+one outside `PATH`. A manually selected CLI is remembered only for the current
+app session, so select it again after reopening Desktop if needed. This does not
+affect MCP settings you already copied. It does not register an MCP client or
+change shell files.
+
+From a CLI, run `upeg desktop` in an interactive terminal on the local graphical
+desktop. It opens a detected app, or shows the version, size and destination and
+asks for approval before installing and opening it. The destination is
+`~/Applications/upeg.app` on macOS or `$XDG_DATA_HOME/upeg-desktop/upeg.AppImage`
+on Linux. Linux uses `~/.local/share/upeg-desktop/upeg.AppImage` when
+`XDG_DATA_HOME` is unset or not absolute. `upeg desktop --check` (or
+`--check --json`) only reports local status; it does not download or open an
+app. On Linux, `upeg desktop --appimage /absolute/path/to/app.AppImage` asks
+before opening a selected existing AppImage whose publisher UPeg has not verified.
+`upeg desktop --repair 0.7.19` is also Linux-only. When you know the version
+Desktop installed, it rechecks the managed AppImage against that official
+release and restores its installation receipt. It fetches the release manifest
+and SHA-256 checksum over the network without downloading or opening the AppImage. Conflicts and ambiguous existing installations require manual resolution.
+
+Automatic companion installation targets Apple Silicon macOS and GNU/Linux
+x86_64. The Desktop-to-CLI path also supports the universal app under Rosetta
+on Apple Silicon. It requires an official stable `vMAJOR.MINOR.PATCH` release
+of the running version with the matching assets and manifest. It does not fall
+back to another tag. Downloads are checked against the official release
+manifest and checksum. macOS also checks the expected signing identity and
+notarization. Custom builds or missing assets may therefore require a manual
+install. Intel Macs, Windows, web, SSH, containers and non-interactive sessions
+should use the manual downloads or source instructions below. The web app cannot
+install a native CLI. `upeg desktop` is a local graphical-session command, not
+a remote or machine-wide installer. Use `upeg --project /path/to/project desktop`
+to select a local project explicitly. If Desktop is already running, quit it
+before opening the selected project. Other running app conflicts can also require
+quitting Desktop first. The command does not run project tools or request
+automatic privilege elevation. System package installs remain the package
+manager's responsibility.
+
+After installing, check `command -v upeg` and `upeg --version` in a terminal.
+For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` if needed.
+Add that line to `~/.zshrc` or `~/.bashrc` and open a new terminal to retain it.
+The absolute command `"$HOME/.local/bin/upeg" --version` works without the PATH
+change. If an MCP client uses a CLI path inside a version-specific folder, copy the
+board connection settings again from Desktop or run `upeg board <board> connect`.
+Replace the old client configuration and reconnect once. Settings using the
+stable managed CLI link only need a reconnect after later CLI updates. CLI `self-update`
+updates only the CLI. Desktop updates are handled separately in the app.
+
 ## Install or update the CLI with curl
 
 On **macOS Apple Silicon**, **GNU/Linux x86_64**, or **GNU/Linux ARM64**, run:
@@ -51,7 +105,7 @@ dependencies are available, use [Build from source](#build-from-source).
 
 GUI packages open a desktop window. CLI packages provide the terminal, TUI,
 MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
-`PATH`; install the CLI separately if you need those terminal commands.
+`PATH`; use the companion installer where available or install it separately.
 
 | OS / CPU | Desktop GUI | Manual CLI download |
 |---|---|---|
@@ -62,7 +116,7 @@ MCP, and HTTP commands. Installing a GUI package does not put the CLI on your
 | Windows x86_64 | `upeg-v<version>-x86_64.msix` (see its signing limitation below) | `upeg-v<version>-x86_64-pc-windows-msvc.zip` |
 | Web deployment | `upeg-v<version>-web.tar.gz`, for site operators | Not a desktop or CLI installer |
 
-Releases v0.7.13, v0.7.15, v0.7.17 and v0.7.18 omit Windows packages.
+Releases v0.7.13, v0.7.15, v0.7.17, v0.7.18 and v0.7.19 omit Windows packages.
 For those releases, download the Windows CLI ZIP or desktop MSIX from
 [v0.7.14](https://github.com/5pecia1/UPeg/releases/tag/v0.7.14).
 The MSIX is unsigned and may not install on standard Windows.

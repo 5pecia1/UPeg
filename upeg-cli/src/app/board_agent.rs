@@ -14,13 +14,14 @@ use upeg_runtime::ToolMetaRuntimeExt;
 use upeg_sources::pegboard;
 
 mod connection;
+pub(crate) mod launcher;
 #[cfg(test)]
 mod revision_tests;
 #[cfg(test)]
 mod source_tests;
 mod tool;
 
-pub use connection::board_connection_preview;
+pub use connection::{board_connection_preview, desktop_connection_preview};
 use tool::effective_tool_schema;
 
 /// Reserved introspection name, present only on a Board-scoped MCP connection.

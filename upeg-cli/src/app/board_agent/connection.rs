@@ -11,25 +11,38 @@ use super::{
     board_context,
 };
 
-const CLI_NAME: &str = "upeg";
 const PROJECT_MANIFEST_ENV: &str = "UPEG_PROJECT_MANIFEST_PATH";
 const PROJECT_MANIFEST_OFF: &str = "off";
 pub fn board_connection_preview(
     board: &BoardKey,
 ) -> Result<BoardConnectionPreview, BoardAgentError> {
+    preview(board, super::launcher::cli_command())
+}
+
+/// Build a Desktop connection only for a CLI verified independently of the GUI process.
+pub fn desktop_connection_preview(
+    board: &BoardKey,
+    selected_path: Option<&std::path::Path>,
+) -> Result<BoardConnectionPreview, BoardAgentError> {
+    let command = super::launcher::preview_path(selected_path);
+    // Probing a selected executable must not block a project switch.
+    let _catalog_read = upeg_runtime::project_scope::catalog_read_guard();
+    preview(board, command)
+}
+
+fn preview(
+    board: &BoardKey,
+    binary: Option<PathBuf>,
+) -> Result<BoardConnectionPreview, BoardAgentError> {
     let context = board_context(board)?;
-    let binary = cli_binary();
     let mut readiness = BoardToolReadiness {
         status: if binary.is_some() {
             BoardToolReadinessStatus::Ready
         } else {
             BoardToolReadinessStatus::Unavailable
         },
-        reasons: if binary.is_some() {
-            Vec::new()
-        } else {
-            vec!["Install the upeg CLI on PATH before connecting an agent.".into()]
-        },
+        // Desktop renders the localized unavailable state and its recovery action.
+        reasons: Vec::new(),
     };
     if !context.unresolved_pins.is_empty() {
         if readiness.status == BoardToolReadinessStatus::Ready {
@@ -73,45 +86,16 @@ pub fn board_connection_preview(
             env.insert(name.into(), path.to_string_lossy().into_owned().into());
         }
     }
-    let config = json!({"mcpServers": {
+    let config = binary.map_or(Value::Null, |path| json!({"mcpServers": {
         format!("upeg-{}", board): {
-            "command": binary.map_or_else(|| CLI_NAME.into(), |path| path.to_string_lossy().into_owned()),
+            "command": path,
             "args": ["--working-directory", context.working_directory, "mcp", "--board", board.as_str()],
             "env": env,
         }
-    }});
+    }}));
     Ok(BoardConnectionPreview {
         context,
         config,
         readiness,
     })
-}
-
-fn cli_binary() -> Option<PathBuf> {
-    let executable = if cfg!(windows) { "upeg.exe" } else { CLI_NAME };
-    if let Ok(current) = std::env::current_exe() {
-        if current.file_name().is_some_and(|name| name == executable) {
-            return Some(current);
-        }
-        if let Some(parent) = current.parent() {
-            let candidate = parent.join(executable);
-            if upeg_runtime::readiness::find_executable(
-                &candidate.to_string_lossy(),
-                parent,
-                None,
-                None,
-            )
-            .is_some()
-            {
-                return Some(candidate);
-            }
-        }
-    }
-    let directory = std::env::current_dir().ok()?;
-    upeg_runtime::readiness::find_executable(
-        executable,
-        &directory,
-        None,
-        std::env::var_os("PATH").as_deref(),
-    )
 }

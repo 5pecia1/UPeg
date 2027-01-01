@@ -8,8 +8,24 @@ main() {
     fail() { printf 'UPeg install: %s\n' "$*" >&2; exit 1; }
     # The CLI invokes its bundled copy with the tag it has already checked.
     update_executable=''
+    stage_only=''
     case "${1:-}:$#" in
         :0) ;;
+        --prepare-install:7)
+            # Desktop already approved and downloaded this exact asset.
+            # It owns the empty release directory and publishes the link
+            # with symlink(2) only after verifying the staged CLI.
+            stage_only=1
+            tag="$2"
+            source_file="$3"
+            source_hash="$4"
+            source_bytes="$5"
+            stage_dir="$6"
+            team_id="$7"
+            if [ -z "$tag" ] || [ ! -f "$source_file" ] || [ -L "$source_file" ]; then
+                fail 'Missing Desktop release.'
+            fi
+            ;;
         --self-update:4)
             tag="$2"
             update_executable="$3"
@@ -59,6 +75,9 @@ main() {
     destination="$bindir/upeg"
     user_id="$(id -u)"
     check_destination() {
+        if [ -n "$stage_only" ] && { [ -e "$destination" ] || [ -L "$destination" ]; }; then
+            fail "Preserving $destination: a launcher already exists."
+        fi
         managed_link=''
         if [ -L "$destination" ]; then
             # Only replace a link to a release directory created by this installer.
@@ -96,9 +115,25 @@ main() {
                 || fail 'The installed CLI changed; run self-update again using the active CLI.'
         fi
     }
+    if [ -n "$stage_only" ]; then
+        if [ ! -d "$stage_dir" ] || [ -L "$stage_dir" ]; then
+            fail 'Invalid staging directory.'
+        fi
+        stage_dir="$(CDPATH='' cd "$stage_dir" && pwd -P)" || fail 'Cannot resolve staging directory.'
+        [ "${stage_dir%/*}" = "$bindir" ] || fail 'Unexpected staging location.'
+        printf '%s\n' "${stage_dir##*/}" | LC_ALL=C grep -Eq '^\.upeg-cli\.[a-zA-Z0-9]+$' \
+            || fail 'Unexpected staging location.'
+        [ -z "$(find "$stage_dir" -mindepth 1 -print)" ] || fail 'Staging directory is not empty.'
+    fi
     check_destination
     check_running_cli
-    work="$(mktemp -d "$bindir/.upeg-install.XXXXXX")" || fail 'Cannot create a temporary installation directory.'
+    # Desktop owns stage_dir via TempDir. Even SIGKILL before the trap runs
+    # must leave every scratch file within that directory.
+    work_parent="$bindir"
+    if [ -n "$stage_only" ]; then
+        work_parent="$stage_dir"
+    fi
+    work="$(mktemp -d "$work_parent/.upeg-install.XXXXXX")" || fail 'Cannot create a temporary installation directory.'
     locked=''
     lock="$bindir/.upeg-install.lock"
     cleanup() {
@@ -120,7 +155,7 @@ main() {
 
     repository=https://github.com/5pecia1/UPeg
     # Resolve latest once. Every following request uses this exact release.
-    if [ -z "$update_executable" ]; then
+    if [ -z "$update_executable" ] && [ -z "$stage_only" ]; then
         release_url="$(curl -q --head --fail --location --silent --show-error \
             --proto '=https' --proto-redir '=https' --retry 3 \
             --connect-timeout 15 --max-time 180 --output /dev/null \
@@ -132,17 +167,24 @@ main() {
     printf '%s\n' "$tag" | LC_ALL=C grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$' \
         || fail 'The latest release has no supported stable version tag; the existing CLI was kept.'
     archive="upeg-$tag-$target.tar.gz"
-    base_url="$repository/releases/download/$tag"
-    for file in "$archive" "$archive.sha256"; do
-        curl -q --fail --location --silent --show-error \
-            --proto '=https' --proto-redir '=https' --retry 3 \
-            --connect-timeout 15 --max-time 180 --output "$work/$file" "$base_url/$file" \
-            || fail 'A release download failed; the existing CLI was kept.'
-    done
-    expected="$(LC_ALL=C awk -v name="$archive" '
-        NR == 1 && length($1) == 64 && $1 !~ /[^0-9a-f]/ && $0 == $1 "  " name { hash = $1 }
-        END { if (NR != 1 || hash == "") exit 1; print hash }
-    ' "$work/$archive.sha256")" || fail 'Invalid release checksum file; the existing CLI was kept.'
+    if [ -n "$stage_only" ]; then
+        [ "${source_file##*/}" = "$archive" ] || fail 'Unexpected archive name.'
+        cp "$source_file" "$work/$archive" || fail 'Cannot stage release archive.'
+        [ "$(wc -c < "$work/$archive" | awk '{print $1}')" = "$source_bytes" ] || fail 'Release size mismatch.'
+        expected="$source_hash"
+    else
+        base_url="$repository/releases/download/$tag"
+        for file in "$archive" "$archive.sha256"; do
+            curl -q --fail --location --silent --show-error \
+                --proto '=https' --proto-redir '=https' --retry 3 \
+                --connect-timeout 15 --max-time 180 --output "$work/$file" "$base_url/$file" \
+                || fail 'A release download failed; the existing CLI was kept.'
+        done
+        expected="$(LC_ALL=C awk -v name="$archive" '
+            NR == 1 && length($1) == 64 && $1 !~ /[^0-9a-f]/ && $0 == $1 "  " name { hash = $1 }
+            END { if (NR != 1 || hash == "") exit 1; print hash }
+        ' "$work/$archive.sha256")" || fail 'Invalid release checksum file; the existing CLI was kept.'
+    fi
     [ "$(checksum "$work/$archive")" = "$expected" ] \
         || fail 'Release checksum mismatch; the existing CLI was kept.'
 
@@ -159,6 +201,12 @@ main() {
     tar -xOzf "$work/$archive" "$member" > "$work/upeg" \
         || fail 'Cannot extract the CLI; the existing CLI was kept.'
     chmod 755 "$work/upeg"
+    if [ -n "$stage_only" ] && [ "$target" = aarch64-apple-darwin ]; then
+        printf '%s\n' "$team_id" | LC_ALL=C grep -Eq '^[A-Z0-9]{10}$' || fail 'Missing trusted signing team.'
+        codesign --verify --strict --check-notarization \
+            -R="anchor apple generic and certificate leaf[subject.OU] = \"$team_id\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and notarized" "$work/upeg" \
+            || fail 'CLI signing team or notarization verification failed.'
+    fi
     version="$("$work/upeg" --version 2>"$work/version-error")" \
         || fail 'The downloaded CLI cannot run on this system (Linux may need a newer glibc); the existing CLI was kept.'
     [ "$version" = "upeg ${tag#v}" ] \
@@ -197,6 +245,11 @@ main() {
             || ! printf '%s\n' "$exiftool_version" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+$'; then
             fail 'The downloaded ExifTool cannot run on this system; the existing CLI was kept.'
         fi
+        if [ -n "$stage_only" ]; then
+            check_destination
+            mv "$work/upeg" "$work/$bundle" "$stage_dir" || fail 'Cannot stage the CLI release.'
+            return
+        fi
         lock_destination
         existing="$bindir/${managed_link%/upeg}"
         if [ -n "$managed_link" ] && [ -x "$existing/upeg" ] \
@@ -217,6 +270,7 @@ main() {
             mv -f "$work/upeg-link" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
         fi
     else
+        [ -z "$stage_only" ] || fail 'The desktop release must include ExifTool.'
         lock_destination
         mv -f "$work/upeg" "$destination" || fail 'Cannot replace the CLI; the existing CLI was kept.'
     fi
