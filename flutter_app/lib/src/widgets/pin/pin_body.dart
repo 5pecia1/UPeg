@@ -51,13 +51,18 @@ class PinBody extends StatelessWidget {
       truncated: truncated,
     );
     return Padding(
-      padding: UpegSizing.pinBodyPadding,
+      padding: const EdgeInsets.fromLTRB(
+        UpegSizing.pinInset,
+        10,
+        UpegSizing.pinInset,
+        6,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           if (richStatus case final status?)
-            Text(status, style: TextStyle(color: tokens.fg3, fontSize: 10)),
+            Text(status, style: TextStyle(color: tokens.fg3, fontSize: 11)),
           if (richSummary case final summary?)
             Text(
               summary,
@@ -66,7 +71,7 @@ class PinBody extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: tokens.fg,
-                fontSize: 11,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -103,13 +108,7 @@ class PinBody extends StatelessWidget {
             Expanded(
               child: Text(
                 description!,
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 10.5,
-                  color: tokens.fg3,
-                  height: 1.35,
-                ),
+                style: TextStyle(fontSize: 14, color: tokens.fg3, height: 1.35),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -216,18 +215,12 @@ class _PinOutputRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelStyle = TextStyle(
-      fontFamily: upegMonoFontFamily,
-      fontFamilyFallback: upegMonoFontFamilyFallback,
-      fontSize: 10.5,
-      color: tokens.fg3,
-      height: 1.35,
-    );
+    final labelStyle = TextStyle(fontSize: 11, color: tokens.fg3, height: 1.35);
     final valueStyle = TextStyle(
       fontFamily: upegMonoFontFamily,
       fontFamilyFallback: upegMonoFontFamilyFallback,
-      fontSize: 10.5,
-      color: tokens.fg,
+      fontSize: 12,
+      color: tokens.result,
       height: 1.35,
       fontWeight: FontWeight.w500,
     );

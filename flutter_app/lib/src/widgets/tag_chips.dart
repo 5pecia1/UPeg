@@ -14,8 +14,8 @@ import 'package:upeg/src/state/tag_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/control_focus_ring.dart';
 
-/// Fixed height of the tag chip row (px).
-const double kTagChipRowHeight = 34;
+/// Minimum height of the tag filter strip.
+const double kTagChipRowHeight = UpegSizing.tagRowHeight;
 
 class TagChipRow extends ConsumerWidget {
   const TagChipRow({super.key});
@@ -27,6 +27,12 @@ class TagChipRow extends ConsumerWidget {
     final tagCounts = ref.watch(boardTagCountsProvider(boardKey));
     final tags = [for (final entry in tagCounts) entry.tag];
     final selected = ref.watch(selectedTagProvider);
+    final allLabel = t(ref, 'workspace.all');
+    String labelOf(BoardTagCount count) {
+      final name = count.tag is TagAll ? allLabel : count.tag.frbValue;
+      return '$name ${count.count}';
+    }
+
     return Focus(
       skipTraversal: true,
       onKeyEvent: (node, event) {
@@ -48,15 +54,20 @@ class TagChipRow extends ConsumerWidget {
       },
       child: Container(
         key: const Key('tag-chip-row'),
-        height: kTagChipRowHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        constraints: const BoxConstraints(minHeight: kTagChipRowHeight),
+        padding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(context).width < 600 ? 12 : 24,
+          vertical: 3,
+        ),
         decoration: BoxDecoration(
-          color: tokens.bg,
-          border: Border(bottom: BorderSide(color: tokens.lineSoft)),
+          color: tokens.surface,
+          border: Border(bottom: BorderSide(color: tokens.line)),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxWidth < 480;
+            final compact =
+                constraints.maxWidth < 480 ||
+                MediaQuery.textScalerOf(context).scale(13) > 20;
             final sorted =
                 tagCounts.where((entry) => entry.tag is! TagAll).toList()
                   ..sort((a, b) => b.count.compareTo(a.count));
@@ -73,18 +84,60 @@ class TagChipRow extends ConsumerWidget {
             final menuEntries = compact ? tagCounts : overflow;
             return Row(
               children: [
-                if (!compact)
+                if (!compact) ...[
+                  Icon(Icons.sell_outlined, size: 17, color: tokens.fg3),
+                  const SizedBox(width: 7),
                   Text(
-                    'TAGS',
-                    style: TextStyle(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      fontSize: 10,
-                      letterSpacing: 0.6,
-                      color: tokens.fg3,
+                    t(ref, 'workspace.filter'),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  const SizedBox(width: 14),
+                ],
+                if (compact && selected is TagAll) ...[
+                  Icon(Icons.push_pin_outlined, size: 16, color: tokens.fg3),
+                  const SizedBox(width: 6),
+                  if (tagCounts.isNotEmpty)
+                    Expanded(
+                      child: Text(
+                        labelOf(tagCounts.first),
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ),
+                  if (tagCounts.isEmpty) const Spacer(),
+                ] else
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final entry in primary.where(
+                            (entry) =>
+                                !compact ||
+                                (selected is! TagAll && entry.tag == selected),
+                          )) ...[
+                            _TagChip(
+                              key: Key('tag-chip-${entry.tag.frbValue}'),
+                              label: labelOf(entry),
+                              selected: entry.tag == selected,
+                              onTap: () => ref
+                                  .read(selectedTagProvider.notifier)
+                                  .setSelection(entry.tag),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          if (compact && selected is! TagAll)
+                            TextButton(
+                              key: const Key('tag-filter-clear'),
+                              onPressed: () => ref
+                                  .read(selectedTagProvider.notifier)
+                                  .clear(),
+                              child: Text(t(ref, 'tags.clear')),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                if (!compact) const SizedBox(width: 10),
                 if (compact || overflow.isNotEmpty)
                   ControlFocusRing(
                     child: PopupMenuButton<TagSelection>(
@@ -99,57 +152,32 @@ class TagChipRow extends ConsumerWidget {
                             key: ValueKey('tag-menu-${entry.tag.frbValue}'),
                             value: entry.tag,
                             checked: entry.tag == selected,
-                            child: Text('${entry.tag.frbValue} ${entry.count}'),
+                            child: Text(labelOf(entry)),
                           ),
                       ],
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 6,
-                        ),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.filter_list, size: 16),
+                            Icon(
+                              Icons.tune_rounded,
+                              size: 18,
+                              color: tokens.fg2,
+                            ),
                             const SizedBox(width: 4),
-                            Text(t(ref, compact ? 'tags.filter' : 'tags.more')),
+                            Text(
+                              t(ref, compact ? 'tags.filter' : 'tags.more'),
+                              style: Theme.of(context).textTheme.labelMedium,
+                            ),
+                            const Icon(Icons.expand_more_rounded, size: 18),
                           ],
                         ),
                       ),
                     ),
                   ),
                 if (compact || overflow.isNotEmpty) const SizedBox(width: 6),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final entry in primary.where(
-                          (entry) =>
-                              !compact ||
-                              (selected is! TagAll && entry.tag == selected),
-                        )) ...[
-                          _TagChip(
-                            key: Key('tag-chip-${entry.tag.frbValue}'),
-                            label: '${entry.tag.frbValue} ${entry.count}',
-                            selected: entry.tag == selected,
-                            onTap: () => ref
-                                .read(selectedTagProvider.notifier)
-                                .setSelection(entry.tag),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        if (compact && selected is! TagAll)
-                          TextButton(
-                            key: const Key('tag-filter-clear'),
-                            onPressed: () =>
-                                ref.read(selectedTagProvider.notifier).clear(),
-                            child: Text(t(ref, 'tags.clear')),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             );
           },
@@ -160,7 +188,7 @@ class TagChipRow extends ConsumerWidget {
 }
 
 /// Size of the check glyph marking the selected chip.
-const double _selectedCheckIconSize = 10;
+const double _selectedCheckIconSize = 16;
 
 /// Test hook: the non-colour "selected" cue on the active tag chip.
 const Key tagChipCheckIconKey = Key('tag-chip-check-icon');
@@ -187,7 +215,9 @@ class _TagChipState extends State<_TagChip> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
-    final borderColor = widget.selected ? tokens.accent : tokens.line;
+    final borderColor = widget.selected
+        ? tokens.accent.withValues(alpha: 0.32)
+        : tokens.line;
     final fgColor = widget.selected ? tokens.accent : tokens.fg2;
     // `selected:` mirrors the visual state into the semantics tree, and
     // the check icon is the non-colour cue — selection must not be
@@ -201,8 +231,12 @@ class _TagChipState extends State<_TagChip> {
         focusColor: tokens.focusRing.withValues(alpha: 0.30),
         borderRadius: BorderRadius.circular(UpegSizing.radius1),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          constraints: const BoxConstraints(minHeight: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           decoration: BoxDecoration(
+            color: widget.selected
+                ? tokens.accent.withValues(alpha: 0.08)
+                : null,
             border: Border.all(
               color: _focused ? tokens.focusRing : borderColor,
               width: _focused ? 2 : 1,
@@ -224,11 +258,12 @@ class _TagChipState extends State<_TagChip> {
               Text(
                 widget.label,
                 style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 11,
+                  fontWeight: widget.selected
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  fontSize: 13,
                   color: fgColor,
-                  height: 1.0,
+                  height: 1.25,
                 ),
               ),
             ],

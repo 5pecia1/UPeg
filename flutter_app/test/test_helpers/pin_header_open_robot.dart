@@ -64,7 +64,9 @@ class PinHeaderOpenRobot {
     expect(find.byKey(pinHeaderOpenKey), findsOneWidget);
     expect(find.byTooltip('open · ${placement.toolId}'), findsOneWidget);
     final title = tester.widget<Text>(find.text('Base64 encode'));
-    expect(title.style?.decoration, TextDecoration.underline);
+    expect(title.style?.decoration, isNot(TextDecoration.underline));
+    expect(find.byIcon(Icons.open_in_new), findsNothing);
+    expect(find.byIcon(Icons.swap_horiz_rounded), findsNothing);
   }
 
   Future<void> tapOpenTitle() async {
@@ -75,6 +77,7 @@ class PinHeaderOpenRobot {
   Future<void> pressOpenTitle() async {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
+    expect(find.byIcon(Icons.open_in_new), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
   }

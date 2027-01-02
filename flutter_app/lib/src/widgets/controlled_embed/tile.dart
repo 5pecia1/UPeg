@@ -216,6 +216,8 @@ class _ControlledEmbedTileState extends ConsumerState<ControlledEmbedTile> {
                               ),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               textStyle: const TextStyle(
+                                fontFamily: upegUiFontFamily,
+                                fontFamilyFallback: upegUiFontFamilyFallback,
                                 fontSize: _kCompactTextFontSize,
                               ),
                             ),
@@ -235,6 +237,8 @@ class _ControlledEmbedTileState extends ConsumerState<ControlledEmbedTile> {
                               ),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               textStyle: const TextStyle(
+                                fontFamily: upegUiFontFamily,
+                                fontFamilyFallback: upegUiFontFamilyFallback,
                                 fontSize: _kCompactTextFontSize,
                               ),
                             ),
@@ -353,7 +357,7 @@ class _InlineUnsupportedNotice extends ConsumerWidget {
       children: [
         Text(
           t(ref, kControlledEmbedInlineRunUnsupportedNoticeKey),
-          style: TextStyle(color: tokens.fg4, fontSize: _kCompactTextFontSize),
+          style: TextStyle(color: tokens.fg3, fontSize: _kCompactTextFontSize),
         ),
         const SizedBox(height: _kOutputGap),
         OutlinedButton(
@@ -365,7 +369,11 @@ class _InlineUnsupportedNotice extends ConsumerWidget {
             ),
             minimumSize: const Size(_kButtonMinWidth, _kButtonHeight),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            textStyle: const TextStyle(fontSize: _kCompactTextFontSize),
+            textStyle: const TextStyle(
+              fontFamily: upegUiFontFamily,
+              fontFamilyFallback: upegUiFontFamilyFallback,
+              fontSize: _kCompactTextFontSize,
+            ),
           ),
           onPressed: _openExternally,
           child: Text(t(ref, 'embed.open_externally')),
@@ -393,7 +401,7 @@ class _CanonicalOutputStrip extends ConsumerWidget {
     if (result == null) {
       return Text(
         t(ref, 'controlled_embed.press_run'),
-        style: TextStyle(color: tokens.fg4, fontSize: _kCompactTextFontSize),
+        style: TextStyle(color: tokens.fg3, fontSize: _kCompactTextFontSize),
         overflow: TextOverflow.ellipsis,
       );
     }
@@ -421,7 +429,7 @@ class _CanonicalOutputStrip extends ConsumerWidget {
                 Text(
                   t(ref, 'controlled_embed.no_outputs'),
                   style: TextStyle(
-                    color: tokens.fg4,
+                    color: tokens.fg3,
                     fontSize: _kCompactTextFontSize,
                   ),
                 ),
@@ -468,7 +476,7 @@ class _CanonicalOutputRow extends StatelessWidget {
                 child: Text(
                   row.label,
                   style: TextStyle(
-                    color: tokens.fg4,
+                    color: tokens.fg3,
                     fontSize: _kCompactTextFontSize,
                   ),
                 ),

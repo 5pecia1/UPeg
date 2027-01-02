@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.7.19+1
+version: 0.7.20+1
 
 environment:
   sdk: ^3.12.0
@@ -110,7 +110,7 @@ msix_config:
   publisher_display_name: upeg contributors
   identity_name: io.github.5pecia1.upeg
   publisher: CN=upeg contributors
-  msix_version: 0.7.19.0
+  msix_version: 0.7.20.0
   logo_path: web/icons/Icon-512.png
   capabilities: internetClient
   # Register the upeg:// custom scheme so packaged Windows installs route
@@ -134,6 +134,8 @@ flutter:
   # @2x, Windows ICO. Add new assets to the list — `flutter pub get`
   # re-bundles automatically.
   assets:
+    - fonts/OFL-SUIT.txt
+    - assets/wordmark.svg
     - assets/tray_icon.png
     - assets/tray_icon_unread.png
     - assets/tray/trayTemplate@2x.png
@@ -151,7 +153,8 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # Bundled monospace fonts (both SIL OFL 1.1 — license texts ship
+  # SUIT Variable covers Korean and Latin UI text. Monospace fonts are
+  # reserved for code and values. All use SIL OFL 1.1 (license texts ship
   # alongside the binaries in fonts/OFL-*.txt):
   #   * JetBrainsMono — the primary mono family the theme references
   #     (`upegMonoFontFamily`); bundling it stops the app depending on
@@ -161,6 +164,9 @@ flutter:
   #     proportional system font. Wired via `upegMonoFontFamilyFallback`
   #     in lib/src/theme/upeg_theme.dart.
   fonts:
+    - family: SUIT
+      fonts:
+        - asset: fonts/SUIT-Variable.ttf
     - family: JetBrainsMono
       fonts:
         - asset: fonts/JetBrainsMono-Regular.ttf

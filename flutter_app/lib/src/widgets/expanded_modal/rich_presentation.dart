@@ -205,7 +205,7 @@ class _SummaryCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(item.label, style: TextStyle(color: tokens.fg4, fontSize: 10)),
+        Text(item.label, style: TextStyle(color: tokens.fg3, fontSize: 10)),
         const SizedBox(height: 2),
         Text(
           item.value,
@@ -296,7 +296,7 @@ class _Detail extends StatelessWidget {
                 width: 112,
                 child: Text(
                   field.label,
-                  style: TextStyle(color: tokens.fg4, fontSize: 10),
+                  style: TextStyle(color: tokens.fg3, fontSize: 10),
                 ),
               ),
               Expanded(

@@ -214,7 +214,7 @@ final class _FileInputFieldState extends ConsumerState<FileInputField> {
     final names = _selectedNames;
     final theme = Theme.of(context);
     final tokens = context.upeg;
-    final borderColor = _isDragging ? tokens.accent : tokens.line;
+    final borderColor = _isDragging ? tokens.accent : tokens.fieldOutline;
     final content = AnimatedContainer(
       key: FileInputKeys.dropTarget,
       duration: _highlightDuration,

@@ -159,7 +159,7 @@ void main() {
 
         final label = i18nEn('a11y.pin.label', {
           'name': '긴 한국어 도구 라벨',
-          'kind': 'INLINE',
+          'kind': i18nEn('workspace.kind.inline'),
         });
         expect(find.bySemanticsLabel(label), findsOneWidget);
         expect(
@@ -233,7 +233,7 @@ void main() {
 
           final label = i18nEn('a11y.pin.label', {
             'name': 'eth gas',
-            'kind': 'LIVE',
+            'kind': i18nEn('workspace.kind.live'),
           });
           expect(
             tester.getSemantics(find.bySemanticsLabel(label)),
@@ -279,7 +279,10 @@ void main() {
 
           final node = tester.getSemantics(
             find.bySemanticsLabel(
-              i18nEn('a11y.pin.label', {'name': 'eth gas', 'kind': 'LIVE'}),
+              i18nEn('a11y.pin.label', {
+                'name': 'eth gas',
+                'kind': i18nEn('workspace.kind.live'),
+              }),
             ),
           );
           expect(
@@ -287,7 +290,7 @@ void main() {
             isSemantics(
               label: i18nEn('a11y.pin.label', {
                 'name': 'eth gas',
-                'kind': 'LIVE',
+                'kind': i18nEn('workspace.kind.live'),
               }),
               value: i18nEn('a11y.pin.result_error', {
                 'preview': 'rpc timeout',
@@ -326,7 +329,10 @@ void main() {
 
         final node = tester.getSemantics(
           find.bySemanticsLabel(
-            i18nEn('a11y.pin.label', {'name': 'eth gas', 'kind': 'LIVE'}),
+            i18nEn('a11y.pin.label', {
+              'name': 'eth gas',
+              'kind': i18nEn('workspace.kind.live'),
+            }),
           ),
         );
         final value =
@@ -338,7 +344,7 @@ void main() {
           isSemantics(
             label: i18nEn('a11y.pin.label', {
               'name': 'eth gas',
-              'kind': 'LIVE',
+              'kind': i18nEn('workspace.kind.live'),
             }),
             value: value,
             isLiveRegion: true,
@@ -376,7 +382,7 @@ void main() {
 
           final label = i18nEn('a11y.pin.label', {
             'name': 'hex → dec',
-            'kind': 'INLINE',
+            'kind': i18nEn('workspace.kind.inline'),
           });
           final openAction = CustomSemanticsAction(
             label: i18nEn('pin.menu.open'),
@@ -781,7 +787,7 @@ void main() {
 
           final label = i18nEn('a11y.pin.label', {
             'name': 'eth gas',
-            'kind': 'LIVE',
+            'kind': i18nEn('workspace.kind.live'),
           });
           final expectedValue = [
             i18nEn('a11y.pin.result_ok', {'preview': '32.5'}),
@@ -849,7 +855,7 @@ class _PinInteractionRobot {
     expect(find.bySemanticsLabel('Run'), findsOneWidget);
     expect(
       tester.getSemantics(find.byKey(pinMoveHandleKey)),
-      matchesSemantics(tooltip: pinMoveTooltip),
+      matchesSemantics(tooltip: 'move pin'),
     );
   }
 

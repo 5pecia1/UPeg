@@ -212,7 +212,7 @@ class _PinColorDialogState extends ConsumerState<PinColorDialog> {
           onChanged: _onTextChanged,
           decoration: InputDecoration(
             hintText: '#RRGGBB',
-            hintStyle: TextStyle(color: tokens.fg4, fontSize: 14),
+            hintStyle: TextStyle(color: tokens.fg3, fontSize: 14),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,

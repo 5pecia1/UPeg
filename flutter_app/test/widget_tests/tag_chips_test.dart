@@ -81,7 +81,7 @@ void main() {
       expect(find.byKey(const Key('tag-chip-all')), findsOneWidget);
       expect(find.byKey(const Key('tag-chip-convert')), findsOneWidget);
       expect(find.byKey(const Key('tag-chip-id')), findsOneWidget);
-      expect(find.text('TAGS'), findsOneWidget);
+      expect(find.text(i18nEn('workspace.filter')), findsOneWidget);
     });
 
     testWidgets('TagChipRow_shows_only_the_tags_pinned_to_the_current_board', (

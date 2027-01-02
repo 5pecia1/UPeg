@@ -7,29 +7,22 @@
 /// direction, ordered by gap, centre distance, then row-major position.
 library;
 
-import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/keyboard.dart' show DirectionDto;
-import 'package:upeg/src/rust/api/pegboard.dart';
+import 'package:upeg/src/widgets/board_canvas/board_read_layout.dart'
+    show BoardGridPin;
 
-PlacementDto? placementForTool(List<PlacementDto> placements, PinId toolId) {
-  for (final placement in placements) {
-    if (placement.pinId == toolId.value) return placement;
-  }
-  return null;
-}
-
-PlacementDto? spatialPlacementCandidate(
-  List<PlacementDto> placements,
-  PlacementDto current,
+BoardGridPin? spatialPlacementCandidate(
+  Iterable<BoardGridPin> placements,
+  BoardGridPin current,
   DirectionDto direction,
 ) {
   final primary = _primarySpatialCandidate(placements, current, direction);
   return primary ?? _fallbackSpatialCandidate(placements, current, direction);
 }
 
-PlacementDto? _primarySpatialCandidate(
-  List<PlacementDto> placements,
-  PlacementDto current,
+BoardGridPin? _primarySpatialCandidate(
+  Iterable<BoardGridPin> placements,
+  BoardGridPin current,
   DirectionDto direction,
 ) {
   final candidates = placements.where((placement) {
@@ -68,15 +61,15 @@ PlacementDto? _primarySpatialCandidate(
   };
 }
 
-PlacementDto? _fallbackSpatialCandidate(
-  List<PlacementDto> placements,
-  PlacementDto current,
+BoardGridPin? _fallbackSpatialCandidate(
+  Iterable<BoardGridPin> placements,
+  BoardGridPin current,
   DirectionDto direction,
 ) {
   return _minByScore(
     placements.where(
       (placement) =>
-          placement.pinId != current.pinId &&
+          placement.placement.pinId != current.placement.pinId &&
           _placementIsInDirection(placement, current, direction),
     ),
     (placement) => _fallbackSpatialScore(placement, current, direction),
@@ -85,11 +78,11 @@ PlacementDto? _fallbackSpatialCandidate(
 
 typedef _PlacementScore = (int, int, int, int, int);
 
-PlacementDto? _minByScore(
-  Iterable<PlacementDto> placements,
-  _PlacementScore Function(PlacementDto placement) scoreFor,
+BoardGridPin? _minByScore(
+  Iterable<BoardGridPin> placements,
+  _PlacementScore Function(BoardGridPin placement) scoreFor,
 ) {
-  PlacementDto? best;
+  BoardGridPin? best;
   _PlacementScore? bestScore;
   for (final placement in placements) {
     final score = scoreFor(placement);
@@ -101,11 +94,11 @@ PlacementDto? _minByScore(
   return best;
 }
 
-PlacementDto? _maxByScore(
-  Iterable<PlacementDto> placements,
-  _PlacementScore Function(PlacementDto placement) scoreFor,
+BoardGridPin? _maxByScore(
+  Iterable<BoardGridPin> placements,
+  _PlacementScore Function(BoardGridPin placement) scoreFor,
 ) {
-  PlacementDto? best;
+  BoardGridPin? best;
   _PlacementScore? bestScore;
   for (final placement in placements) {
     final score = scoreFor(placement);
@@ -127,18 +120,18 @@ int _compareScore(_PlacementScore left, _PlacementScore right) {
   return 0;
 }
 
-bool _rowRangesOverlap(PlacementDto a, PlacementDto b) =>
+bool _rowRangesOverlap(BoardGridPin a, BoardGridPin b) =>
     _rangesOverlap(a.y, a.h, b.y, b.h);
 
-bool _colRangesOverlap(PlacementDto a, PlacementDto b) =>
+bool _colRangesOverlap(BoardGridPin a, BoardGridPin b) =>
     _rangesOverlap(a.x, a.w, b.x, b.w);
 
 bool _rangesOverlap(int aStart, int aSpan, int bStart, int bSpan) =>
     aStart < bStart + bSpan && bStart < aStart + aSpan;
 
 bool _placementIsInDirection(
-  PlacementDto placement,
-  PlacementDto current,
+  BoardGridPin placement,
+  BoardGridPin current,
   DirectionDto direction,
 ) {
   return switch (direction) {
@@ -150,8 +143,8 @@ bool _placementIsInDirection(
 }
 
 _PlacementScore _fallbackSpatialScore(
-  PlacementDto placement,
-  PlacementDto current,
+  BoardGridPin placement,
+  BoardGridPin current,
   DirectionDto direction,
 ) {
   return switch (direction) {
@@ -186,8 +179,8 @@ _PlacementScore _fallbackSpatialScore(
   };
 }
 
-int _colCenter2(PlacementDto placement) => placement.x * 2 + placement.w;
+int _colCenter2(BoardGridPin placement) => placement.x * 2 + placement.w;
 
-int _rowCenter2(PlacementDto placement) => placement.y * 2 + placement.h;
+int _rowCenter2(BoardGridPin placement) => placement.y * 2 + placement.h;
 
 int _centerDistance(int a, int b) => (a - b).abs();

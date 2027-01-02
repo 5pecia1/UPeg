@@ -11,6 +11,8 @@ import 'package:upeg/src/widgets/board_canvas.dart';
 import 'package:upeg/src/widgets/pin.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
+import '../test_helpers/board_canvas_harness.dart'
+    show boardEditingTestOverride, singlePinMovePreview;
 
 void main() {
   group('BoardCanvas', () {
@@ -32,6 +34,7 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
@@ -136,12 +139,13 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
               ),
               pushPreviewLoaderProvider.overrideWithValue(
-                (boardKey, toolId, anchorX, anchorY) => const <PlacementDto>[],
+                singlePinMovePreview('num.hex_to_decimal'),
               ),
             ],
             child: MaterialApp(
@@ -258,6 +262,7 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],

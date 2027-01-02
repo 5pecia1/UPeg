@@ -22,6 +22,8 @@ import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/move_mode_provider.dart';
 import 'package:upeg/src/state/push_preview_provider.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
+import 'package:upeg/src/widgets/board_canvas/drop_targets.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
 
@@ -148,6 +150,15 @@ void main() {
         reason:
             'Push preview overlay must mount while MoveModeActive returns non-empty placements',
       );
+      final projection = tester.getRect(find.byType(MountProjection));
+      final mount = tester.getCenter(
+        find.byKey(const Key('board-canvas-mount-target')),
+      );
+      expect(
+        mount,
+        projection.topLeft + PegMountMetrics.anchor(projection.size),
+      );
+      expect(find.byIcon(Icons.swap_horiz), findsOneWidget);
       // The overlay must label the displaced tool so the user can tell
       // what is moving. The minimal contract is "the displaced tool id
       // appears somewhere under the preview overlay".

@@ -1,19 +1,6 @@
-/// One pin tile on the BoardCanvas.
-///
-/// Visual contract:
-///   * `.cell` chrome: surface + line border, 6px radius, hole-corner
-///     decoration on all four corners,
-///   * `.cell-hd`: 6px 8px header with kind-coloured icon, the tool title
-///     (its label, else its id), toolkit (uppercase) on the right,
-///   * `.cell-bd`: body — either field-list summary OR a
-///     description fallback (the title is drawn once, in the header),
-///   * footer with the running spinner, stale dot and restored-result
-///     badge; the kind and invoker are not repeated there.
-///
-/// `Pin` is rendering-only: the host page wires the
-/// `onTap` callback to whatever side-effects (modal open, FRB
-/// dispatch, …) it cares about, so the Pin itself stays free of
-/// FRB + Riverpod concerns.
+/// A tool face mounted on the current board. The header opens the full
+/// editor. Inputs, the independent move handle and the resize grip keep
+/// their own pointer targets.
 library;
 
 import 'dart:async' show unawaited;
@@ -40,6 +27,8 @@ import 'package:upeg/src/state/current_board_provider.dart';
 import 'package:upeg/src/state/pegboard_mutations_provider.dart';
 import 'package:upeg/src/state/presentation_resolver_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/widgets/inline/generic_inline_pin_body.dart';
+import 'package:upeg/src/widgets/pin/pin_move_handle.dart';
 import 'package:upeg/src/widgets/pin_renderers/registry.dart'
     show pinKindChrome;
 import 'package:upeg/src/widgets/pin/pin_body.dart';
@@ -71,6 +60,8 @@ class Pin extends ConsumerWidget {
     this.focused = false,
     this.showMoveHandle = false,
     this.allowResize = true,
+    this.fixedMount = false,
+    this.reserveMountSpace = false,
     this.moveHandle,
     this.cursor = SystemMouseCursors.click,
     this.pinColorOverride,
@@ -150,6 +141,12 @@ class Pin extends ConsumerWidget {
   /// keep the pin's execution and modal actions but leave geometry editing to
   /// the desktop canvas.
   final bool allowResize;
+
+  /// The phone list shows how tools attach. Only the editing grid drags.
+  final bool fixedMount;
+
+  /// Includes the part of the mount above the face in the hit box.
+  final bool reserveMountSpace;
 
   /// Optional replacement for the default drag-handle icon. Embed-family
   /// pins inject a `Draggable`-wrapped handle here so the pin can be moved
@@ -305,15 +302,15 @@ class Pin extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.upeg;
+    final toolkitLabel = toolkit ?? '';
+    final tokens = context.upeg.forTool(toolkitLabel, placement.toolId);
     final accentColor = tokens.pinKindColor(pinKind);
     // Focus is NOT signalled through the border colour any more: a
     // `pinColorOverride` used to swallow the focused accent, leaving a
     // 1px width delta as the only cue. The border stays override/line
     // and `PinChrome` paints a dedicated offset focus ring in
     // `tokens.focusRing` instead.
-    final borderColor = _parsePinColor(pinColorOverride) ?? tokens.line;
-    final toolkitLabel = toolkit ?? '';
+    final pinColor = parsePinColor(pinColorOverride);
     final kind = pinKind;
     final chrome = kind == null ? null : pinKindChrome(kind);
     PresentationViewDto? compact;
@@ -357,93 +354,128 @@ class Pin extends ConsumerWidget {
     final semanticsValue = exposesInteractiveBodySemantics
         ? ''
         : _semanticsValue(ref);
-    return MouseRegion(
-      cursor: cursor,
-      child: Semantics(
-        container: exposesInteractiveBodySemantics,
-        explicitChildNodes: exposesInteractiveBodySemantics,
-        label: _semanticsLabel(ref),
-        value: semanticsValue.isEmpty ? null : semanticsValue,
-        hint: onTap == null ? null : t(ref, tapHintKey),
-        button: onTap != null,
-        enabled: onTap != null,
-        focusable: true,
-        // Announce inline run results as they land: the value string
-        // carries running/OK/ERROR/stale, so flipping any of those (a
-        // dispatch starting, a result arriving, a poll going stale)
-        // re-reads the node to assistive technology — the inline-first
-        // board never shows a modal the screen reader could latch onto.
-        liveRegion: semanticsValue.isNotEmpty,
-        onTap: onTap == null ? null : () => onTap!(placement),
-        // Context-menu affordances (right-click / long-press) are
-        // unreachable for switch-access and screen-reader users; expose
-        // the same open / edit-color / unpin trio as custom actions.
-        customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-          if (onOpenModal != null)
-            CustomSemanticsAction(label: t(ref, 'pin.menu.open')): () =>
-                onOpenModal!(placement),
-          if (onEditColor != null)
-            CustomSemanticsAction(label: t(ref, 'pin.menu.edit_color')): () =>
-                onEditColor!(placement),
-          if (allowResize && _hasSpanOverride)
-            CustomSemanticsAction(label: t(ref, 'pin.menu.reset_size')): () =>
-                unawaited(_resetSize(ref)),
-          CustomSemanticsAction(label: t(ref, 'pin.menu.unpin')): () =>
-              unawaited(_unpin(ref)),
-        },
-        child: ExcludeSemantics(
-          excluding: !exposesInteractiveBodySemantics,
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            // Embed pins replace the body with a live WebViewPanel; the
-            // webview must receive its own gestures, so an opaque
-            // detector would swallow taps. `deferToChild` lets the
-            // platform view layer take precedence while still letting
-            // the chrome (header/footer) catch right-click for the
-            // context menu when the body is text.
-            behavior: bodyOverride == null
-                ? HitTestBehavior.opaque
-                : HitTestBehavior.deferToChild,
-            onTap: onTap == null ? null : () => onTap!(placement),
-            // Right-click (mouse) and long-press (touch) both raise the same
-            // per-pin context menu — the explicit "open modal / edit color /
-            // unpin" affordance. Anchored at the pin frame level so a
-            // `deferToChild` body (embed webview / memo field) keeps its own
-            // pointer events untouched.
-            onSecondaryTapDown: (details) =>
-                showContextMenu(context, ref, details.globalPosition),
-            onLongPressStart: (details) =>
-                showContextMenu(context, ref, details.globalPosition),
-            child: PinChrome(
-              tokens: tokens,
-              focused: focused,
-              borderColor: borderColor,
-              clipContent: bodyOverride == null,
-              header: PinHeader(
+    final restoresInsideBody = switch (bodyOverride) {
+      GenericInlinePinBody(:final showsRestoredResultInBody) =>
+        showsRestoredResultInBody,
+      _ => false,
+    };
+    final grip = PinMoveHandle(
+      tokens: tokens,
+      capColor: pinColor,
+      active: focused,
+    );
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        extensions: [
+          ...theme.extensions.values.where(
+            (extension) => extension is! UpegTokens,
+          ),
+          tokens,
+        ],
+      ),
+      child: MouseRegion(
+        cursor: cursor,
+        child: Semantics(
+          container: exposesInteractiveBodySemantics,
+          explicitChildNodes: exposesInteractiveBodySemantics,
+          label: _semanticsLabel(ref),
+          value: semanticsValue.isEmpty ? null : semanticsValue,
+          hint: onTap == null ? null : t(ref, tapHintKey),
+          button: onTap != null,
+          enabled: onTap != null,
+          focusable: true,
+          // Announce inline run results as they land: the value string
+          // carries running/OK/ERROR/stale, so flipping any of those (a
+          // dispatch starting, a result arriving, a poll going stale)
+          // re-reads the node to assistive technology — the inline-first
+          // board never shows a modal the screen reader could latch onto.
+          liveRegion: semanticsValue.isNotEmpty,
+          onTap: onTap == null ? null : () => onTap!(placement),
+          // Context-menu affordances (right-click / long-press) are
+          // unreachable for switch-access and screen-reader users; expose
+          // the same open / edit-color / unpin trio as custom actions.
+          customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+            if (onOpenModal != null)
+              CustomSemanticsAction(label: t(ref, 'pin.menu.open')): () =>
+                  onOpenModal!(placement),
+            if (onEditColor != null)
+              CustomSemanticsAction(label: t(ref, 'pin.menu.edit_color')): () =>
+                  onEditColor!(placement),
+            if (allowResize && _hasSpanOverride)
+              CustomSemanticsAction(label: t(ref, 'pin.menu.reset_size')): () =>
+                  unawaited(_resetSize(ref)),
+            CustomSemanticsAction(label: t(ref, 'pin.menu.unpin')): () =>
+                unawaited(_unpin(ref)),
+          },
+          child: ExcludeSemantics(
+            excluding: !exposesInteractiveBodySemantics,
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              // Embed pins replace the body with a live WebViewPanel; the
+              // webview must receive its own gestures, so an opaque
+              // detector would swallow taps. `deferToChild` lets the
+              // platform view layer take precedence while still letting
+              // the chrome (header/footer) catch right-click for the
+              // context menu when the body is text.
+              behavior: bodyOverride == null
+                  ? HitTestBehavior.opaque
+                  : HitTestBehavior.deferToChild,
+              onTap: onTap == null ? null : () => onTap!(placement),
+              // Right-click (mouse) and long-press (touch) both raise the same
+              // per-pin context menu — the explicit "open modal / edit color /
+              // unpin" affordance. Anchored at the pin frame level so a
+              // `deferToChild` body (embed webview / memo field) keeps its own
+              // pointer events untouched.
+              onSecondaryTapDown: (details) =>
+                  showContextMenu(context, ref, details.globalPosition),
+              onLongPressStart: (details) =>
+                  showContextMenu(context, ref, details.globalPosition),
+              child: PinChrome(
                 tokens: tokens,
-                accentColor: accentColor,
-                chrome: chrome,
-                toolId: placement.toolId,
-                toolLabel: toolLabel,
-                toolkit: toolkitLabel,
-                showMoveHandle: showMoveHandle,
-                moveHandle: moveHandle,
-                onOpen: onOpenModal == null
-                    ? null
-                    : () => onOpenModal!(placement),
-                openLabel: onOpenModal == null ? null : t(ref, 'pin.menu.open'),
-              ),
-              body: pinBodyChrome(
-                variant: chrome?.variant,
-                tokens: tokens,
-                accentColor: accentColor,
-                child: bodyContent,
-              ),
-              footer: PinFooter(
-                tokens: tokens,
-                restoredLabel: _restoredLabel(ref),
-                stale: stale,
-                running: running,
+                focused: focused,
+                borderColor: pinColor,
+                slot: (placement.x, placement.y),
+                clipContent: bodyOverride == null,
+                compact: fixedMount,
+                reserveMountSpace: reserveMountSpace,
+                mount: showMoveHandle
+                    ? moveHandle ?? grip
+                    : fixedMount
+                    ? IgnorePointer(child: ExcludeSemantics(child: grip))
+                    : null,
+                header: PinHeader(
+                  tokens: tokens,
+                  chrome: chrome,
+                  toolId: placement.toolId,
+                  toolLabel: toolLabel,
+                  toolkit: toolkitLabel,
+                  pinFocused: focused,
+                  onOpen: onOpenModal == null
+                      ? null
+                      : () => onOpenModal!(placement),
+                  openLabel: onOpenModal == null
+                      ? null
+                      : t(ref, 'pin.menu.open'),
+                ),
+                body: pinBodyChrome(
+                  variant: chrome?.variant,
+                  tokens: tokens,
+                  accentColor: accentColor,
+                  hasPlainEmbedFace:
+                      placement.toolId == 'embed.transform_tools',
+                  child: bodyContent,
+                ),
+                footer: PinFooter(
+                  tokens: tokens,
+                  restoredLabel: restoresInsideBody
+                      ? null
+                      : _restoredLabel(ref),
+                  runningLabel: t(ref, 'a11y.inline.running'),
+                  staleLabel: t(ref, 'modal.outcome.stale'),
+                  stale: stale,
+                  running: running,
+                ),
               ),
             ),
           ),
@@ -464,7 +496,10 @@ class Pin extends ConsumerWidget {
     if (kind == null) {
       return t(ref, 'a11y.pin.label_plain', {'name': name});
     }
-    return t(ref, 'a11y.pin.label', {'name': name, 'kind': kind.label});
+    return t(ref, 'a11y.pin.label', {
+      'name': name,
+      'kind': tMetadata(ref, 'workspace.kind.${kind.name}', kind.label),
+    });
   }
 
   /// Semantics value: the latest inline run summarised as
@@ -525,7 +560,7 @@ String _firstLine(String text) {
   return '';
 }
 
-Color? _parsePinColor(String? hexColor) {
+Color? parsePinColor(String? hexColor) {
   if (hexColor == null || hexColor.length < 7 || !hexColor.startsWith('#')) {
     return null;
   }

@@ -32,15 +32,16 @@ class RunnerTests: XCTestCase {
     let priorSemantics = engine.value(forKey: "semanticsEnabled") as? Bool ?? false
     engine.setValue(true, forKey: "semanticsEnabled")
     defer { engine.setValue(priorSemantics, forKey: "semanticsEnabled") }
-    let searchLabels: Set<String> = ["search", "검색"]
+    let searchLabels: Set<String> = ["search tools and pins", "도구와 핀 검색"]
     guard waitUntil(timeout: 15, condition: {
       self.accessibilityContains(searchLabels, in: controller.view)
     }) else {
-      let firstChild = accessibilityChildren(of: controller.view).first as? NSObject
+      let children = accessibilityChildren(of: controller.view)
+      let firstChild = children.first as? NSObject
       let childCount = firstChild.map { accessibilityChildren(of: $0).count } ?? 0
       print("UPEG_SETTINGS_AX_DIAGNOSTIC frame=\(window.frame) " +
             "semanticsEnabled=\(engine.value(forKey: "semanticsEnabled") ?? "unknown") " +
-            "flutterViewChildren=\(childCount)")
+            "flutterViewChildren=\(children.count) firstChildChildren=\(childCount)")
       XCTFail("The Flutter board Search control did not appear in the accessibility tree")
       return
     }

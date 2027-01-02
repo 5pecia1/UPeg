@@ -81,7 +81,7 @@ class ProviderNotConfiguredBody extends ConsumerWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.settings_outlined, size: 12, color: tokens.fg4),
+                Icon(Icons.settings_outlined, size: 12, color: tokens.fg3),
                 const SizedBox(width: 4),
                 Text(
                   t(ref, providerNotConfiguredLabelKey),
@@ -102,7 +102,7 @@ class ProviderNotConfiguredBody extends ConsumerWidget {
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
                 fontSize: 9.5,
-                color: tokens.fg4,
+                color: tokens.fg3,
                 height: 1.3,
               ),
             ),
@@ -113,7 +113,7 @@ class ProviderNotConfiguredBody extends ConsumerWidget {
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
                 fontSize: 9.5,
-                color: tokens.fg4,
+                color: tokens.fg3,
                 height: 1.3,
               ),
             ),

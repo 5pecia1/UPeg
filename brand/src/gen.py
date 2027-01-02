@@ -408,6 +408,11 @@ def main():
     write(ROOT / "mark-mono.svg", svg(512, 512, mono_body(22, MONO[22], BLACK)))
     write(ROOT / "mark-mono-white.svg", svg(512, 512, mono_body(22, MONO[22], WHITE)))
     write(ROOT / "wordmark.svg", wordmark(INK))
+    # The app places its own padding around the tight wordmark.
+    app_wordmark = ROOT.parent / "flutter_app/assets/wordmark.svg"
+    app_wordmark.parent.mkdir(parents=True, exist_ok=True)
+    app_wordmark.write_text(wordmark(INK).replace('viewBox="0 0 1600 512"', 'viewBox="92 66 1418 400"'))
+    print("wrote", app_wordmark.relative_to(ROOT.parent))
     # variants / size-specific sources
     write(HERE / "wordmark-dark.svg", wordmark(BONE))
     write(HERE / "mark-maskable.svg", svg(512, 512, color_body(bg="bleed")))

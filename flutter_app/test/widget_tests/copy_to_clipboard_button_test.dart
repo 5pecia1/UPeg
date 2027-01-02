@@ -159,6 +159,47 @@ Widget _modalHarness({
 
 void main() {
   group('CopyToClipboardButton', () {
+    testWidgets('mobile_modal_has_touch_actions_for_run_and_result_copy', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final clipboard = _RecordingClipboardWriter();
+      await tester.pumpWidget(
+        _modalHarness(
+          clipboardWriter: clipboard,
+          dispatch: ({required toolId, required args}) => _singleOutputSuccess(
+            value: const CanonicalOutputValue.string(value: 'touch result'),
+          ),
+        ),
+      );
+
+      expect(find.text('Run'), findsOneWidget);
+      expect(find.text('[F1]'), findsNothing);
+      await tester.enterText(find.byKey(const Key('field-value')), 'hello');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('expanded-modal-run-btn')));
+      await tester.pumpAndSettle();
+
+      final resultCopy = tester.widget<CopyToClipboardButton>(
+        find.byType(CopyToClipboardButton).first,
+      );
+      expect(resultCopy.showLabel, isTrue);
+      expect(resultCopy.textToCopy, 'touch result');
+      expect(find.text('[F2] copy result'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('expanded-modal-outcome')),
+          matching: find.byType(TextButton),
+        ),
+      );
+      await tester.pump();
+      expect(clipboard.writes, ['touch result']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a_CopyToClipboardButton_tap_passes_the_text_to_the_writer', (
       tester,
     ) async {

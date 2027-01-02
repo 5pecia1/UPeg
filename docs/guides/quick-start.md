@@ -25,10 +25,26 @@ bearer token.
    Linux, use the application menu or `upeg-app` after a deb/rpm installation.
    See the [Windows MSIX limitation](installation.md#windows-desktop) before
    choosing the Windows desktop package.
-2. Press `a` to open the Tool picker, or `/` to search. Find the hex-to-decimal
-   Tool (`num.hex_to_decimal`), enter `0xff`, and run it. The result is `255`.
-3. Pin a Tool to a board to keep it available; see
-   [Pin tools on a board](#4-pin-tools-on-a-board) for the shared board model.
+2. Open **Search tools and pins** (`Cmd+K` on macOS, `Ctrl+K` on Windows and
+   Linux). Search for `Hex`, open **Hex → Decimal**, enter `0xff`, and choose
+   **Run**. The result is `255`. Use the copy button to copy it.
+3. Choose **Pin to Dev** to keep the tool on your current board. If the tool
+   already has a pin, a new pin can keep its own input. Select **On this board
+   only** in search to return to a particular pin without running it again.
+
+Use the color samples above the board or open **Settings** to choose Soda,
+Citrus, Mint, Berry, Color Paper or Classic. Use the moon or sun button to
+switch between dark and light mode. The palette is saved on this device.
+Narrow windows show the current palette name. Select it to see the choices.
+
+Drag a pin by its orange grip. Drag the lower-right corner to change its size.
+A check marks a free destination. Arrows show that the move will shift other
+pins. A cross marks a destination that cannot accept the pin.
+
+Narrower windows display four, two or one column while preserving the saved
+placement. **Edit layout** returns to the full six-column board for arranging
+pins. **Done editing** returns to the reading view. See
+[Pin tools on a board](#4-pin-tools-on-a-board) for the shared board model.
 
 On macOS, `Cmd+,` opens settings and `Cmd+N` creates a board. On Windows and
 Linux, use `Ctrl+,` and `Ctrl+N`. On the board, `Ctrl+Tab` and

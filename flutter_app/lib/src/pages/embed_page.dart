@@ -20,6 +20,7 @@ import 'package:upeg/src/rust/api/embed.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/embed_resolver_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/theme/tool_icons.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 import 'package:upeg/src/widgets/expanded_modal/webview_panel.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -180,22 +181,17 @@ class _EmbedHeader extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Text(
-            tool.toolkit.toUpperCase(),
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 10,
-              color: tokens.fg4,
-              letterSpacing: 0.4,
-            ),
-          ),
+          Icon(toolkitIcon(tool.toolkit), size: 18, color: tokens.fg2),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               title ??
                   toolMetadata(ref, tool, key: 'label', fallback: tool.label),
-              style: TextStyle(color: tokens.fg, fontSize: 13),
+              style: TextStyle(
+                color: tokens.fg,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -237,7 +233,7 @@ class WebEmbedDescription extends ConsumerWidget {
             if (entry.description.isNotEmpty) entry.description,
             if (!ref.watch(hostAttachConfigProvider).isConfigured) ?hostHint,
           ].join('\n\n'),
-          style: TextStyle(color: context.upeg.fg3),
+          style: TextStyle(color: context.upeg.fg2),
         ),
         if (entry.requiresHost &&
             !ref.watch(hostAttachConfigProvider).isConfigured)

@@ -1,6 +1,4 @@
-/// Drop-target layer of the board canvas: the invisible cells a dragged
-/// pin can land on, the downward expansion zone below the rendered grid,
-/// and the accept/push/reject hover highlight painted above the pins.
+/// The board canvas's empty-cell hover borders and drop preview.
 library;
 
 import 'package:flutter/material.dart';
@@ -11,57 +9,6 @@ import 'package:upeg/src/state/push_preview_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart';
 import 'package:upeg/src/widgets/board_canvas/pin_drag.dart';
-
-/// Height, in pixel rows, of the invisible drag-expansion zone rendered
-/// below the bottom of the currently visible grid. When a dragged pin
-/// enters this zone, the grid expands downward so that subsequent pointer
-/// movement lands on newly rendered `DropCell` widgets.
-const int _dragExpansionTriggerRows = 3;
-
-class DragExpansionZone extends StatelessWidget {
-  const DragExpansionZone({
-    required this.gridTopRows,
-    required this.columns,
-    required this.onEnterZone,
-    super.key,
-  });
-
-  /// Number of rows already rendered above this zone.
-  final int gridTopRows;
-  final int columns;
-  final VoidCallback onEnterZone;
-
-  @override
-  Widget build(BuildContext context) {
-    final cellH = BoardGridMetrics.cellHeight;
-    final gap = UpegSizing.pinGap;
-    final rowSize = cellH + gap;
-    final top = BoardGridMetrics.spanPixels(gridTopRows, cellH);
-    final height = _dragExpansionTriggerRows * rowSize;
-
-    return Positioned(
-      left: 0,
-      top: top,
-      width: BoardGridMetrics.spanPixels(columns, BoardGridMetrics.cellWidth),
-      height: height,
-      child: DragTarget<PinDragPayload>(
-        onWillAcceptWithDetails: (_) {
-          onEnterZone();
-          return true;
-        },
-        onAcceptWithDetails: (_) {
-          // Zone is hover-trigger only; actual drop commit happens via
-          // DropCell. If the user drops while still on the zone, expand
-          // one more row so the commit has a cell to land on.
-          onEnterZone();
-        },
-        builder: (context, candidateData, _) {
-          return const SizedBox.expand();
-        },
-      ),
-    );
-  }
-}
 
 /// Fallback span (in cells) for the drop-target hover highlight when the
 /// dragged tool isn't found among the current placements (shouldn't
@@ -96,10 +43,10 @@ DropVerdict dropVerdict(
   List<PlacementDto> current,
 ) {
   if (preview.isEmpty) return DropVerdict.reject;
-  final currentByToolId = {for (final p in current) p.pinId: p};
+  final currentByPinId = {for (final p in current) p.pinId: p};
   for (final previewPlacement in preview) {
     if (previewPlacement.pinId == draggedToolId.value) continue;
-    final original = currentByToolId[previewPlacement.toolId];
+    final original = currentByPinId[previewPlacement.pinId];
     if (original == null ||
         original.x != previewPlacement.x ||
         original.y != previewPlacement.y) {
@@ -125,21 +72,36 @@ class DropHighlightLayer extends ConsumerStatefulWidget {
   const DropHighlightLayer({
     required this.boardKey,
     required this.placements,
+    required this.cellWidth,
     super.key,
   });
 
   final BoardKey boardKey;
   final List<PlacementDto> placements;
+  final double cellWidth;
 
   @override
   ConsumerState<DropHighlightLayer> createState() => DropHighlightLayerState();
 }
 
 class DropHighlightLayerState extends ConsumerState<DropHighlightLayer> {
-  int? _hoverCol;
-  int? _hoverRow;
-  PinDragPayload? _hoverData;
-  List<PlacementDto>? _hoverPreview;
+  ({int col, int row, PinDragPayload data, List<PlacementDto> preview})? _hover;
+
+  /// The input anchor used by the preview and the Rust move operation.
+  /// The rendered mount can differ when Rust clamps the pin's footprint.
+  ({int x, int y})? dropAnchor(PinDragPayload data) {
+    final hover = _hover;
+    if (hover == null ||
+        hover.data.pinKey != data.pinKey ||
+        hover.preview.isEmpty) {
+      return null;
+    }
+    final dragged = findPlacementByPinId(widget.placements, data.pinKey.$2);
+    if (dragged == null || (dragged.x == hover.col && dragged.y == hover.row)) {
+      return null;
+    }
+    return (x: hover.col, y: hover.row);
+  }
 
   /// Called by `PinWithLabel._onDragUpdate` with the cell currently
   /// under the drag pointer. Memoized: recomputes the push-preview
@@ -148,31 +110,22 @@ class DropHighlightLayerState extends ConsumerState<DropHighlightLayer> {
   /// snapshot built at the call site, never a re-read of ambient drag
   /// state.
   void updateHover(int col, int row, PinDragPayload data) {
-    if (_hoverCol == col &&
-        _hoverRow == row &&
-        _hoverData?.pinKey == data.pinKey) {
+    final hover = _hover;
+    if (hover != null &&
+        hover.col == col &&
+        hover.row == row &&
+        hover.data.pinKey == data.pinKey) {
       return;
     }
     final load = ref.read(pushPreviewLoaderProvider);
     final preview = load(widget.boardKey, data.pinKey.$2, col, row);
-    setState(() {
-      _hoverCol = col;
-      _hoverRow = row;
-      _hoverData = data;
-      _hoverPreview = preview;
-    });
+    setState(() => _hover = (col: col, row: row, data: data, preview: preview));
   }
 
   /// Called when the pointer moves outside the addressable grid during
   /// drag, or the drag ends/cancels — there's no cell to highlight.
   void clearHover() {
-    if (_hoverCol == null && _hoverData == null) return;
-    setState(() {
-      _hoverCol = null;
-      _hoverRow = null;
-      _hoverData = null;
-      _hoverPreview = null;
-    });
+    if (_hover != null) setState(() => _hover = null);
   }
 
   @override
@@ -182,52 +135,90 @@ class DropHighlightLayerState extends ConsumerState<DropHighlightLayer> {
     // preview computed against the old layout.
     if (widget.boardKey != oldWidget.boardKey ||
         widget.placements != oldWidget.placements) {
-      _hoverCol = null;
-      _hoverRow = null;
-      _hoverData = null;
-      _hoverPreview = null;
+      _hover = null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final hoverCol = _hoverCol;
-    final hoverRow = _hoverRow;
-    final hoverData = _hoverData;
-    final hoverPreview = _hoverPreview;
-    if (hoverCol == null ||
-        hoverRow == null ||
-        hoverData == null ||
-        hoverPreview == null) {
-      return const SizedBox.shrink();
-    }
+    final hover = _hover;
+    if (hover == null) return const SizedBox.shrink();
+    final pinId = hover.data.pinKey.$2;
     final tokens = context.upeg;
-    final draggedPlacement = findPlacementByPinId(
-      widget.placements,
-      hoverData.pinKey.$2,
-    );
-    final span = _dropHighlightSpan(draggedPlacement);
-    final verdict = dropVerdict(
-      hoverPreview,
-      hoverData.pinKey.$2,
-      widget.placements,
-    );
+    final draggedPlacement = findPlacementByPinId(widget.placements, pinId);
+    final projected = findPlacementByPinId(hover.preview, pinId);
+    final span = _dropHighlightSpan(projected ?? draggedPlacement);
+    final verdict = dropVerdict(hover.preview, pinId, widget.placements);
     final color = verdict == DropVerdict.accept ? tokens.accent : tokens.warn;
+    final width = widget.cellWidth;
     return Positioned(
-      left: BoardGridMetrics.pixelX(hoverCol),
-      top: BoardGridMetrics.pixelY(hoverRow),
-      width: BoardGridMetrics.pixelW(span.w),
+      left: BoardGridMetrics.pixelX(projected?.x ?? hover.col, width: width),
+      top: BoardGridMetrics.gridY(projected?.y ?? hover.row),
+      width: BoardGridMetrics.pixelW(span.w, width: width),
       height: BoardGridMetrics.pixelH(span.h),
       child: IgnorePointer(
         key: const Key('board-canvas-drop-highlight'),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: dropHighlightFillAlpha),
-            border: Border.all(color: color, width: dropHighlightBorderWidth),
-            borderRadius: BorderRadius.circular(UpegSizing.radius2),
-          ),
-        ),
+        child: MountProjection(verdict: verdict, color: color),
       ),
+    );
+  }
+}
+
+/// A footprint and a mount marker centered on the same hole as the pin.
+/// The icon distinguishes clear, displaced and invalid destinations.
+class MountProjection extends StatelessWidget {
+  const MountProjection({
+    required this.verdict,
+    required this.color,
+    super.key,
+  });
+
+  final DropVerdict verdict;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final anchor = PegMountMetrics.anchor(constraints.biggest);
+        final icon = switch (verdict) {
+          DropVerdict.accept => Icons.check,
+          DropVerdict.push => Icons.swap_horiz,
+          DropVerdict.reject => Icons.close,
+        };
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: dropHighlightFillAlpha),
+                  border: Border.all(
+                    color: color,
+                    width: dropHighlightBorderWidth,
+                  ),
+                  borderRadius: BorderRadius.circular(UpegSizing.radius2),
+                ),
+              ),
+            ),
+            Positioned(
+              left: anchor.dx - 9,
+              top: anchor.dy - 9,
+              child: Container(
+                key: const Key('board-canvas-mount-target'),
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: context.upeg.bg,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: color, width: 2),
+                ),
+                child: Icon(icon, size: 12, color: color),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -235,41 +226,11 @@ class DropHighlightLayerState extends ConsumerState<DropHighlightLayer> {
 /// Border width for the empty-cell mouse-hover affordance.
 const double _cellHoverBorderWidth = 1.0;
 
-/// One absolute-positioned drop target cell. Accepts the payload of any
-/// dragged pin and, when [AbsoluteGrid] supplies an [onMovePin], commits
-/// the move to Rust on drop. Also shows a soft border on plain mouse
-/// hover (no active drag) so an empty cell's boundary reads as a target
-/// even before a drag starts.
-///
-/// The drop-target HIGHLIGHT overlay (accept/push/reject) is NOT driven
-/// from this widget's `DragTarget` callbacks — see
-/// `PinWithLabel._onDragUpdate` for why: `onWillAcceptWithDetails`/
-/// `onLeave` fire synchronously from the SAME dispatch as the dragged
-/// pin's own `onDragUpdate` (used for row-expansion lookahead), and
-/// doing Riverpod/`setState` work from inside that dispatch — even
-/// deferred to a microtask or post-frame callback — was empirically
-/// found to desync the lookahead row math (regression across three
-/// `board_canvas_test.dart` drag-expansion cases). `_onDragUpdate`
-/// already computes the pointer's cell synchronously and reliably (it's
-/// the same call the lookahead expansion relies on), so the highlight
-/// reuses THAT single dispatch point instead of racing a second one.
+/// A hover border for an empty cell, beneath the pin layer.
 class DropCell extends StatefulWidget {
-  const DropCell({
-    required this.col,
-    required this.row,
-    required this.boardKey,
-    required this.onMovePin,
-    required this.onHoverRow,
-    required this.onDropFinished,
-    super.key,
-  });
+  const DropCell({required this.showHover, super.key});
 
-  final int col;
-  final int row;
-  final BoardKey boardKey;
-  final MovePinCallback? onMovePin;
-  final ValueChanged<int> onHoverRow;
-  final VoidCallback onDropFinished;
+  final bool showHover;
 
   @override
   State<DropCell> createState() => _DropCellState();
@@ -284,50 +245,22 @@ class _DropCellState extends State<DropCell> {
     return MouseRegion(
       onEnter: (_) => setState(() => _mouseHover = true),
       onExit: (_) => setState(() => _mouseHover = false),
-      child: DragTarget<PinDragPayload>(
-        onWillAcceptWithDetails: (_) {
-          widget.onHoverRow(widget.row);
-          return true;
-        },
-        onAcceptWithDetails: (details) {
-          final data = details.data;
-          // Capture tool id locally BEFORE any async hop. Mirrors the
-          // dragend-race snapshot pattern documented in
-          // feedback_dragend_race.md — the original payload reference can
-          // be torn down by the Draggable host as soon as the gesture
-          // arena resolves.
-          final pinId = data.pinKey.$2;
-          final movePin = widget.onMovePin;
-          if (movePin != null) {
-            movePin(
-              boardKey: widget.boardKey,
-              pinId: pinId,
-              anchorX: widget.col,
-              anchorY: widget.row,
-            );
-          }
-          widget.onDropFinished();
-        },
-        builder: (context, candidateData, _) {
-          // The drag-candidate case is already covered by the
-          // drop-highlight overlay in AbsoluteGrid; only show the plain
-          // hover border when the mouse is over the cell WITHOUT an
-          // active drag candidate, so the two affordances never overlap.
-          if (_mouseHover && candidateData.isEmpty) {
-            return DecoratedBox(
-              key: const Key('board-canvas-cell-hover'),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: tokens.lineSoft,
-                  width: _cellHoverBorderWidth,
+      child: _mouseHover && widget.showHover
+          ? Padding(
+              padding: const EdgeInsets.all(BoardGridMetrics.gap / 2),
+              child: DecoratedBox(
+                key: const Key('board-canvas-cell-hover'),
+                decoration: BoxDecoration(
+                  color: tokens.accent.withValues(alpha: 0.04),
+                  border: Border.all(
+                    color: tokens.accent.withValues(alpha: 0.55),
+                    width: _cellHoverBorderWidth,
+                  ),
+                  borderRadius: BorderRadius.circular(UpegSizing.radius2),
                 ),
-                borderRadius: BorderRadius.circular(UpegSizing.radius2),
               ),
-            );
-          }
-          return const SizedBox.expand();
-        },
-      ),
+            )
+          : const SizedBox.expand(),
     );
   }
 }

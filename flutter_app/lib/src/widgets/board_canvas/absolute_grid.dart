@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/tools.dart';
@@ -17,6 +18,7 @@ import 'package:upeg/src/state/push_preview_provider.dart';
 import 'package:upeg/src/state/resize_mode_provider.dart';
 import 'package:upeg/src/state/resize_preview_provider.dart';
 import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart';
+import 'package:upeg/src/widgets/board_canvas/board_read_layout.dart';
 import 'package:upeg/src/widgets/board_canvas/drop_targets.dart';
 import 'package:upeg/src/widgets/board_canvas/pin_drag.dart';
 import 'package:upeg/src/widgets/board_canvas/pin_with_label.dart';
@@ -35,14 +37,16 @@ const int _maxRenderedDragRows = 64;
 
 /// Stack-based pegboard grid keyed on `(placement.x, placement.y)`.
 ///
-/// Rendered as `BOARD_COLS * rows` `DragTarget<PinDragPayload>` cells
-/// stacked under the pins; dropping a `Draggable` onto a target dispatches
-/// the move to Rust via [onMovePin] using row-major push semantics.
+/// One `DragTarget<PinDragPayload>` wraps the grid so occupied and empty
+/// cells both dispatch moves to Rust via [onMovePin].
 class AbsoluteGrid extends ConsumerStatefulWidget {
   const AbsoluteGrid({
     required this.placements,
+    this.readingPins,
     required this.columns,
     required this.rows,
+    required this.cellWidth,
+    this.onOpenPalette,
     required this.boardKey,
     required this.onPinTap,
     required this.onMovePin,
@@ -54,8 +58,11 @@ class AbsoluteGrid extends ConsumerStatefulWidget {
   });
 
   final List<PlacementDto> placements;
+  final List<BoardGridPin>? readingPins;
   final int columns;
   final int rows;
+  final double cellWidth;
+  final OpenPaletteCallback? onOpenPalette;
   final BoardKey boardKey;
   final PinTapCallback onPinTap;
   final PinTapCallback? onEditPinColor;
@@ -117,15 +124,6 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
     if (next != _firstVisibleRow) setState(() => _firstVisibleRow = next);
   }
 
-  void _onZoneEnter() {
-    // Called when a dragged pin enters the invisible expansion zone
-    // below the rendered grid. Expands using the row just below the
-    // last rendered row so subsequent pointer movement can land on
-    // newly rendered `DropCell` widgets.
-    final totalRows = widget.rows + _extraRenderedRows;
-    _expandForHoveredRow(totalRows);
-  }
-
   void _expandForHoveredRow(int row) {
     final baseRows = widget.rows;
     final maxRows = maxPlacementRow(widget.placements) + _maxRenderedDragRows;
@@ -143,7 +141,25 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
     });
   }
 
+  void _onDrop(DragTargetDetails<PinDragPayload> details) {
+    final (boardKey, pinId) = details.data.pinKey;
+    if (widget.readingPins != null ||
+        boardKey != widget.boardKey ||
+        pinId != _draggedPin) {
+      return;
+    }
+    final anchor = _highlightKey.currentState?.dropAnchor(details.data);
+    if (anchor == null) return;
+    widget.onMovePin?.call(
+      boardKey: boardKey,
+      pinId: pinId,
+      anchorX: anchor.x,
+      anchorY: anchor.y,
+    );
+  }
+
   void _resetDragExpansion() {
+    if (!mounted) return;
     _highlightKey.currentState?.clearHover();
     if (_extraRenderedRows == 0 && _draggedPin == null) return;
     setState(() {
@@ -195,14 +211,9 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
             tool.pinKind == PinKindDto.controlledEmbed)
           tool.id,
     };
-    final width = BoardGridMetrics.spanPixels(
-      totalColumns,
-      BoardGridMetrics.cellWidth,
-    );
-    final height = BoardGridMetrics.spanPixels(
-      totalRows,
-      BoardGridMetrics.cellHeight,
-    );
+    final cellWidth = widget.cellWidth;
+    final width = BoardGridMetrics.pixelW(totalColumns, width: cellWidth);
+    final height = BoardGridMetrics.pixelH(totalRows) + PegMountMetrics.inset;
     // F16 — push preview overlay: while move-mode is Active, ask the
     // FRB layer what the layout WOULD look like if the user committed
     // at currentX/currentY, and paint a ghost label per displaced
@@ -259,128 +270,172 @@ class AbsoluteGridState extends ConsumerState<AbsoluteGrid> {
     final PlacementDto? resizeAnchor = activeResizeForBoard == null
         ? null
         : findPlacementByPinId(widget.placements, activeResizeForBoard.toolId);
-    return KeyedSubtree(
-      key: _gridKey,
-      child: SizedBox(
-        key: const Key('board-canvas-absolute-grid'),
-        width: width,
-        height: height,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Bottom layer: empty drop-target cells, one per (col, row).
+    final readingPins = widget.readingPins;
+    final canArrange = readingPins == null;
+    final gridPins = readingPins ?? widget.placements.map(savedGridPin);
+    final addSlot = _draggedPin == null && widget.onOpenPalette != null
+        ? _findAddToolSlot(totalColumns)
+        : null;
+    final grid = SizedBox(
+      key: const Key('board-canvas-absolute-grid'),
+      width: width,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Bottom layer: mouse-hover borders for empty cells.
+          if (canArrange)
             for (int row = firstRow; row < lastRow; row++)
               for (int col = 0; col < totalColumns; col++)
                 Positioned(
-                  left: BoardGridMetrics.pixelX(col),
-                  top: BoardGridMetrics.pixelY(row),
-                  width: BoardGridMetrics.cellWidth,
-                  height: BoardGridMetrics.cellHeight,
-                  child: DropCell(
-                    col: col,
-                    row: row,
-                    boardKey: widget.boardKey,
-                    onMovePin: widget.onMovePin,
-                    onHoverRow: _expandForHoveredRow,
-                    onDropFinished: _resetDragExpansion,
+                  left:
+                      BoardGridMetrics.pixelX(col, width: cellWidth) -
+                      BoardGridMetrics.gap / 2,
+                  top: BoardGridMetrics.gridY(row) - BoardGridMetrics.gap / 2,
+                  width: cellWidth + BoardGridMetrics.gap,
+                  height: BoardGridMetrics.cellHeight + BoardGridMetrics.gap,
+                  child: DropCell(showHover: _draggedPin == null),
+                ),
+          if (addSlot != null &&
+              addSlot.y >= firstRow &&
+              addSlot.y < lastRow &&
+              activeMoveForBoard == null &&
+              activeResizeForBoard == null)
+            Positioned(
+              left: BoardGridMetrics.pixelX(addSlot.x, width: cellWidth),
+              top: BoardGridMetrics.gridY(addSlot.y),
+              width: BoardGridMetrics.pixelW(2, width: cellWidth),
+              height: BoardGridMetrics.cellHeight,
+              child: Center(
+                child: TextButton.icon(
+                  key: const Key('board-canvas-add-tool'),
+                  onPressed: widget.onOpenPalette,
+                  icon: Icon(
+                    Icons.add_circle,
+                    size: 22,
+                    color: context.upeg.accent,
+                  ),
+                  label: Text(t(ref, 'board.canvas.add_tool')),
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.upeg.accent,
                   ),
                 ),
-            // Invisible drag-expansion zone below the rendered grid. When a
-            // dragged pin enters this zone, the grid grows downward so that
-            // subsequent pointer movement hits newly rendered drop cells.
-            // Modeless: a pin is always draggable, so the zone is always
-            // active.
-            DragExpansionZone(
-              gridTopRows: totalRows,
-              columns: widget.columns,
-              onEnterZone: _onZoneEnter,
+              ),
             ),
-            // Top layer: each placement positioned by `(x, y)` and sized
-            // by `(w, h)` so multi-unit pins span correctly.
-            for (final placement in widget.placements)
-              if ((placement.y < lastRow &&
-                      placement.y + placement.h > firstRow) ||
-                  placement.pinId == focusedPin?.value ||
-                  placement.pinId == _draggedPin?.value ||
-                  running.contains((
-                    widget.boardKey,
-                    PinId.parse(placement.pinId),
-                  )) ||
-                  persistentToolIds.contains(placement.toolId))
-                Positioned(
-                  key: ValueKey<PinKey>((
-                    widget.boardKey,
-                    PinId.parse(placement.pinId),
-                  )),
-                  left: BoardGridMetrics.pixelX(placement.x),
-                  top: BoardGridMetrics.pixelY(placement.y),
-                  width: BoardGridMetrics.pixelW(placement.w),
-                  height: BoardGridMetrics.pixelH(placement.h),
-                  child: PinWithLabel(
-                    placement: placement,
-                    boardKey: widget.boardKey,
-                    columns: widget.columns,
-                    onTap: widget.onPinTap,
-                    onEditColor: widget.onEditPinColor,
-                    onOpenModal: widget.onOpenModal,
-                    gridKey: _gridKey,
-                    onDragStarted: () => setState(
-                      () => _draggedPin = PinId.parse(placement.pinId),
-                    ),
-                    onDragFinished: _resetDragExpansion,
-                    onDragRowUpdate: _expandForHoveredRow,
-                    highlightKey: _highlightKey,
-                    verticalScrollController: widget.verticalScrollController,
+          // Top layer: each placement positioned by `(x, y)` and sized
+          // by `(w, h)` so multi-unit pins span correctly.
+          for (final (:placement, :x, :y, :w, :h) in gridPins)
+            if ((y < lastRow && y + h > firstRow) ||
+                placement.pinId == focusedPin?.value ||
+                placement.pinId == _draggedPin?.value ||
+                running.contains((
+                  widget.boardKey,
+                  PinId.parse(placement.pinId),
+                )) ||
+                persistentToolIds.contains(placement.toolId))
+              Positioned(
+                key: ValueKey<PinKey>((
+                  widget.boardKey,
+                  PinId.parse(placement.pinId),
+                )),
+                left: BoardGridMetrics.pixelX(x, width: cellWidth),
+                top: BoardGridMetrics.pixelY(y),
+                width: BoardGridMetrics.pixelW(w, width: cellWidth),
+                height: BoardGridMetrics.pixelH(h) + PegMountMetrics.inset,
+                child: PinWithLabel(
+                  placement: placement,
+                  enableArrangement: canArrange,
+                  dragging: placement.pinId == _draggedPin?.value,
+                  boardKey: widget.boardKey,
+                  columns: widget.columns,
+                  cellWidth: cellWidth,
+                  onTap: widget.onPinTap,
+                  onEditColor: widget.onEditPinColor,
+                  onOpenModal: widget.onOpenModal,
+                  gridKey: _gridKey,
+                  onDragStarted: () => setState(
+                    () => _draggedPin = PinId.parse(placement.pinId),
                   ),
+                  onDragFinished: _resetDragExpansion,
+                  onDragRowUpdate: _expandForHoveredRow,
+                  highlightKey: _highlightKey,
+                  verticalScrollController: widget.verticalScrollController,
                 ),
-            // Drop-target hover highlight — sits above the pins so it
-            // stays visible even when hovering over an occupied cell.
-            // `IgnorePointer` keeps it from stealing the drag's hit
-            // testing from the `DropCell`s underneath. Its own
-            // `ConsumerState` isolates hover-only rebuilds from the rest
-            // of this grid — see the doc on `_highlightKey`.
+              ),
+          // The preview stays visible above cards and leaves their
+          // pointer handlers reachable.
+          if (canArrange)
             DropHighlightLayer(
               key: _highlightKey,
               boardKey: widget.boardKey,
               placements: widget.placements,
+              cellWidth: cellWidth,
             ),
-            // F16 — preview overlay layer. Only mounts when move-mode is
-            // Active AND the FRB returned a non-empty projection. The
-            // typed `activeMove` parameter makes the precondition
-            // unforgeable at compile time.
-            if (activeMoveForBoard != null && previewPlacements.isNotEmpty)
-              Positioned.fill(
-                key: const Key('board-canvas-push-preview'),
-                child: PushPreviewOverlay(
-                  previewPlacements: previewPlacements,
-                  activeToolId: activeMoveForBoard.toolId,
-                ),
+          // F16 — preview overlay layer. Only mounts when move-mode is
+          // Active AND the FRB returned a non-empty projection. The
+          // typed `activeMove` parameter makes the precondition
+          // unforgeable at compile time.
+          if (activeMoveForBoard != null && previewPlacements.isNotEmpty)
+            Positioned.fill(
+              key: const Key('board-canvas-push-preview'),
+              child: PushPreviewOverlay(
+                previewPlacements: previewPlacements,
+                currentPlacements: widget.placements,
+                activeToolId: activeMoveForBoard.toolId,
+                cellWidth: cellWidth,
               ),
-            // Pin-resize preview overlay: the target span rect at the
-            // pin's current anchor (accent, or warn when committing
-            // would push a neighbour), plus the same displaced-pin
-            // labels move-mode paints. Only mounts when the FRB
-            // projection is non-empty (empty == invalid span).
-            if (activeResizeForBoard != null &&
-                resizeAnchor != null &&
-                resizePreviewPlacements.isNotEmpty) ...[
-              ResizeSpanHighlight(
-                anchor: resizeAnchor,
-                activeResize: activeResizeForBoard,
+            ),
+          // Pin-resize preview overlay: the target span rect at the
+          // pin's current anchor (accent, or warn when committing
+          // would push a neighbour), plus the same displaced-pin
+          // labels move-mode paints. Only mounts when the FRB
+          // projection is non-empty (empty == invalid span).
+          if (activeResizeForBoard != null &&
+              resizeAnchor != null &&
+              resizePreviewPlacements.isNotEmpty) ...[
+            ResizeSpanHighlight(
+              anchor: resizeAnchor,
+              cellWidth: cellWidth,
+              activeResize: activeResizeForBoard,
+              previewPlacements: resizePreviewPlacements,
+              currentPlacements: widget.placements,
+            ),
+            Positioned.fill(
+              key: const Key('board-canvas-resize-preview'),
+              child: PushPreviewOverlay(
                 previewPlacements: resizePreviewPlacements,
                 currentPlacements: widget.placements,
+                activeToolId: activeResizeForBoard.toolId,
+                cellWidth: cellWidth,
               ),
-              Positioned.fill(
-                key: const Key('board-canvas-resize-preview'),
-                child: PushPreviewOverlay(
-                  previewPlacements: resizePreviewPlacements,
-                  activeToolId: activeResizeForBoard.toolId,
-                ),
-              ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
+    return KeyedSubtree(
+      key: _gridKey,
+      child: DragTarget<PinDragPayload>(
+        onWillAcceptWithDetails: (details) =>
+            canArrange && details.data.pinKey.$1 == widget.boardKey,
+        onAcceptWithDetails: _onDrop,
+        builder: (_, _, _) => grid,
+      ),
+    );
+  }
+
+  ({int x, int y})? _findAddToolSlot(int columns) {
+    final lastOccupiedRow = maxPlacementRow(widget.placements);
+    for (var y = 0; y <= lastOccupiedRow; y++) {
+      final occupied = widget.placements.where(
+        (pin) => pin.y <= y && pin.y + pin.h > y,
+      );
+      for (var x = 0; x < columns - 1; x++) {
+        if (!occupied.any((pin) => pin.x < x + 2 && pin.x + pin.w > x)) {
+          return (x: x, y: y);
+        }
+      }
+    }
+    return null;
   }
 }

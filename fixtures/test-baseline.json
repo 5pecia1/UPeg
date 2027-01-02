@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T18:20:31Z",
+  "generatedAt": "2027-01-01T22:56:51Z",
   "project": "upeg",
   "suites": {
     "workspace": {
@@ -12,7 +12,7 @@
         "--all-targets",
         "--no-fail-fast"
       ],
-      "total": 3851,
+      "total": 3856,
       "tests": [
         {
           "className": "adapters::credentials::tests",
@@ -16851,6 +16851,13 @@
         },
         {
           "className": "features::layouts::tests",
+          "methodName": "fresh_dev_layout_groups_converters_without_rewriting_saved_pin_spans",
+          "status": "passed",
+          "target": "upeg_pegboard_ui::src/lib.rs",
+          "fullName": "features::layouts::tests::fresh_dev_layout_groups_converters_without_rewriting_saved_pin_spans"
+        },
+        {
+          "className": "features::layouts::tests",
           "methodName": "pinned_search_signals_for_board_builds_ranking_from_layout_map",
           "status": "passed",
           "target": "upeg_pegboard_ui::src/lib.rs",
@@ -19070,6 +19077,20 @@
         },
         {
           "className": "mcp_import::tests",
+          "methodName": "raw_tools_call_preserves_all_arguments",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "mcp_import::tests::raw_tools_call_preserves_all_arguments"
+        },
+        {
+          "className": "mcp_import::tests",
+          "methodName": "registered_tool_omits_only_top_level_execution_context",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "mcp_import::tests::registered_tool_omits_only_top_level_execution_context"
+        },
+        {
+          "className": "mcp_import::tests",
           "methodName": "sends_notifications_initialized_right_after_initialize",
           "status": "passed",
           "target": "upeg_sources::src/lib.rs",
@@ -19214,6 +19235,13 @@
           "status": "passed",
           "target": "upeg_sources::src/lib.rs",
           "fullName": "pegboard::pegboard_tests::default_state_has_shared_boards_and_layouts"
+        },
+        {
+          "className": "pegboard::pegboard_tests",
+          "methodName": "fresh_desktop_dev_layout_leaves_an_open_pair_of_cells",
+          "status": "passed",
+          "target": "upeg_sources::src/lib.rs",
+          "fullName": "pegboard::pegboard_tests::fresh_desktop_dev_layout_leaves_an_open_pair_of_cells"
         },
         {
           "className": "pegboard::pegboard_tests",
@@ -26763,6 +26791,13 @@
         },
         {
           "className": "api::tweaks::tests",
+          "methodName": "stale_gui_and_tui_edits_preserve_cli_theme_and_unknown_fields",
+          "status": "passed",
+          "target": "upeg_frb::src/lib.rs",
+          "fullName": "api::tweaks::tests::stale_gui_and_tui_edits_preserve_cli_theme_and_unknown_fields"
+        },
+        {
+          "className": "api::tweaks::tests",
           "methodName": "supported_locales_returns_exactly_english_and_korean",
           "status": "passed",
           "target": "upeg_frb::src/lib.rs",
@@ -27007,7 +27042,7 @@
         "test",
         "--reporter=json"
       ],
-      "total": 1715,
+      "total": 1799,
       "tests": [
         {
           "className": "flutter::flutter_app/test/platform/desktop_update_provider_test.dart",
@@ -29341,6 +29376,55 @@
           "fullName": "windowVisibilitySourceProvider::default_source_follows_window_manager_support"
         },
         {
+          "className": "flutter::flutter_app/test/state_tests/workbench_palette_provider_test.dart",
+          "methodName": "should restore the saved choice on startup",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/workbench_palette_provider_test.dart",
+          "fullName": "should restore the saved choice on startup"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/workbench_palette_provider_test.dart",
+          "methodName": "should save the latest choice when selected during restore",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/workbench_palette_provider_test.dart",
+          "fullName": "should save the latest choice when selected during restore"
+        },
+        {
+          "className": "flutter::flutter_app/test/state_tests/workbench_palette_provider_test.dart",
+          "methodName": "should use Soda when no recognized choice has been saved",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/state_tests/workbench_palette_provider_test.dart",
+          "fullName": "should use Soda when no recognized choice has been saved"
+        },
+        {
+          "className": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "methodName": "should fit a wide pin into two reading columns and keep its saved span",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "fullName": "should fit a wide pin into two reading columns and keep its saved span"
+        },
+        {
+          "className": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "methodName": "should return no projections for an empty board",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "fullName": "should return no projections for an empty board"
+        },
+        {
+          "className": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "methodName": "should use two or four reading columns at the approved viewport sizes",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "fullName": "should use two or four reading columns at the approved viewport sizes"
+        },
+        {
+          "className": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "methodName": "should wrap saved row order around tall pins without overlaps",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/unit/board_read_layout_test.dart",
+          "fullName": "should wrap saved row order around tall pins without overlaps"
+        },
+        {
           "className": "flutter::flutter_app/test/unit/tool_translation_search_test.dart",
           "methodName": "author fields fall back independently and search across locales",
           "status": "passed",
@@ -29551,67 +29635,25 @@
           "fullName": "bespokeRegistry::run_once_and_copy_tools_use_the_generic_form"
         },
         {
-          "className": "PegboardDotsPainter hole position formula",
-          "methodName": "holeX(0)_sits_a_half_gap_left_of_the_first_pitch",
+          "className": "flutter::flutter_app/test/widget_tests/board_canvas_drop_highlight_test.dart",
+          "methodName": "verdict tracks repeated tools by pin identity",
           "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter hole position formula::holeX(0)_sits_a_half_gap_left_of_the_first_pitch"
-        },
-        {
-          "className": "PegboardDotsPainter hole position formula",
-          "methodName": "holeX(k)_is_k_pitchX_minus_a_half_gap",
-          "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter hole position formula::holeX(k)_is_k_pitchX_minus_a_half_gap"
-        },
-        {
-          "className": "PegboardDotsPainter hole position formula",
-          "methodName": "holeY(0)_sits_a_half_gap_above_the_first_pitch",
-          "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter hole position formula::holeY(0)_sits_a_half_gap_above_the_first_pitch"
-        },
-        {
-          "className": "PegboardDotsPainter hole position formula",
-          "methodName": "holeY(k)_is_k_pitchY_minus_a_half_gap",
-          "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter hole position formula::holeY(k)_is_k_pitchY_minus_a_half_gap"
-        },
-        {
-          "className": "PegboardDotsPainter hole position formula",
-          "methodName": "the_four_corners_of_cell_c_r_are_bracketed_by_holeX_c_holeX_c_plus_1_holeY_r_holeY_r_plus_1",
-          "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter hole position formula::the_four_corners_of_cell_c_r_are_bracketed_by_holeX_c_holeX_c_plus_1_holeY_r_holeY_r_plus_1"
-        },
-        {
-          "className": "PegboardDotsPainter hole position formula",
-          "methodName": "the_gap_between_two_consecutive_holes_equals_the_pitch",
-          "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter hole position formula::the_gap_between_two_consecutive_holes_equals_the_pitch"
+          "target": "flutter::flutter_app/test/widget_tests/board_canvas_drop_highlight_test.dart",
+          "fullName": "verdict tracks repeated tools by pin identity"
         },
         {
           "className": "PegboardDotsPainter pitch",
-          "methodName": "pitchX_and_pitchY_differ_because_cells_are_not_square",
+          "methodName": "perforations align with single and multi-column mounts",
           "status": "passed",
           "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter pitch::pitchX_and_pitchY_differ_because_cells_are_not_square"
+          "fullName": "PegboardDotsPainter pitch::perforations align with single and multi-column mounts"
         },
         {
           "className": "PegboardDotsPainter pitch",
-          "methodName": "pitchX_is_one_cell_width_plus_gap",
+          "methodName": "two hole intervals span each stored slot",
           "status": "passed",
           "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter pitch::pitchX_is_one_cell_width_plus_gap"
-        },
-        {
-          "className": "PegboardDotsPainter pitch",
-          "methodName": "pitchY_is_one_cell_height_plus_gap",
-          "status": "passed",
-          "target": "flutter::flutter_app/test/widget_tests/board_canvas_pegboard_dots_test.dart",
-          "fullName": "PegboardDotsPainter pitch::pitchY_is_one_cell_height_plus_gap"
+          "fullName": "PegboardDotsPainter pitch::two hole intervals span each stored slot"
         },
         {
           "className": "scrollOffsetToReveal",
@@ -29671,10 +29713,10 @@
         },
         {
           "className": "PegboardDotsPainter",
-          "methodName": "sparse_holes_keep_the_padded_grid_origin",
+          "methodName": "recessed holes keep the padded grid origin at finer intervals",
           "status": "passed",
           "target": "flutter::flutter_app/test/widget_tests/board_canvas_show_holes_test.dart",
-          "fullName": "PegboardDotsPainter::sparse_holes_keep_the_padded_grid_origin"
+          "fullName": "PegboardDotsPainter::recessed holes keep the padded grid origin at finer intervals"
         },
         {
           "className": "Embed pin activation catalog await (PR#24)",
@@ -32274,6 +32316,20 @@
           "fullName": "UpegTokens.pinKindColor::pinKindColor_maps_each_variant_to_its_own_color"
         },
         {
+          "className": "flutter::flutter_app/test/widget_tests/upeg_theme_test.dart",
+          "methodName": "input outlines stand out against both sides of a field",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/upeg_theme_test.dart",
+          "fullName": "input outlines stand out against both sides of a field"
+        },
+        {
+          "className": "flutter::flutter_app/test/widget_tests/upeg_theme_test.dart",
+          "methodName": "text and focus states are readable on the surfaces that use them",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/upeg_theme_test.dart",
+          "fullName": "text and focus states are readable on the surfaces that use them"
+        },
+        {
           "className": "WebViewPanel",
           "methodName": "kMobileUserAgent_contains_the_iphone_safari_signatures",
           "status": "passed",
@@ -32372,6 +32428,48 @@
           "fullName": "window_size_constants::the_popup_default_size_stays_400x500"
         },
         {
+          "className": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "methodName": "should apply paper pin stocks by tool and keep memo colors in all palettes",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "fullName": "should apply paper pin stocks by tool and keep memo colors in all palettes"
+        },
+        {
+          "className": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "methodName": "should keep text, action labels, and outlines legible in every palette",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "fullName": "should keep text, action labels, and outlines legible in every palette"
+        },
+        {
+          "className": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "methodName": "should preserve custom accent and pin-kind colors when changing palettes",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "fullName": "should preserve custom accent and pin-kind colors when changing palettes"
+        },
+        {
+          "className": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "methodName": "should use the approved canvas and action colors in both modes",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/workbench_palette_test.dart",
+          "fullName": "should use the approved canvas and action colors in both modes"
+        },
+        {
+          "className": "flutter::flutter_app/test/widget_tests/workbench_theme_picker_test.dart",
+          "methodName": "(setUpAll)",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/workbench_theme_picker_test.dart",
+          "fullName": "(setUpAll)"
+        },
+        {
+          "className": "flutter::flutter_app/test/widget_tests/workbench_theme_picker_test.dart",
+          "methodName": "(tearDownAll)",
+          "status": "passed",
+          "target": "flutter::flutter_app/test/widget_tests/workbench_theme_picker_test.dart",
+          "fullName": "(tearDownAll)"
+        },
+        {
           "className": "App boot ↔ instance lock seam",
           "methodName": "app_boot_delegates_the_instance_lock_path_to_frb",
           "status": "passed",
@@ -32435,6 +32533,13 @@
           "fullName": "BoardCanvas dot scroll coherence::on_a_board_with_pins_the_dots_layer_sits_inside_the_scroll_content"
         },
         {
+          "className": "BoardCanvas dot scroll coherence",
+          "methodName": "the mobile list keeps mounts without background holes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas dot scroll coherence::the mobile list keeps mounts without background holes"
+        },
+        {
           "className": "BoardCanvas drop highlight",
           "methodName": "a_collision_free_drop_shows_the_accent_highlight",
           "status": "passed",
@@ -32443,17 +32548,31 @@
         },
         {
           "className": "BoardCanvas drop highlight",
-          "methodName": "a_drop_rejected_by_an_empty_preview_shows_the_warn_highlight",
+          "methodName": "should commit the previewed push when dropped on another pin with mouse",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "BoardCanvas drop highlight::a_drop_rejected_by_an_empty_preview_shows_the_warn_highlight"
+          "fullName": "BoardCanvas drop highlight::should commit the previewed push when dropped on another pin with mouse"
         },
         {
           "className": "BoardCanvas drop highlight",
-          "methodName": "a_drop_that_pushes_another_pin_shows_the_warn_highlight",
+          "methodName": "should commit the previewed push when dropped on another pin with touch",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "BoardCanvas drop highlight::a_drop_that_pushes_another_pin_shows_the_warn_highlight"
+          "fullName": "BoardCanvas drop highlight::should commit the previewed push when dropped on another pin with touch"
+        },
+        {
+          "className": "BoardCanvas drop highlight",
+          "methodName": "should leave the pin in place when a drag returns to its original cell",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas drop highlight::should leave the pin in place when a drag returns to its original cell"
+        },
+        {
+          "className": "BoardCanvas drop highlight",
+          "methodName": "should warn and leave the pin in place when preview rejects the drop",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas drop highlight::should warn and leave the pin in place when preview rejects the drop"
         },
         {
           "className": "BoardCanvas drop highlight",
@@ -32545,6 +32664,41 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "BoardCanvas mobile presentation::reveals the focused row in the vertical list"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "should fit a short input and its result in list mode at 1.0x text size",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::should fit a short input and its result in list mode at 1.0x text size"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "should fit a short input and its result in list mode at 2.0x text size",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::should fit a short input and its result in list mode at 2.0x text size"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "should keep a complete restored conversion result compact",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::should keep a complete restored conversion result compact"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "should leave room for a truncated restored result notice",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::should leave room for a truncated restored result notice"
+        },
+        {
+          "className": "BoardCanvas mobile presentation",
+          "methodName": "should reveal the focused pin when its result grows the row",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas mobile presentation::should reveal the focused pin when its result grows the row"
         },
         {
           "className": "BoardCanvas mobile presentation",
@@ -32723,10 +32877,10 @@
         },
         {
           "className": "BoardCanvas",
-          "methodName": "BoardCanvas_moves_a_pin_by_dragging_in_modeless",
+          "methodName": "BoardCanvas_moves_a_pin_by_dragging_while_editing",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "BoardCanvas::BoardCanvas_moves_a_pin_by_dragging_in_modeless"
+          "fullName": "BoardCanvas::BoardCanvas_moves_a_pin_by_dragging_while_editing"
         },
         {
           "className": "BoardCanvas",
@@ -32919,10 +33073,24 @@
         },
         {
           "className": "BoardCanvas",
+          "methodName": "should drag the protruding grip across a fitted six-column row",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas::should drag the protruding grip across a fitted six-column row"
+        },
+        {
+          "className": "BoardCanvas",
           "methodName": "should expose a draggable horizontal scrollbar on a narrow board",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "BoardCanvas::should expose a draggable horizontal scrollbar on a narrow board"
+        },
+        {
+          "className": "BoardCanvas",
+          "methodName": "should open the palette from a free two-column slot",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardCanvas::should open the palette from a free two-column slot"
         },
         {
           "className": "BoardCanvas",
@@ -33423,6 +33591,27 @@
         },
         {
           "className": "BoardTabs",
+          "methodName": "should keep board preview anchors in the native accessibility tree",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardTabs::should keep board preview anchors in the native accessibility tree"
+        },
+        {
+          "className": "BoardTabs",
+          "methodName": "should name the search button consistently in en",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardTabs::should name the search button consistently in en"
+        },
+        {
+          "className": "BoardTabs",
+          "methodName": "should name the search button consistently in ko",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "BoardTabs::should name the search button consistently in ko"
+        },
+        {
+          "className": "BoardTabs",
           "methodName": "should open details for the menu board even if selection clears while the menu is open",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -33479,6 +33668,13 @@
         },
         {
           "className": "CheatsheetOverlay",
+          "methodName": "all_shortcuts_remain_readable_in_a_narrow_viewport",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "CheatsheetOverlay::all_shortcuts_remain_readable_in_a_narrow_viewport"
+        },
+        {
+          "className": "CheatsheetOverlay",
           "methodName": "consecutive_digit_keycaps_are_compressed_into_a_range_cap",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -33525,6 +33721,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "CopyToClipboardButton::a_CopyToClipboardButton_tap_passes_the_text_to_the_writer"
+        },
+        {
+          "className": "CopyToClipboardButton",
+          "methodName": "mobile_modal_has_touch_actions_for_run_and_result_copy",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "CopyToClipboardButton::mobile_modal_has_touch_actions_for_run_and_result_copy"
         },
         {
           "className": "DispatchResultDialog",
@@ -33644,6 +33847,20 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "EmptyBoard::EmptyBoard_shows_hint_text_and_a_CTA_button"
+        },
+        {
+          "className": "EmptyBoard",
+          "methodName": "first pin placeholder follows the board grid and opens search",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "EmptyBoard::first pin placeholder follows the board grid and opens search"
+        },
+        {
+          "className": "EmptyBoard",
+          "methodName": "narrow board keeps search available at large text sizes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "EmptyBoard::narrow board keeps search available at large text sizes"
         },
         {
           "className": "ExpandedModalPage + pin (Batch O1, I12)",
@@ -35138,6 +35355,13 @@
         },
         {
           "className": "PaletteOverlay",
+          "methodName": "board pin search keeps matching placements distinct and reveals without running",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "PaletteOverlay::board pin search keeps matching placements distinct and reveals without running"
+        },
+        {
+          "className": "PaletteOverlay",
           "methodName": "empty palette prioritizes distinct saved placements over catalogue hits",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -35369,17 +35593,10 @@
         },
         {
           "className": "Pin footer",
-          "methodName": "an_idle_footer_keeps_its_row_but_draws_no_text",
+          "methodName": "an_idle_footer_does_not_use_card_space",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin footer::an_idle_footer_keeps_its_row_but_draws_no_text"
-        },
-        {
-          "className": "Pin footer",
-          "methodName": "every_status_keeps_the_footer_at_the_idle_height",
-          "status": "passed",
-          "target": "flutter::widget_tester.dart",
-          "fullName": "Pin footer::every_status_keeps_the_footer_at_the_idle_height"
+          "fullName": "Pin footer::an_idle_footer_does_not_use_card_space"
         },
         {
           "className": "Pin footer",
@@ -35396,11 +35613,25 @@
           "fullName": "Pin footer::running_stale_and_restored_markers_still_render"
         },
         {
+          "className": "Pin footer",
+          "methodName": "status appears below the body at each text scale",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "Pin footer::status appears below the body at each text scale"
+        },
+        {
           "className": "Pin handles and title",
           "methodName": "handle_and_header_connector_update_live_with_saved_style",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "Pin handles and title::handle_and_header_connector_update_live_with_saved_style"
+        },
+        {
+          "className": "Pin handles and title",
+          "methodName": "pin color and board appearance update the mounted handle",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "Pin handles and title::pin color and board appearance update the mounted handle"
         },
         {
           "className": "Pin handles and title",
@@ -35415,13 +35646,6 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "Pin handles and title::the_title_is_drawn_once_even_with_a_description"
-        },
-        {
-          "className": "Pin kind chrome",
-          "methodName": "a_button_variant_kind_applies_an_accent_tinted_header_background",
-          "status": "passed",
-          "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::a_button_variant_kind_applies_an_accent_tinted_header_background"
         },
         {
           "className": "Pin kind chrome",
@@ -35453,17 +35677,17 @@
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "a_null_kind_keeps_the_legacy_dot_fallback",
+          "methodName": "action kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::a_null_kind_keeps_the_legacy_dot_fallback"
+          "fullName": "Pin kind chrome::action kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "action_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "an unresolved kind keeps the title visible",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::action_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::an unresolved kind keeps the title visible"
         },
         {
           "className": "Pin kind chrome",
@@ -35474,52 +35698,59 @@
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "chain_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "chain kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::chain_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::chain kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "controlledEmbed_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "controlledEmbed kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::controlledEmbed_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::controlledEmbed kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "embed_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "embed kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::embed_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::embed kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "inline_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "inline kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::inline_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::inline kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "launcher_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "launcher kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::launcher_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::launcher kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "live_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "live kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::live_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::live kind keeps the title without a kind badge"
         },
         {
           "className": "Pin kind chrome",
-          "methodName": "llm_kind_renders_its_dedicated_icon_in_the_header",
+          "methodName": "llm kind keeps the title without a kind badge",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "Pin kind chrome::llm_kind_renders_its_dedicated_icon_in_the_header"
+          "fullName": "Pin kind chrome::llm kind keeps the title without a kind badge"
+        },
+        {
+          "className": "Pin kind chrome",
+          "methodName": "the Transform.tools title carries its web icon",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "Pin kind chrome::the Transform.tools title carries its web icon"
         },
         {
           "className": "Pin kind chrome",
@@ -36419,6 +36650,20 @@
         },
         {
           "className": "TweaksForm",
+          "methodName": "accent_options_show_the_real_palette_colors",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "TweaksForm::accent_options_show_the_real_palette_colors"
+        },
+        {
+          "className": "TweaksForm",
+          "methodName": "large_text_keeps_all_language_options_reachable",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "TweaksForm::large_text_keeps_all_language_options_reachable"
+        },
+        {
+          "className": "TweaksForm",
           "methodName": "pin_handle_style_selection_saves_and_survives_hole_changes",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36430,6 +36675,20 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "TweaksForm::selecting_peg_handle_saves_peg"
+        },
+        {
+          "className": "TweaksForm",
+          "methodName": "settings_choices_fit_a_narrow_viewport_with_exact_labels",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "TweaksForm::settings_choices_fit_a_narrow_viewport_with_exact_labels"
+        },
+        {
+          "className": "TweaksForm",
+          "methodName": "small_text_keeps_settings_choices_aligned",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "TweaksForm::small_text_keeps_settings_choices_aligned"
         },
         {
           "className": "TweaksForm",
@@ -36458,6 +36717,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "TweaksForm::web settings hide native controls and keep Host attach"
+        },
+        {
+          "className": "TweaksForm",
+          "methodName": "wide_settings_rows_keep_labels_and_choices_on_one_line",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "TweaksForm::wide_settings_rows_keep_labels_and_choices_on_one_line"
         },
         {
           "className": "UpegApp",
@@ -36559,6 +36825,20 @@
         },
         {
           "className": "WebViewPanel",
+          "methodName": "Dev board embed opens in the browser without starting an iframe",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::Dev board embed opens in the browser without starting an iframe"
+        },
+        {
+          "className": "WebViewPanel",
+          "methodName": "a timed-out Dev board embed is removed and can be retried",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::a timed-out Dev board embed is removed and can be retried"
+        },
+        {
+          "className": "WebViewPanel",
           "methodName": "a_URL_change_forwards_the_new_URL_to_inAppWebView",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36643,6 +36923,20 @@
         },
         {
           "className": "WebViewPanel",
+          "methodName": "covering the Dev board hides the same mount until it is revealed",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::covering the Dev board hides the same mount until it is revealed"
+        },
+        {
+          "className": "WebViewPanel",
+          "methodName": "keyboard can open and close one credentialless Dev board embed",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::keyboard can open and close one credentialless Dev board embed"
+        },
+        {
+          "className": "WebViewPanel",
           "methodName": "on_Linux_the_open_external_browser_button_is_rendered",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -36664,10 +36958,24 @@
         },
         {
           "className": "WebViewPanel",
+          "methodName": "should open the compact board embed from its primary action",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::should open the compact board embed from its primary action"
+        },
+        {
+          "className": "WebViewPanel",
           "methodName": "should retain a keyboard-accessible link after the supported frame loads",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "WebViewPanel::should retain a keyboard-accessible link after the supported frame loads"
+        },
+        {
+          "className": "WebViewPanel",
+          "methodName": "unsupported Dev board embed offers only the browser action",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "WebViewPanel::unsupported Dev board embed offers only the browser action"
         },
         {
           "className": "WindowManagerVisibilitySource",
@@ -37238,6 +37546,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "compact input uses a filled surface and a focus outline",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "compact input uses a filled surface and a focus outline"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "compact rich result replaces raw rows unless resolution failed: false",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37602,6 +37917,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "narrow directory keeps long category and tool names usable at 200 percent text",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "narrow directory keeps long category and tool names usable at 200 percent text"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "native detail keeps custom metadata when translation is missing",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37739,6 +38061,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "pin activation dispatch::a_pin_tap_opens_the_expandedmodal_for_openmodal"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "pin confirmation names the board and reveals the new placement",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "pin confirmation names the board and reveals the new placement"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -37966,6 +38295,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should display and copy multiline JSON without changing numeric tokens",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should display and copy multiline JSON without changing numeric tokens"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should distinguish Base64 decode at 168 pixels in dark mode",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -37994,6 +38330,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should distinguish a filtered empty board and restore all pins",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should distinguish a filtered empty board and restore all pins"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should emphasize pinning only for a successful run of the current inputs",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should emphasize pinning only for a successful run of the current inputs"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should encode metadata only when copied",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38001,10 +38351,31 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should expose the original placement from a fitted four-column card",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should expose the original placement from a fitted four-column card"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should fetch an unfiltered preview only for the hovered tab",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should fetch an unfiltered preview only for the hovered tab"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should finish in the requested mode when a native resize is delayed",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should finish in the requested mode when a native resize is delayed"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should fit two reading columns while preserving multi-cell height",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should fit two reading columns while preserving multi-cell height"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38026,6 +38397,20 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should focus the inline pin when its field gains keyboard focus"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should follow the next row of the four-column reading grid",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should follow the next row of the four-column reading grid"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should follow the next row of the two-column reading grid",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should follow the next row of the two-column reading grid"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38057,6 +38442,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should keep a board creation dialog working across a resize",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep a board creation dialog working across a resize"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should keep a board rename dialog working across a resize",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep a board rename dialog working across a resize"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should keep a cancelled native run pending until it completes",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38078,6 +38477,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should keep menus accessible with long names and large text in LocaleDto.en",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep menus accessible with long names and large text in LocaleDto.en"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should keep menus accessible with long names and large text in LocaleDto.ko",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep menus accessible with long names and large text in LocaleDto.ko"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should keep missing setup compact and open cached nonexecuting details",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38092,10 +38505,24 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should keep six choices inline and preserve tweaks when toggling mode",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep six choices inline and preserve tweaks when toggling mode"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should keep static when the native motion query stalls",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should keep static when the native motion query stalls"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should keep the board tabs above the grid and compact phone list",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep the board tabs above the grid and compact phone list"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38113,6 +38540,20 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should keep the selected launcher result visible at large text sizes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep the selected launcher result visible at large text sizes"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should keep the toolkit in the tooltip of a wider pin",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should keep the toolkit in the tooltip of a wider pin"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should keep toolbar actions reachable at 320 pixels",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38124,6 +38565,27 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should keep unpinned results when pin shortcuts are pressed during a run"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should leave layout editing when Done is pressed during a move preview",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should leave layout editing when Done is pressed during a move preview"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should leave layout editing when Done is pressed during a resize preview",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should leave layout editing when Done is pressed during a resize preview"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should let the toolbar edit a narrow board and return to reading with Escape",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should let the toolbar edit a narrow board and return to reading with Escape"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38169,10 +38631,24 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should offer both reveal and pin again when browsing a saved tool",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should offer both reveal and pin again when browsing a saved tool"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should omit cancel for web dispatch and persist its frozen inputs",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should omit cancel for web dispatch and persist its frozen inputs"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should open a compact menu and repaint the same board",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should open a compact menu and repaint the same board"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38183,10 +38659,10 @@
         },
         {
           "className": "flutter::widget_tester.dart",
-          "methodName": "should open the modal from the underlined header title",
+          "methodName": "should open the modal from the header title",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "should open the modal from the underlined header title"
+          "fullName": "should open the modal from the header title"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38208,6 +38684,41 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should pin on the selected board and refresh after project change"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should place Base64 output below its input",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should place Base64 output below its input"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should place Base64 output beside its input",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should place Base64 output beside its input"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should preserve a mounted editor across layout changes",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should preserve a mounted editor across layout changes"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should preserve saved-position navigation at 1280px",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should preserve saved-position navigation at 1280px"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should preserve saved-position navigation at 500px",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should preserve saved-position navigation at 500px"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38330,6 +38841,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should render the palette labels with the bundled interface font",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should render the palette labels with the bundled interface font"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should report a failed placement without saving drafts into an absent pin",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38379,10 +38897,38 @@
         },
         {
           "className": "flutter::widget_tester.dart",
-          "methodName": "should retain the toolkit badge in a wider pin",
+          "methodName": "should retain the empty message at a reading-grid width",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
-          "fullName": "should retain the toolkit badge in a wider pin"
+          "fullName": "should retain the empty message at a reading-grid width"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should reveal the active tab at 320 pixels and double-size text",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should reveal the active tab at 320 pixels and double-size text"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should reveal the exact current-board pin without running it using Enter",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should reveal the exact current-board pin without running it using Enter"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should reveal the exact current-board pin without running it using tap",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should reveal the exact current-board pin without running it using tap"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should reveal the selected saved cell when switching to arrangement",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should reveal the selected saved cell when switching to arrangement"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -38463,6 +39009,34 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should show Base64 디코딩 in a one-column pin",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should show Base64 디코딩 in a one-column pin"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should show Base64 인코딩 in a one-column pin",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should show Base64 인코딩 in a one-column pin"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should show Binary → Decimal in a one-column pin",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should show Binary → Decimal in a one-column pin"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should show Decimal → Binary in a one-column pin",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should show Decimal → Binary in a one-column pin"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should show SVG options and AI DPI for batch conversion",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38540,6 +39114,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should traverse the choices with arrows and dismiss on Escape",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should traverse the choices with arrows and dismiss on Escape"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should unregister exit handler when widget is disposed",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38561,6 +39142,13 @@
         },
         {
           "className": "flutter::widget_tester.dart",
+          "methodName": "should use saved cells during a keyboard move from the reading grid",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should use saved cells during a keyboard move from the reading grid"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
           "methodName": "should use the default size when preferences are corrupt",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38572,6 +39160,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "should use the default size when preferences are unavailable"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "should use the saved columns when editing at a reading width",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "should use the saved columns when editing at a reading width"
         },
         {
           "className": "showSettingsOverlay",
@@ -38680,6 +39275,20 @@
         },
         {
           "className": "showSettingsOverlay",
+          "methodName": "should expose one labeled close button when locale is En",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should expose one labeled close button when locale is En"
+        },
+        {
+          "className": "showSettingsOverlay",
+          "methodName": "should expose one labeled close button when locale is Ko",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "showSettingsOverlay::should expose one labeled close button when locale is Ko"
+        },
+        {
+          "className": "showSettingsOverlay",
           "methodName": "should hide manual update setting on unsupported platforms",
           "status": "passed",
           "target": "flutter::widget_tester.dart",
@@ -38761,6 +39370,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "shows host guidance if the host tool is unavailable"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "source hints use the selected Korean locale",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "source hints use the selected Korean locale"
         },
         {
           "className": "flutter::widget_tester.dart",
@@ -39013,6 +39629,13 @@
           "status": "passed",
           "target": "flutter::widget_tester.dart",
           "fullName": "unresolved pins suggest checking readiness rather than adding new tools"
+        },
+        {
+          "className": "flutter::widget_tester.dart",
+          "methodName": "wide directory shows tools, scopes search and keeps separate pin actions",
+          "status": "passed",
+          "target": "flutter::widget_tester.dart",
+          "fullName": "wide directory shows tools, scopes search and keeps separate pin actions"
         }
       ]
     }

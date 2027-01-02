@@ -22,9 +22,12 @@ import 'package:upeg/src/state/resize_pin_commit_provider.dart';
 import 'package:upeg/src/state/resize_preview_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 import 'package:upeg/src/widgets/pin.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
+import '../test_helpers/board_canvas_harness.dart'
+    show boardEditingTestOverride;
 import '../test_helpers/tool_fixture.dart';
 
 const Key _resizeHighlightKey = Key('board-canvas-resize-highlight');
@@ -51,6 +54,7 @@ Widget _harness({
   return ProviderScope(
     overrides: [
       ...i18nTestOverrides,
+      boardEditingTestOverride,
       currentBoardKeyProvider.overrideWith(() => _SeededCurrentBoard('dev')),
       toolsLoaderProvider.overrideWith(
         (ref) =>
@@ -116,16 +120,17 @@ List<PlacementDto> _acceptLoader(
   ];
 }
 
-/// Drags the handle one cell to the right and returns without releasing it.
+/// Drags the handle to the right and returns without releasing it.
 Future<TestGesture> _dragHandleOneColumnRight(
   WidgetTester tester, {
   Finder? handleFinder,
+  double distance = _colStep,
 }) async {
   final center = tester.getCenter(
     handleFinder ?? find.byKey(pinResizeHandleKey),
   );
   final gesture = await tester.startGesture(center);
-  const step = Offset(_colStep, 0);
+  final step = Offset(distance, 0);
   for (int i = 1; i <= 4; i++) {
     await gesture.moveBy(step / 4);
     await tester.pump(const Duration(milliseconds: 16));
@@ -135,10 +140,12 @@ Future<TestGesture> _dragHandleOneColumnRight(
 
 BoxDecoration _highlightDecoration(WidgetTester tester) {
   final decoratedBox = tester.widget<DecoratedBox>(
-    find.descendant(
-      of: find.byKey(_resizeHighlightKey),
-      matching: find.byType(DecoratedBox),
-    ),
+    find
+        .descendant(
+          of: find.byKey(_resizeHighlightKey),
+          matching: find.byType(DecoratedBox),
+        )
+        .first,
   );
   return decoratedBox.decoration as BoxDecoration;
 }
@@ -174,6 +181,10 @@ void main() {
     testWidgets('dragging_the_handle_shows_a_cell_snapped_span_preview', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final requestedSpans = <(int, int)>[];
       List<PlacementDto> recordingLoader(
         BoardKey boardKey,
@@ -195,11 +206,22 @@ void main() {
 
       expect(find.byKey(_resizeHighlightKey), findsNothing);
 
-      final gesture = await _dragHandleOneColumnRight(tester);
+      final cardWidth = tester.getSize(find.byKey(pinChromeContainerKey)).width;
+      final fittedStep = cardWidth + UpegSizing.pinGap;
+      // Swing past the shorter snap threshold without reaching the nominal one.
+      final gesture = await _dragHandleOneColumnRight(
+        tester,
+        distance: (fittedStep + _colStep) / 4,
+      );
 
-      // Dragging one cell produces a span rect snapped to 2x1 (accent).
+      // The preview snaps to a 2x1 span using the fitted grid.
       expect(find.byKey(_resizeHighlightKey), findsOneWidget);
       expect(requestedSpans.last, (2, 1));
+      final rect = tester.getRect(find.byKey(_resizeHighlightKey));
+      expect(
+        tester.getCenter(find.byKey(const Key('board-canvas-mount-target'))),
+        rect.topLeft + PegMountMetrics.anchor(rect.size),
+      );
       final positioned = tester.widget<Positioned>(
         find
             .ancestor(
@@ -209,8 +231,8 @@ void main() {
             .first,
       );
       expect(positioned.left, 0.0);
-      expect(positioned.top, 0.0);
-      expect(positioned.width, 2 * UpegSizing.pinCellWidth + UpegSizing.pinGap);
+      expect(positioned.top, PegMountMetrics.inset);
+      expect(positioned.width, BoardGridMetrics.pixelW(2, width: cardWidth));
       expect(positioned.height, boardCanvasPinCellHeight);
       final decoration = _highlightDecoration(tester);
       expect(decoration.color, UpegTokens.dark.accent.withValues(alpha: 0.18));

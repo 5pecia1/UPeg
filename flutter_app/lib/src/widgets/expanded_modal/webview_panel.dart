@@ -193,6 +193,8 @@ class WebViewPanel extends StatelessWidget {
     this.debugTargetOverride,
     this.transformToolsEmbed = false,
     this.showTransformToolsLink = true,
+    this.deferWebLoad = false,
+    this.boardTile = false,
     super.key,
   });
 
@@ -222,6 +224,11 @@ class WebViewPanel extends StatelessWidget {
   final bool transformToolsEmbed;
   final bool showTransformToolsLink;
 
+  /// Wait for the user to open the external document on the Dev board.
+  /// Only the built-in Transform.tools iframe uses this on the web target.
+  final bool deferWebLoad;
+  final bool boardTile;
+
   @override
   Widget build(BuildContext context) {
     final target = debugTargetOverride ?? webViewTargetResolver();
@@ -230,6 +237,8 @@ class WebViewPanel extends StatelessWidget {
         url: resolution.url,
         transformToolsEmbed: transformToolsEmbed,
         showTransformToolsLink: showTransformToolsLink,
+        deferWebLoad: deferWebLoad,
+        boardTile: boardTile,
       ),
       _WebViewTargetInApp() => _InAppWebView(
         url: resolution.url,
@@ -347,75 +356,90 @@ class _IframeWithTimeout extends ConsumerStatefulWidget {
     required this.url,
     required this.transformToolsEmbed,
     required this.showTransformToolsLink,
+    required this.deferWebLoad,
+    required this.boardTile,
   });
   final String url;
   final bool transformToolsEmbed;
   final bool showTransformToolsLink;
+  final bool deferWebLoad;
+  final bool boardTile;
 
   @override
   ConsumerState<_IframeWithTimeout> createState() => _IframeWithTimeoutState();
 }
 
 class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
-  late IframeLoadObserver _observer;
-  String? _viewType;
+  IframeLoadObserver? _observer;
+  IframeMount? _iframe;
+  final _inlineActionFocus = FocusNode();
 
   bool get _isTransformTools =>
       widget.transformToolsEmbed && widget.url == _transformToolsUrl;
   bool get _canEmbed => !_isTransformTools || credentiallessSupported();
+  bool get _opensOnRequest => _isTransformTools && widget.deferWebLoad;
   IframeLoadState _state = const IframeLoading();
   StreamSubscription<IframeLoadState>? _sub;
 
   @override
   void initState() {
     super.initState();
-    _observer = IframeLoadObserver(timeout: kIframeLoadTimeout);
-    _sub = _observer.changes.listen((next) {
-      if (!mounted) return;
-      setState(() => _state = next);
-    });
-    _viewType = _canEmbed ? _registerIframe() : null;
+    if (!_opensOnRequest) _startIframe();
   }
 
-  String _registerIframe() {
-    return _isTransformTools
-        ? embedIframeFactory.registerCredentialless(
+  void _startIframe() {
+    if (!_canEmbed || _iframe != null) return;
+    final observer = IframeLoadObserver(timeout: kIframeLoadTimeout);
+    _state = observer.state;
+    _observer = observer;
+    _sub = observer.changes.listen((next) {
+      if (!mounted || _observer != observer) return;
+      setState(() {
+        _state = next;
+        if (_opensOnRequest && next is IframeTimeout) _stopIframe();
+      });
+    });
+    _iframe = _opensOnRequest
+        ? embedIframeFactory.mountToggleableCredentialless(
             widget.url,
-            onLoad: _observer.notifyLoaded,
+            onLoad: observer.notifyLoaded,
           )
-        : embedIframeFactory.register(
+        : embedIframeFactory.mountRegistered(
             widget.url,
-            onLoad: _observer.notifyLoaded,
+            credentialless: _isTransformTools,
+            onLoad: observer.notifyLoaded,
           );
+  }
+
+  void _stopIframe() {
+    _iframe?.dispose();
+    _iframe = null;
+    _sub?.cancel();
+    _sub = null;
+    _observer?.dispose();
+    _observer = null;
   }
 
   @override
   void didUpdateWidget(_IframeWithTimeout oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final openedOnRequest =
+        oldWidget.transformToolsEmbed &&
+        oldWidget.url == _transformToolsUrl &&
+        oldWidget.deferWebLoad;
     if (widget.url != oldWidget.url ||
-        widget.transformToolsEmbed != oldWidget.transformToolsEmbed) {
-      _sub?.cancel();
-      _observer.dispose();
+        widget.transformToolsEmbed != oldWidget.transformToolsEmbed ||
+        _opensOnRequest != openedOnRequest) {
+      _stopIframe();
       _state = const IframeLoading();
-      _observer = IframeLoadObserver(timeout: kIframeLoadTimeout);
-      _sub = _observer.changes.listen((next) {
-        if (!mounted) return;
-        setState(() => _state = next);
-      });
-      if (_viewType case final oldViewType?) {
-        IframePlatformView.forget(oldViewType);
-      }
-      _viewType = _canEmbed ? _registerIframe() : null;
+      if (!_opensOnRequest) _startIframe();
     }
   }
 
   @override
   void dispose() {
-    if (_viewType case final viewType?) {
-      IframePlatformView.forget(viewType);
-    }
-    _sub?.cancel();
-    _observer.dispose();
+    _inlineActionFocus.dispose();
+    _stopIframe();
     super.dispose();
   }
 
@@ -428,23 +452,18 @@ class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
-    if (_isTransformTools && _viewType != null) {
+    final iframe = _iframe;
+    if (_isTransformTools && iframe != null) {
       // Keep the frame connected while hiding it under a covering route so
       // its in-progress editor state survives opening another surface.
-      IframePlatformView.setVisible(
-        _viewType!,
-        ModalRoute.of(context)?.isCurrent != false,
-      );
+      iframe.setVisible(ModalRoute.of(context)?.isCurrent != false);
     }
+    if (_opensOnRequest) return _buildTransformToolsTile(context);
     if (_isTransformTools) {
       return Column(
         key: const Key('webview-panel-iframe'),
         children: [
-          Expanded(
-            child: _viewType != null
-                ? IframePlatformView.buildEmbedView(_viewType!)
-                : const SizedBox.expand(),
-          ),
+          Expanded(child: iframe?.view ?? const SizedBox.expand()),
           if (widget.showTransformToolsLink)
             Align(
               alignment: Alignment.centerRight,
@@ -460,8 +479,7 @@ class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
     return Stack(
       key: const Key('webview-panel-iframe'),
       children: [
-        if (_viewType case final viewType?)
-          Positioned.fill(child: IframePlatformView.buildEmbedView(viewType)),
+        if (iframe != null) Positioned.fill(child: iframe.view),
         if (_state is IframeTimeout)
           Positioned(
             top: 0,
@@ -490,6 +508,242 @@ class _IframeWithTimeoutState extends ConsumerState<_IframeWithTimeout> {
             ),
           ),
       ],
+    );
+  }
+
+  void _toggleTransformTools() {
+    final restoreFocus = _inlineActionFocus.hasFocus;
+    setState(_iframe == null ? _startIframe : _stopIframe);
+    if (restoreFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _inlineActionFocus.requestFocus();
+      });
+    }
+  }
+
+  Widget _buildTransformToolsTile(BuildContext context) {
+    const panelKey = Key('webview-panel-iframe');
+    final tokens = context.upeg;
+    final iframe = _iframe;
+    final canEmbed = _canEmbed;
+    final textTheme = Theme.of(context).textTheme;
+    final secondary = textTheme.bodySmall?.copyWith(color: tokens.fg2);
+    final hintKey = !canEmbed
+        ? 'embed.transform_tools.inline_unavailable'
+        : _state is IframeTimeout
+        ? 'embed.transform_tools.load_failed'
+        : null;
+    if (widget.boardTile) {
+      return _buildTransformToolsBoardTile(
+        panelKey,
+        tokens,
+        secondary,
+        hintKey,
+      );
+    }
+    final buttonStyle = TextButton.styleFrom(
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    final actionRow = Padding(
+      key: const Key('webview-panel-inline-actions'),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          if (widget.showTransformToolsLink)
+            Flexible(
+              child: TextButton.icon(
+                key: const Key('webview-panel-open-externally'),
+                style: buttonStyle,
+                onPressed: _openExternally,
+                icon: const Icon(Icons.open_in_new_outlined, size: 16),
+                label: Text(
+                  t(ref, 'embed.transform_tools.open_browser'),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          if (canEmbed)
+            Flexible(
+              child: TextButton(
+                key: const Key('webview-panel-toggle-inline'),
+                style: buttonStyle,
+                focusNode: _inlineActionFocus,
+                onPressed: _toggleTransformTools,
+                child: Text(
+                  t(
+                    ref,
+                    iframe == null
+                        ? 'embed.transform_tools.open_inline'
+                        : 'embed.transform_tools.close_inline',
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (iframe == null) {
+      return Column(
+        key: panelKey,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.language_outlined, size: 20, color: tokens.fg2),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Transform.tools', style: textTheme.titleSmall),
+                        Semantics(
+                          liveRegion: hintKey != null,
+                          child: Text(
+                            t(ref, hintKey ?? 'embed.transform_tools.purpose'),
+                            style: secondary,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actionRow,
+        ],
+      );
+    }
+    return Column(
+      key: panelKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: iframe.view),
+        if (_state is IframeLoading)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                t(ref, 'embed.transform_tools.loading'),
+                style: secondary,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+            ),
+          ),
+        actionRow,
+      ],
+    );
+  }
+
+  Widget _buildTransformToolsBoardTile(
+    Key panelKey,
+    UpegTokens tokens,
+    TextStyle? secondary,
+    String? hintKey,
+  ) {
+    final iframe = _iframe;
+    final compactAction = TextButton.styleFrom(
+      minimumSize: const Size(0, 36),
+      visualDensity: VisualDensity.standard,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      foregroundColor: tokens.fg,
+      textStyle: Theme.of(context).textTheme.labelMedium,
+    );
+    final actions = Wrap(
+      key: const Key('webview-panel-inline-actions'),
+      spacing: 8,
+      children: [
+        if (_canEmbed)
+          TextButton(
+            key: const Key('webview-panel-toggle-inline'),
+            style: compactAction.copyWith(
+              backgroundColor: WidgetStatePropertyAll(tokens.activeBg),
+              foregroundColor: WidgetStatePropertyAll(tokens.activeFg),
+            ),
+            focusNode: _inlineActionFocus,
+            onPressed: _toggleTransformTools,
+            child: Text(
+              t(
+                ref,
+                iframe == null
+                    ? 'embed.transform_tools.open_inline'
+                    : 'embed.transform_tools.close_inline',
+              ),
+            ),
+          ),
+        if (widget.showTransformToolsLink)
+          TextButton.icon(
+            key: const Key('webview-panel-open-externally'),
+            style: compactAction,
+            onPressed: _openExternally,
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.arrow_outward_rounded, size: 15),
+            label: Text(t(ref, 'embed.transform_tools.open_browser')),
+          ),
+      ],
+    );
+    final description = Semantics(
+      liveRegion: hintKey != null || iframe != null,
+      child: Text(
+        t(
+          ref,
+          hintKey ??
+              (iframe != null
+                  ? 'embed.transform_tools.loading'
+                  : 'embed.transform_tools.purpose'),
+        ),
+        style: secondary?.copyWith(fontSize: 15, color: tokens.fg3),
+      ),
+    );
+    return Padding(
+      key: panelKey,
+      padding: const EdgeInsets.fromLTRB(
+        UpegSizing.pinInset,
+        10,
+        UpegSizing.pinInset,
+        16,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (iframe != null) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: iframe.view),
+                if (_state is IframeLoading) description,
+                Flexible(child: SingleChildScrollView(child: actions)),
+              ],
+            );
+          }
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Column(
+                spacing: 8,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [description, actions],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

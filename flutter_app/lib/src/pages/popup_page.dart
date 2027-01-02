@@ -1,6 +1,6 @@
 /// Popup-mode quick launcher.
 ///
-/// A 360px-wide compact view with a header tag, a search input, and
+/// A compact view with a brand header, a search input, and
 /// a mini-pegboard grid (2 columns × ~116px rows). Immediate-dispatch
 /// tools run *inside* the popup and show their result inline in the
 /// tapped cell (chrome-ext popup parity); only form/embed tools switch
@@ -12,6 +12,9 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:upeg/src/brand/app_brand.dart';
+import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart'
+    show scrollOffsetToReveal;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +42,7 @@ import 'package:upeg/src/widgets/copy_to_clipboard_button.dart';
 import 'package:upeg/src/widgets/desktop_update_button.dart';
 import 'package:upeg/src/widgets/popup_auto_hide_observer.dart';
 import 'package:upeg/src/widgets/popup_board_tabs.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 
 /// Catalog keys — En/Ko copy lives in the Rust catalog
 /// (upeg-pegboard-ui/src/i18n.rs) and renders through `t()`.
@@ -54,7 +58,7 @@ const String popupResultCopyTooltipKey = 'popup.result.copy_tooltip';
 /// Mini-pegboard grid column count: two equal-width columns.
 const int popupGridCols = 2;
 
-/// Fixed row height for popup hit cells (px).
+/// Minimum row height. Larger text also needs room for long descriptions.
 const double popupCellHeight = 116;
 
 /// Inter-cell gap (cross + main axis).
@@ -252,26 +256,14 @@ class _PopupPageState extends ConsumerState<PopupPage> {
         skipTraversal: true,
         onKeyEvent: (_, event) => _onKeyEvent(event),
         child: SafeArea(
-          child: Container(
-            width: 360,
-            padding: const EdgeInsets.all(10),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Text(
-                      t(ref, popupHeaderLabelKey).toUpperCase(),
-                      style: TextStyle(
-                        fontFamily: upegMonoFontFamily,
-                        fontFamilyFallback: upegMonoFontFamilyFallback,
-                        fontSize: 10,
-                        letterSpacing: 0.4,
-                        color: tokens.fg3,
-                      ),
-                    ),
-                    const Spacer(),
+                    Expanded(child: AppBrand(color: tokens.fg, small: true)),
                     if (desktop)
                       Focus(
                         onKeyEvent: (_, event) {
@@ -307,16 +299,16 @@ class _PopupPageState extends ConsumerState<PopupPage> {
                             CheckedPopupMenuItem(
                               value: _LauncherAction.pin,
                               checked: pinned,
-                              child: Text(t(ref, 'popup.keep_open')),
+                              child: Text(tRead(ref, 'popup.keep_open')),
                             ),
                             PopupMenuItem(
                               value: _LauncherAction.pause,
                               enabled: canPause,
-                              child: Text(t(ref, 'popup.pause')),
+                              child: Text(tRead(ref, 'popup.pause')),
                             ),
                             PopupMenuItem(
                               value: _LauncherAction.results,
-                              child: Text(t(ref, 'popup.results')),
+                              child: Text(tRead(ref, 'popup.results')),
                             ),
                           ],
                         ),
@@ -326,49 +318,49 @@ class _PopupPageState extends ConsumerState<PopupPage> {
                         onPressed: openWebToolDirectory,
                         child: Text(t(ref, 'palette.clear_tag_filter')),
                       ),
-                    InkWell(
-                      key: const Key('popup-open-desktop'),
-                      onTap: () => ref
-                          .read(windowModeProvider.notifier)
-                          .set(WindowMode.full),
-                      child: Text(
-                        t(ref, 'popup.open_desktop'),
-                        style: TextStyle(
-                          color: tokens.accent,
-                          fontSize: 11,
-                          fontFamily: upegMonoFontFamily,
-                          fontFamilyFallback: upegMonoFontFamilyFallback,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.46,
+                      ),
+                      child: TextButton(
+                        key: const Key('popup-open-desktop'),
+                        onPressed: () => ref
+                            .read(windowModeProvider.notifier)
+                            .set(WindowMode.full),
+                        child: Text(
+                          t(ref, 'popup.open_desktop'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                const PopupBoardTabs(),
-                const SizedBox(height: 8),
                 Container(
                   decoration: BoxDecoration(
-                    color: tokens.bg2,
-                    border: Border.all(color: tokens.line),
-                    borderRadius: BorderRadius.circular(UpegSizing.radius1),
+                    color: tokens.surface,
+                    border: Border.all(color: tokens.fieldOutline),
+                    borderRadius: BorderRadius.circular(UpegSizing.radius2),
                   ),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                    horizontal: 12,
+                    vertical: 10,
                   ),
                   child: TextField(
                     key: const Key('popup-search-field'),
                     controller: _controller,
                     autofocus: true,
-                    style: TextStyle(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      color: tokens.fg,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: tokens.fg, fontSize: 13),
                     decoration: InputDecoration(
                       border: InputBorder.none,
                       isCollapsed: true,
+                      prefixIcon: Icon(
+                        Icons.search,
+                        size: 18,
+                        color: tokens.fg3,
+                      ),
+                      prefixIconConstraints: BoxConstraints(minWidth: 28),
                       hintText: t(ref, popupEmptyHintKey),
                       hintStyle: TextStyle(color: tokens.fg3, fontSize: 12),
                     ),
@@ -378,8 +370,9 @@ class _PopupPageState extends ConsumerState<PopupPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 360),
+                const PopupBoardTabs(),
+                const SizedBox(height: 8),
+                Expanded(
                   child: _PopupBody(
                     tokens: tokens,
                     query: query,
@@ -460,17 +453,21 @@ class _PopupBody extends ConsumerWidget {
             // board title renders verbatim (no forced casing).
             t(ref, popupPinnedSectionKey, {'board': scope.boardTitle}),
             key: const Key('popup-pinned-header'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 10,
-              letterSpacing: 0.4,
-              color: tokens.fg3,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: tokens.fg2,
             ),
           ),
           const SizedBox(height: 6),
           Flexible(
-            child: _PopupHitGrid(hits: scope.hits, tokens: tokens),
+            child: _PopupHitGrid(
+              hits: scope.hits,
+              tokens: tokens,
+              mounted: true,
+            ),
           ),
         ],
       );
@@ -528,32 +525,113 @@ class _PopupBody extends ConsumerWidget {
   }
 }
 
-class _PopupHitGrid extends ConsumerWidget {
-  const _PopupHitGrid({required this.hits, required this.tokens});
+class _PopupHitGrid extends ConsumerStatefulWidget {
+  const _PopupHitGrid({
+    required this.hits,
+    required this.tokens,
+    this.mounted = false,
+  });
 
   final List<PaletteHit> hits;
   final UpegTokens tokens;
+  final bool mounted;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PopupHitGrid> createState() => _PopupHitGridState();
+}
+
+class _PopupHitGridState extends ConsumerState<_PopupHitGrid> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _reveal(int index, double height) {
+    if (!_scroll.hasClients) return;
+    final scroll = _scroll.position;
+    final top = (index ~/ popupGridCols) * (height + popupCellGap);
+    final next = scrollOffsetToReveal(
+      currentOffset: scroll.pixels,
+      viewportExtent: scroll.viewportDimension,
+      targetStart: top,
+      targetEnd: top + height,
+    ).clamp(scroll.minScrollExtent, scroll.maxScrollExtent);
+    if (next != scroll.pixels) _scroll.jumpTo(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final selectionIndex = ref.watch(popupSelectionProvider).index;
-    return GridView.builder(
-      shrinkWrap: true,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+    // Reserve two title lines, three description lines and the padding.
+    final scaler = MediaQuery.textScalerOf(context);
+    final height = (32 + 2.5 * scaler.scale(13) + 3.9 * scaler.scale(12)).clamp(
+      popupCellHeight,
+      double.infinity,
+    );
+    ref.listen(popupSelectionProvider, (previous, next) {
+      if (previous?.index != next.index) _reveal(next.index, height);
+    });
+    final grid = GridView.builder(
+      clipBehavior: widget.mounted ? Clip.none : Clip.hardEdge,
+      controller: _scroll,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: popupGridCols,
-        mainAxisExtent: popupCellHeight,
+        mainAxisExtent: height,
         crossAxisSpacing: popupCellGap,
         mainAxisSpacing: popupCellGap,
       ),
-      itemCount: hits.length,
+      itemCount: widget.hits.length,
       itemBuilder: (context, i) {
-        final hit = hits[i];
-        return PopupHitCell(
+        final hit = widget.hits[i];
+        final cell = PopupHitCell(
           key: ValueKey('popup-hit-${hit.id}'),
           hit: hit,
-          tokens: tokens,
+          tokens: widget.tokens,
           isSelected: i == selectionIndex,
           onTap: () => _activate(ref, ToolId.parse(hit.id)),
+        );
+        if (!widget.mounted) return cell;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(child: cell),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: PegMountMetrics.top,
+              child: Center(
+                child: IgnorePointer(
+                  child: PegMount(
+                    face: _popupHitFace(widget.tokens, i == selectionIndex),
+                    active: i == selectionIndex,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (!widget.mounted) return grid;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const inset = 16.0;
+        final cellWidth =
+            (constraints.maxWidth -
+                inset * 2 -
+                (popupGridCols - 1) * popupCellGap) /
+            popupGridCols;
+        return ClipRect(
+          child: PegboardSheet(
+            gridOriginX: inset + (UpegSizing.pinGap - popupCellGap) / 2,
+            gridOriginY: inset,
+            scrollController: _scroll,
+            slotSize: Size(cellWidth + popupCellGap, height + popupCellGap),
+            child: Padding(padding: const EdgeInsets.all(inset), child: grid),
+          ),
         );
       },
     );
@@ -567,6 +645,10 @@ class _PopupHitGrid extends ConsumerWidget {
     unawaited(ref.read(popupActivationControllerProvider).activate(toolId));
   }
 }
+
+Color _popupHitFace(UpegTokens tokens, bool selected) => selected
+    ? Color.alphaBlend(tokens.accent.withValues(alpha: .08), tokens.surface)
+    : tokens.surface;
 
 /// One cell in the popup hit grid. Extracted from `_PopupBody` so the
 /// keyboard cursor + tap callback can live on a single widget without
@@ -596,70 +678,83 @@ class PopupHitCell extends ConsumerWidget {
     final running = ref.watch(
       popupRunningToolsProvider.select((tools) => tools.contains(toolId)),
     );
-    final idText = Text(
-      hit.id.toUpperCase(),
-      style: TextStyle(
-        fontFamily: upegMonoFontFamily,
-        fontFamilyFallback: upegMonoFontFamilyFallback,
-        fontSize: 10,
-        letterSpacing: 0.4,
-        color: tokens.fg3,
-      ),
-    );
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(UpegSizing.radius1),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          border: Border.all(
-            color: isSelected ? tokens.accent : tokens.line,
-            width: isSelected ? 2 : 1,
+    final description = hit.description.trim().isEmpty
+        ? hit.id
+        : hit.description.trim();
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(UpegSizing.radius3),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: _popupHitFace(tokens, isSelected),
+            border: Border.all(
+              color: isSelected ? tokens.accent : tokens.line,
+              width: isSelected ? 2 : 1,
+            ),
+            borderRadius: BorderRadius.circular(UpegSizing.radius3),
           ),
-          borderRadius: BorderRadius.circular(UpegSizing.radius1),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (running)
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: idText),
-                  SizedBox(
-                    key: ValueKey('popup-inline-running-${hit.id}'),
-                    width: 10,
-                    height: 10,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.accent,
+                  Expanded(
+                    child: Text(
+                      hit.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                        color: tokens.fg,
+                      ),
                     ),
                   ),
+                  if (running) ...[
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      key: ValueKey('popup-inline-running-${hit.id}'),
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.accent,
+                      ),
+                    ),
+                  ],
                 ],
-              )
-            else
-              idText,
-            const SizedBox(height: 2),
-            Text(
-              hit.label,
-              style: TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 12,
-                color: tokens.fg,
               ),
-            ),
-            if (outcome != null) ...[
-              const SizedBox(height: 4),
-              Expanded(
-                child: _PopupInlineResult(
-                  toolId: toolId,
-                  outcome: outcome,
-                  tokens: tokens,
+              if (outcome != null) ...[
+                const SizedBox(height: 4),
+                Expanded(
+                  child: _PopupInlineResult(
+                    toolId: toolId,
+                    outcome: outcome,
+                    tokens: tokens,
+                  ),
                 ),
-              ),
+              ] else ...[
+                const SizedBox(height: 6),
+                Flexible(
+                  child: Text(
+                    description,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.3,
+                      color: tokens.fg3,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -702,10 +797,7 @@ class _PopupInlineResult extends ConsumerWidget {
               t(ref, ok ? popupResultOkKey : popupResultErrorKey),
               key: ValueKey(badgeKey),
               style: TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 9,
-                letterSpacing: 0.4,
+                fontSize: 10,
                 fontWeight: FontWeight.bold,
                 color: ok ? tokens.accent : tokens.warn,
               ),

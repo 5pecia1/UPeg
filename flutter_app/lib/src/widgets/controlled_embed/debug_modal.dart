@@ -330,7 +330,7 @@ class _ControlledEmbedDebugModalState
                   children: [
                     TextSpan(
                       text: '${e.key} · ',
-                      style: TextStyle(color: tokens.fg4, fontSize: 11),
+                      style: TextStyle(color: tokens.fg3, fontSize: 11),
                     ),
                     TextSpan(
                       text: previewDebugValue(e.value.toString()),
@@ -361,7 +361,7 @@ class _ControlledEmbedDebugModalState
             ? [
                 Text(
                   t(ref, 'controlled_embed.no_outputs'),
-                  style: TextStyle(color: tokens.fg4, fontSize: 11),
+                  style: TextStyle(color: tokens.fg3, fontSize: 11),
                 ),
               ]
             : _latestOutputs.entries
@@ -373,7 +373,7 @@ class _ControlledEmbedDebugModalState
                           children: [
                             TextSpan(
                               text: '${e.key} · ',
-                              style: TextStyle(color: tokens.fg4, fontSize: 11),
+                              style: TextStyle(color: tokens.fg3, fontSize: 11),
                             ),
                             TextSpan(
                               text: previewDebugValue(e.value),
@@ -477,7 +477,7 @@ class _ConsoleRow extends StatelessWidget {
 
   Color get _levelColor {
     return switch (event.level) {
-      ControlledEmbedDebugLevel.info => tokens.fg4,
+      ControlledEmbedDebugLevel.info => tokens.fg3,
       ControlledEmbedDebugLevel.success => tokens.accent,
       ControlledEmbedDebugLevel.warning => tokens.accent2,
       ControlledEmbedDebugLevel.error => tokens.warn,
@@ -538,7 +538,7 @@ class _ConsoleRow extends StatelessWidget {
             Text(
               '${event.elapsedMs}ms',
               style: TextStyle(
-                color: tokens.fg4,
+                color: tokens.fg3,
                 fontSize: 9,
                 fontFamily: upegMonoFontFamily,
               ),

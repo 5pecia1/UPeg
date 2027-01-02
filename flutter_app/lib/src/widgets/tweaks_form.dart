@@ -19,13 +19,16 @@ import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 import 'package:upeg/src/rust/api/keyboard.dart';
 import 'package:upeg/src/rust/api/tweaks.dart';
+import 'package:upeg/src/state/accent.dart';
 import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/state/tweaks_provider.dart';
+import 'package:upeg/src/state/workbench_palette_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/backup_section.dart';
 import 'package:upeg/src/widgets/diagnostics_section.dart';
 import 'package:upeg/src/widgets/host_attach_section.dart';
 import 'package:upeg/src/widgets/project_context_section.dart';
+import 'package:upeg/src/widgets/workbench_theme_picker.dart';
 
 /// Externally-stable handles for the "Local HTTP host" row. Tests grip
 /// these instead of the localized copy, so a catalog edit never
@@ -54,34 +57,30 @@ class TweaksForm extends ConsumerWidget {
           style: TextStyle(color: context.upeg.warn),
         ),
       ),
-      data: (loaded) => _TweaksFormBody(initial: loaded),
+      data: (loaded) => _TweaksFormBody(current: loaded),
     );
   }
 }
 
-class _TweaksFormBody extends ConsumerStatefulWidget {
-  const _TweaksFormBody({required this.initial});
+class _TweaksFormBody extends ConsumerWidget {
+  const _TweaksFormBody({required this._current});
 
-  final TweaksDto initial;
-
-  @override
-  ConsumerState<_TweaksFormBody> createState() => _TweaksFormBodyState();
-}
-
-class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
-  late TweaksDto _current = widget.initial;
-
-  Future<void> _apply(TweaksDto next) async {
-    setState(() => _current = next);
-    await ref.read(tweaksProvider.notifier).save(next);
-  }
+  final TweaksDto _current;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    Future<void> apply(TweaksDto next) =>
+        ref.read(tweaksProvider.notifier).save(next);
+
     final isWeb = ref.watch(isWasmRuntimeProvider);
     final accents = ref.watch(supportedAccentsProvider)();
     final themes = ref.watch(supportedThemesProvider)();
     final locales = ref.watch(supportedLocalesProvider)();
+    final brightness = Theme.of(context).brightness;
+    final paletteAction = ref
+        .watch(workbenchPaletteProvider)
+        .colors(brightness)
+        .action;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -90,20 +89,51 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const WorkbenchThemeSettings(),
+              Divider(height: 18, color: context.upeg.lineSoft),
               _RadioRow(
                 label: t(ref, 'settings.radio.mode'),
                 value: _current.theme,
                 options: themes,
+                optionLabels: {
+                  'Light': _optionLabel(ref, 'settings.theme.light', 'Light'),
+                  'Dark': _optionLabel(ref, 'settings.theme.dark', 'Dark'),
+                  if (themes.contains('System'))
+                    'System': _optionLabel(
+                      ref,
+                      'settings.theme.system',
+                      'System',
+                    ),
+                },
                 keyName: 'tweaks-theme-radio',
-                onChanged: (v) => _apply(_copyWith(_current, theme: v)),
+                onChanged: (v) => apply(_copyWith(_current, theme: v)),
               ),
-              const SizedBox(height: 6),
+              Divider(height: 18, color: context.upeg.lineSoft),
               _RadioRow(
                 label: t(ref, 'settings.radio.accent'),
                 value: _current.accent,
                 options: accents,
+                optionLabels: {
+                  kDefaultAccent.frbName: _optionLabel(
+                    ref,
+                    'workbench.default_accent',
+                    'Default',
+                  ),
+                  'Amber': _optionLabel(ref, 'settings.accent.amber', 'Amber'),
+                  'Cyan': _optionLabel(ref, 'settings.accent.cyan', 'Cyan'),
+                  'Pink': _optionLabel(ref, 'settings.accent.pink', 'Pink'),
+                },
+                optionSwatches: {
+                  for (final option in accents)
+                    option: option == kDefaultAccent.frbName
+                        ? paletteAction
+                        : UpegTheme.accentPaletteColor(
+                            Accent.fromFrb(option),
+                            brightness,
+                          ),
+                },
                 keyName: 'tweaks-accent-radio',
-                onChanged: (v) => _apply(_copyWith(_current, accent: v)),
+                onChanged: (v) => apply(_copyWith(_current, accent: v)),
               ),
             ],
           ),
@@ -125,7 +155,7 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
                   'dots': t(ref, 'settings.pin_handle.dots'),
                 },
                 keyName: kPinHandleStyleRadioKeyName,
-                onChanged: (v) => _apply(
+                onChanged: (v) => apply(
                   _copyWith(
                     _current,
                     pinHandleStyle: PinHandleStyleDto.values.firstWhere(
@@ -134,14 +164,14 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              Divider(height: 18, color: context.upeg.lineSoft),
               _ToggleRow(
                 label: t(ref, 'settings.toggle.peg_holes'),
                 onLabel: t(ref, 'settings.toggle.on'),
                 offLabel: t(ref, 'settings.toggle.off'),
                 value: _current.showHoles,
                 keyName: 'tweaks-show-holes-toggle',
-                onChanged: (v) => _apply(_copyWith(_current, showHoles: v)),
+                onChanged: (v) => apply(_copyWith(_current, showHoles: v)),
               ),
             ],
           ),
@@ -153,8 +183,12 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
             label: t(ref, 'settings.radio.locale'),
             value: _current.locale,
             options: locales,
+            optionLabels: {
+              'En': t(ref, 'workspace.english'),
+              'Ko': t(ref, 'workspace.korean'),
+            },
             keyName: 'tweaks-locale-radio',
-            onChanged: (v) => _apply(_copyWith(_current, locale: v)),
+            onChanged: (v) => apply(_copyWith(_current, locale: v)),
           ),
         ),
         const SizedBox(height: 14),
@@ -196,7 +230,7 @@ class _TweaksFormBodyState extends ConsumerState<_TweaksFormBody> {
                         value: _current.localHttpHost,
                         keyName: kLocalHttpHostToggleKeyName,
                         onChanged: (v) =>
-                            _apply(_copyWith(_current, localHttpHost: v)),
+                            apply(_copyWith(_current, localHttpHost: v)),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -243,14 +277,12 @@ class _Section extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
-            fontSize: 10,
-            letterSpacing: 0.6,
-            color: tokens.fg3,
+            color: tokens.fg,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         child,
       ],
     );
@@ -265,6 +297,7 @@ class _RadioRow extends ConsumerStatefulWidget {
     required this.keyName,
     required this.onChanged,
     this.optionLabels = const {},
+    this.optionSwatches = const {},
   });
 
   final String label;
@@ -273,6 +306,7 @@ class _RadioRow extends ConsumerStatefulWidget {
   final String keyName;
   final ValueChanged<String> onChanged;
   final Map<String, String> optionLabels;
+  final Map<String, Color> optionSwatches;
 
   @override
   ConsumerState<_RadioRow> createState() => _RadioRowState();
@@ -336,42 +370,59 @@ class _RadioRowState extends ConsumerState<_RadioRow> {
         decoration: BoxDecoration(
           border: Border.all(
             color: _focusNode.hasPrimaryFocus
-                ? tokens.accent
+                ? tokens.focusRing
                 : Colors.transparent,
+            width: _focusNode.hasPrimaryFocus ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(UpegSizing.radius1),
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 56,
-              child: Text(
-                widget.label,
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 11,
-                  color: tokens.fg3,
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 420;
+            final label = Text(
+              widget.label,
+              style: TextStyle(
+                color: tokens.fg2,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final option in widget.options)
-                    _OptionChip(
-                      key: Key('${widget.keyName}-$option'),
-                      label: widget.optionLabels[option] ?? option,
-                      selected: option == widget.value,
-                      onTap: () => widget.onChanged(option),
+            );
+            final options = Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final option in widget.options)
+                  _OptionChip(
+                    key: Key('${widget.keyName}-$option'),
+                    label: widget.optionLabels[option] ?? option,
+                    selected: option == widget.value,
+                    swatchColor: widget.optionSwatches[option],
+                    swatchKey: 'tweaks-accent-swatch-$option',
+                    onTap: () => widget.onChanged(option),
+                  ),
+              ],
+            );
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: compact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [label, const SizedBox(height: 6), options],
+                    )
+                  : Row(
+                      children: [
+                        SizedBox(width: 92, child: label),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: options,
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -447,31 +498,34 @@ class _ToggleRowState extends ConsumerState<_ToggleRow> {
         decoration: BoxDecoration(
           border: Border.all(
             color: _focusNode.hasPrimaryFocus
-                ? tokens.accent
+                ? tokens.focusRing
                 : Colors.transparent,
+            width: _focusNode.hasPrimaryFocus ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(UpegSizing.radius1),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                widget.label,
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 11,
-                  color: tokens.fg2,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: TextStyle(
+                    color: tokens.fg2,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            _OptionChip(
-              key: Key(widget.keyName),
-              label: widget.value ? widget.onLabel : widget.offLabel,
-              selected: widget.value,
-              onTap: () => widget.onChanged(!widget.value),
-            ),
-          ],
+              _OptionChip(
+                key: Key(widget.keyName),
+                label: widget.value ? widget.onLabel : widget.offLabel,
+                selected: widget.value,
+                onTap: () => widget.onChanged(!widget.value),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -483,39 +537,73 @@ class _OptionChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.swatchColor,
+    this.swatchKey,
     super.key,
   });
 
   final String label;
   final bool selected;
+  final Color? swatchColor;
+  final String? swatchKey;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
     final borderColor = selected ? tokens.accent : tokens.line;
-    final bgColor = selected ? tokens.accent : Colors.transparent;
+    final bgColor = selected ? tokens.accent : tokens.surface;
     final fgColor = selected ? tokens.onAccent : tokens.fg2;
-    return InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      label: label,
       onTap: onTap,
-      canRequestFocus: false,
-      borderRadius: BorderRadius.circular(UpegSizing.radius1),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: bgColor,
-          border: Border.all(color: borderColor),
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          canRequestFocus: false,
           borderRadius: BorderRadius.circular(UpegSizing.radius1),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
-            fontSize: 11,
-            color: fgColor,
-            fontWeight: FontWeight.w500,
-            height: 1.0,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: bgColor,
+              border: Border.all(color: borderColor),
+              borderRadius: BorderRadius.circular(UpegSizing.radius1),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (swatchColor case final color?) ...[
+                  Container(
+                    key: swatchKey == null ? null : Key(swatchKey!),
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: color,
+                      border: Border.all(
+                        color: selected ? tokens.onAccent : tokens.line,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    softWrap: true,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: fgColor,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -540,4 +628,9 @@ TweaksDto _copyWith(
     localHttpHost: localHttpHost ?? src.localHttpHost,
     pinHandleStyle: pinHandleStyle ?? src.pinHandleStyle,
   );
+}
+
+String _optionLabel(WidgetRef ref, String key, String fallback) {
+  final translated = t(ref, key);
+  return translated == key ? fallback : translated;
 }

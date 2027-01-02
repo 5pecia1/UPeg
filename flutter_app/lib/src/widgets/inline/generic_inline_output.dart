@@ -50,9 +50,8 @@ Widget _inlineOutputRows(
                     maxLines: _inlineSingleLine,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
                       color: tokens.fg3,
+                      fontSize: 11,
                     ),
                   ),
                 ),
@@ -67,6 +66,7 @@ Widget _inlineOutputRows(
                     fontFamily: upegMonoFontFamily,
                     fontFamilyFallback: upegMonoFontFamilyFallback,
                     color: tokens.fg,
+                    fontSize: 12,
                   ),
                 ),
               ),
@@ -75,4 +75,120 @@ Widget _inlineOutputRows(
         ),
     ],
   );
+}
+
+extension _InlineOutputDetails on _GenericInlinePinBodyState {
+  Widget _output(
+    UpegTokens tokens,
+    CanonicalToolResult? result,
+    PinOutcome? saved,
+    ResultInputRelation relation,
+    bool compact, {
+    _InlineFace? face,
+    bool previousInReadout = false,
+    Widget? sourceHint,
+  }) {
+    final stale = relation == ResultInputRelation.previous;
+    if (result == null) {
+      if (face == null &&
+          widget.tool.source is SourceDto_UserInput &&
+          !_requiresApproval &&
+          widget.tool.inputFields.isNotEmpty &&
+          Focus.maybeOf(context)?.hasFocus == true &&
+          !_running) {
+        return ExcludeSemantics(
+          child: Text(
+            t(ref, 'workspace.run_on_input'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+    final statusStyle = face == null
+        ? null
+        : TextStyle(color: tokens.fg3, fontSize: 11, height: 1.2);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (compact)
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t(ref, switch (relation) {
+                        ResultInputRelation.current =>
+                          'inline.result.current_short',
+                        ResultInputRelation.previous =>
+                          'inline.result.previous_short',
+                        ResultInputRelation.unknown =>
+                          'inline.result.unknown_short',
+                      }),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.fg3,
+                        fontSize: 11,
+                        height: 1.2,
+                      ),
+                    ),
+                    Text(
+                      result.primaryOutputText,
+                      key: inlineOutputValueKey(
+                        result.primaryOutputId ?? _inlineFallbackOutputId,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.fg,
+                        fontSize: 12,
+                        height: 1.2,
+                        fontFamily: upegMonoFontFamily,
+                        fontFamilyFallback: upegMonoFontFamilyFallback,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ?sourceHint,
+        if (stale && !previousInReadout)
+          Text(
+            t(ref, 'modal.outcome.stale'),
+            key: const Key('inline-result-stale'),
+            style: statusStyle,
+          ),
+        if (relation == ResultInputRelation.unknown)
+          Text(
+            t(ref, 'modal.outcome.input_unknown'),
+            key: const Key('inline-result-input-unknown'),
+            style: statusStyle,
+          ),
+        if (saved is RestoredOutcome &&
+            ((!compact && face == null) || saved.truncated))
+          Text(
+            t(
+              ref,
+              saved.truncated
+                  ? 'modal.outcome.truncated'
+                  : 'modal.outcome.restored',
+            ),
+            key: const Key('inline-result-restored'),
+            style: statusStyle,
+          ),
+        if (!compact && (face == null || !result.ok)) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: _copyResultButton(result, relation),
+          ),
+          if (result.ok) _renderResult(result, tokens),
+        ],
+      ],
+    );
+  }
 }

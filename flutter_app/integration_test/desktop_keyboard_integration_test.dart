@@ -103,14 +103,15 @@ class _DesktopKeyboardRobot {
     expect(find.byType(PaletteOverlay), findsOneWidget);
   }
 
+  EditableText get _queryInput => tester.widget<EditableText>(
+    find.descendant(
+      of: find.byKey(_paletteQuery),
+      matching: find.byType(EditableText),
+    ),
+  );
+
   Future<void> typePaletteQuery(String query) async {
-    final input = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(_paletteQuery),
-        matching: find.byType(EditableText),
-      ),
-    );
-    expect(input.focusNode.hasPrimaryFocus, isTrue);
+    expect(_queryInput.focusNode.hasPrimaryFocus, isTrue);
     tester.testTextInput.enterText(query);
     await tester.pumpAndSettle();
   }
@@ -132,8 +133,7 @@ class _DesktopKeyboardRobot {
   }
 
   void expectPaletteQuery(String query) {
-    final field = tester.widget<TextField>(find.byKey(_paletteQuery));
-    expect(field.controller!.text, query);
+    expect(_queryInput.controller.text, query);
   }
 
   void expectPaletteClosedAndToolbarFocused() {

@@ -20,6 +20,7 @@ import 'package:upeg/src/state/tag_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/tag_chips.dart';
 
+import '../test_helpers/i18n_test_catalog.dart';
 import '../test_helpers/pegboard_selection_overrides.dart';
 
 ProviderContainer _container({
@@ -31,6 +32,7 @@ ProviderContainer _container({
 }) {
   return ProviderContainer(
     overrides: [
+      ...i18nTestOverrides,
       currentBoardKeyProvider.overrideWith(
         () => _SeededCurrentBoardNotifier(boardKey),
       ),
@@ -124,7 +126,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Chip labels use the `'<tag> <n>'` format.
-      expect(find.text('all 7'), findsOneWidget);
+      expect(find.text('All 7'), findsOneWidget);
       expect(find.text('convert 3'), findsOneWidget);
       expect(find.text('id 2'), findsOneWidget);
     });

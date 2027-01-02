@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:upeg/src/app.dart';
 import 'package:upeg/src/identity.dart' show BoardKey;
@@ -482,6 +483,8 @@ void main() {
     testWidgets('UpegApp_first_frame_paints_the_saved_Dark_theme_and_accent', (
       tester,
     ) async {
+      SharedPreferences.setMockInitialValues({'workbench_palette': 'berry'});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
       await tester.pumpWidget(
         _harness(
           initState: const AsyncValue<AppInitReport>.loading(),
@@ -504,6 +507,18 @@ void main() {
           Accent.amber,
           brightness: Brightness.light,
         ).colorScheme.primary,
+      );
+
+      await tester.pump();
+      final restored = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(restored.theme!.scaffoldBackgroundColor, const Color(0xffe8e2ff));
+      expect(
+        restored.darkTheme!.scaffoldBackgroundColor,
+        const Color(0xff221734),
+      );
+      expect(
+        restored.darkTheme!.colorScheme.primary,
+        UpegTheme.accentPaletteColor(Accent.amber, Brightness.dark),
       );
     });
 

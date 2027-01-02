@@ -439,7 +439,7 @@ void main() {
         _harness(_pairTool(), dispatch: _joinDispatch(calls)),
       );
       await tester.pump(); // first-frame validation
-      expect(find.text(inlineUserInputSourceHint), findsNothing);
+      expect(find.text('runs on input'), findsNothing);
 
       await tester.enterText(find.byKey(const Key('field-left')), 'a');
       await tester.pump();
@@ -575,7 +575,7 @@ void main() {
       await robot.waitForDebounce();
 
       robot.expectNoAutoDispatch(calls);
-      robot.expectHint(inlineShortcutSourceHint('Ctrl+Shift+P'));
+      robot.expectHint('shortcut: Ctrl+Shift+P');
     });
 
     testWidgets('a_static_source_does_not_auto_run_on_input_changes', (
@@ -595,7 +595,7 @@ void main() {
       await robot.waitForDebounce();
 
       robot.expectNoAutoDispatch(calls);
-      robot.expectHint(inlineStaticSourceHint);
+      robot.expectHint('static input');
     });
 
     testWidgets('a_source_change_cancels_a_pending_debounced_run', (
@@ -607,7 +607,7 @@ void main() {
         _harness(_pairTool(), dispatch: _joinDispatch(calls)),
       );
       await tester.pump();
-      expect(find.text(inlineUserInputSourceHint), findsNothing);
+      expect(find.text('runs on input'), findsNothing);
       await robot.fillPair('a', 'b');
 
       await tester.pumpWidget(
@@ -705,7 +705,7 @@ void main() {
           ),
         );
         await tester.pump();
-        robot.expectHint(inlineTimerSourceHint(BigInt.from(250)));
+        robot.expectHint('refreshes every 250 ms');
         await robot.fillPair('a', 'b');
         await robot.waitForDebounce();
         await tester.pump(const Duration(milliseconds: 500));
@@ -789,7 +789,7 @@ void main() {
 
         expect(calls, isEmpty);
         expect(tester.takeException(), isNull);
-        robot.expectHint(inlineInvalidTimerSourceHint);
+        robot.expectHint('refresh disabled');
         expect(find.textContaining(rustUnsigned64Max.toString()), findsNothing);
       },
     );
@@ -856,6 +856,7 @@ void main() {
         await tester.pumpWidget(
           _harness(
             _pairTool(),
+            height: 100,
             dispatch: ({pinKey, required toolId, required args}) async =>
                 const rust.CanonicalToolResult(
                   ok: false,
@@ -870,8 +871,12 @@ void main() {
         await tester.pump();
         await robot.fillPair('a', 'b');
         await robot.waitForDebounce();
+        await tester.pumpAndSettle();
 
-        expect(find.text(inlineSafeDispatchErrorMessage), findsOneWidget);
+        expect(
+          find.text(inlineSafeDispatchErrorMessage).hitTestable(),
+          findsOneWidget,
+        );
         expect(find.textContaining('/home/user'), findsNothing);
       },
     );
@@ -986,7 +991,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text(inlineUserInputSourceHint), findsNothing);
+      expect(find.text('runs on input'), findsNothing);
     });
   });
 }

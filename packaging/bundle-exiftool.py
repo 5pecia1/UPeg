@@ -22,15 +22,23 @@ EXIFTOOL_TAR = f'Image-ExifTool-{VERSION}.tar.gz'
 EXIFTOOL_ZIP = f'exiftool-{VERSION}_64.zip'
 PERL = 'perl-5.42.2'
 PERL_TAR = PERL + '.tar.xz'
+# SourceForge rotates older builds out. Only the source tarball is on MacPorts.
 SOURCEFORGE = 'https://downloads.sourceforge.net/project/exiftool/'
-EXIFTOOL_ARCHIVE = 'https://distfiles.macports.org/perl5/'
+MACPORTS = 'https://distfiles.macports.org/perl5/'
+EXIFTOOL_ARCHIVE = 'https://exiftool.org/old_versions/'
 CPAN = 'https://www.cpan.org/src/5.0/'
-# Published checksums: https://exiftool.org/checksums-13.64.txt
+# Published checksums: https://exiftool.org/old_versions/checksums-13.64.txt
 # and https://www.cpan.org/src/5.0/perl-5.42.2.tar.xz.sha256.txt.
 DOWNLOADS = {
-    EXIFTOOL_TAR: (SOURCEFORGE, 'dcb9f6be1f6705ee826a92d1522e3fec1d0b3749cdc061b03c46873d5fe204fc'),
-    EXIFTOOL_ZIP: (SOURCEFORGE, '72c29c44d1e860eebcaefa71692d979af9858fe9a6d7d791a5e7f1dac77804af'),
-    PERL_TAR: (CPAN, '0a585eeb9e363c0f80482ddb3571625250c2c86aeb408853e8ea50805cfb14bb'),
+    EXIFTOOL_TAR: (
+        (SOURCEFORGE, MACPORTS, EXIFTOOL_ARCHIVE),
+        'dcb9f6be1f6705ee826a92d1522e3fec1d0b3749cdc061b03c46873d5fe204fc',
+    ),
+    EXIFTOOL_ZIP: (
+        (SOURCEFORGE, EXIFTOOL_ARCHIVE),
+        '72c29c44d1e860eebcaefa71692d979af9858fe9a6d7d791a5e7f1dac77804af',
+    ),
+    PERL_TAR: ((CPAN,), '0a585eeb9e363c0f80482ddb3571625250c2c86aeb408853e8ea50805cfb14bb'),
 }
 CACHE = ROOT / 'target' / 'exiftool'
 
@@ -48,13 +56,12 @@ exec /usr/bin/perl "$here/source/exiftool" "$@"
 
 
 def download(name):
-    base, digest = DOWNLOADS[name]
+    sources, digest = DOWNLOADS[name]
     CACHE.mkdir(parents=True, exist_ok=True)
     archive = CACHE / name
     if not archive.is_file():
         with tempfile.TemporaryDirectory(dir=CACHE) as staging:
             temp = Path(staging) / name
-            sources = (base, EXIFTOOL_ARCHIVE) if name == EXIFTOOL_TAR else (base,)
             for index, source in enumerate(sources):
                 try:
                     subprocess.run([

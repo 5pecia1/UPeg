@@ -164,11 +164,15 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
                   style: TextStyle(
                     fontFamily: upegMonoFontFamily,
                     fontFamilyFallback: upegMonoFontFamilyFallback,
-                    fontSize: 12,
+                    fontSize: 14,
                     color: tokens.fg,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'hex',
+                    labelText: tMetadata(
+                      ref,
+                      'tool.num.hex_to_decimal.input.input.label',
+                      'Hex',
+                    ),
                     hintText: '0xff',
                     helperText: _result is HexDecodeError
                         ? null
@@ -177,8 +181,12 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
                       HexDecodeError(:final messageKey) => t(ref, messageKey),
                       _ => null,
                     },
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(UpegSizing.radius1),
+                    filled: true,
+                    fillColor: tokens.surface2,
+                    helperMaxLines: 2,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(UpegSizing.radius2),
+                      borderSide: BorderSide(color: tokens.fieldOutline),
                     ),
                   ),
                 ),
@@ -194,7 +202,9 @@ class _HexToDecFormState extends ConsumerState<HexToDecForm> {
                   key: const Key('hex-to-dec-run-btn'),
                   enabled: _result is HexDecodeOk,
                   label: t(ref, 'modal.action.run_short'),
-                  trailingHint: '[F1]',
+                  trailingHint: expandedModalUsesTouchActions(context)
+                      ? null
+                      : '[F1]',
                   onPressed: _handleRun,
                 ),
               ),
@@ -228,13 +238,10 @@ class _PreviewBlock extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              Text(
-                t(ref, 'modal.hex.preview_label'),
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 10,
-                  color: tokens.fg3,
+              Flexible(
+                child: Text(
+                  t(ref, 'modal.hex.preview_label'),
+                  style: Theme.of(context).textTheme.labelMedium,
                 ),
               ),
               const SizedBox(width: 10),

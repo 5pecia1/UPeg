@@ -29,6 +29,7 @@ import 'package:upeg/src/state/theme_mode_provider.dart';
 import 'package:upeg/src/state/toolkit_runtime_provider.dart';
 import 'package:upeg/src/state/tweaks_provider.dart';
 import 'package:upeg/src/state/window_mode_provider.dart';
+import 'package:upeg/src/state/workbench_palette_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/launch_intent_applier.dart';
 import 'package:upeg/src/widgets/desktop_app_commands.dart';
@@ -279,19 +280,24 @@ class UpegApp extends ConsumerWidget {
     if (init.hasValue) ref.watch(sharedStatePollingProvider);
     final themeMode = ref.watch(themeModeProvider);
     final accent = ref.watch(accentProvider);
+    final palette = ref.watch(workbenchPaletteProvider);
     final directTool = webToolEntry;
     final openToolDirectory = isWebToolDirectory;
     return AppExitListener(
       child: MaterialApp(
         navigatorKey: notificationResultsNavigatorKey,
         title: kIsWeb ? (webDocumentTitle ?? 'upeg') : 'upeg',
-        // Both palettes are built via the same `forAccent` factory so
-        // K03 (accent flip) re-paints the live MaterialApp without a
-        // restart — the previous hardcoded `darkTheme/lightTheme` pair
-        // was the bug. `accentProvider` derives the typed `Accent` from
-        // `tweaksProvider`.
-        theme: UpegTheme.forAccent(accent, brightness: Brightness.light),
-        darkTheme: UpegTheme.forAccent(accent, brightness: Brightness.dark),
+        theme: UpegTheme.forWorkbench(
+          palette,
+          accent: accent,
+          brightness: Brightness.light,
+        ),
+        darkTheme: UpegTheme.forWorkbench(
+          palette,
+          accent: accent,
+          brightness: Brightness.dark,
+        ),
+        themeAnimationDuration: Duration.zero,
         // The first frame paints the saved theme, which `tweaksProvider` loads
         // synchronously; the default is the Rust one (Light, the SSOT).
         // `themeModeProvider` watches `tweaksProvider` so a Tweaks edit

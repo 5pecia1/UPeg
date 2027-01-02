@@ -14,6 +14,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/i18n/t.dart';
+import 'package:upeg/src/widgets/board_tabs/reveal_selection.dart';
 import 'package:upeg/src/keyboard/filter_bar_navigation.dart';
 import 'package:upeg/src/rust/api/pegboard.dart' show BoardDto;
 import 'package:upeg/src/state/app_state.dart';
@@ -48,7 +50,9 @@ class PopupBoardTabs extends ConsumerWidget {
         child: LinearProgressIndicator(minHeight: 2),
       ),
       error: (err, _) => Text(
-        'boards: $err',
+        t(ref, 'desktop.tab.load_failed', {'msg': '$err'}),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(color: tokens.warn, fontSize: 11),
       ),
       data: (list) => Focus(
@@ -96,25 +100,38 @@ class _PopupBoardTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
-    final color = active ? tokens.fg : tokens.fg3;
-    final underline = active ? tokens.accent : Colors.transparent;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: _kPopupTabHorizontalPadding,
-          vertical: _kPopupTabVerticalPadding,
-        ),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: underline, width: 2)),
-        ),
-        child: Text(
-          board.title,
-          style: TextStyle(
-            color: color,
-            fontSize: 11,
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
+    final color = active ? tokens.fg : tokens.fg2;
+    return RevealSelection(
+      selected: active,
+      child: Semantics(
+        selected: active,
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(UpegSizing.radius2),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 240, minHeight: 32),
+            padding: const EdgeInsets.symmetric(
+              horizontal: _kPopupTabHorizontalPadding,
+              vertical: _kPopupTabVerticalPadding,
+            ),
+            decoration: BoxDecoration(
+              color: active ? tokens.surface : Colors.transparent,
+              borderRadius: BorderRadius.circular(UpegSizing.radius2),
+              border: Border.all(
+                color: active ? tokens.accent : Colors.transparent,
+              ),
+            ),
+            child: Text(
+              board.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
           ),
         ),
       ),

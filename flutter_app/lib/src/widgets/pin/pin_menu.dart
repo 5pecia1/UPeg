@@ -46,8 +46,8 @@ class PinMenuRow extends StatelessWidget {
               style: TextStyle(
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 11,
-                color: tokens.fg4,
+                fontSize: 12,
+                color: tokens.fg3,
               ),
             ),
           ),

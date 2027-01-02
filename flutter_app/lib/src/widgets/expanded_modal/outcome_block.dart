@@ -30,6 +30,7 @@ import 'package:upeg/src/state/presentation_resolver_provider.dart';
 class OutcomeBlock extends ConsumerWidget {
   const OutcomeBlock({
     required this.outcome,
+    this.touchActions = false,
     this.stale = false,
     this.inputUnknown = false,
     this.restored = false,
@@ -44,6 +45,7 @@ class OutcomeBlock extends ConsumerWidget {
   });
 
   final CanonicalToolResult outcome;
+  final bool touchActions;
   final bool stale;
   final bool inputUnknown;
   final bool restored;
@@ -93,10 +95,9 @@ class OutcomeBlock extends ConsumerWidget {
         (richView?.hasContent ?? false);
     return Container(
       key: const Key('expanded-modal-outcome'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       decoration: BoxDecoration(
-        color: tokens.bg2,
-        border: Border.all(color: tokens.line),
+        color: tokens.surface2,
         borderRadius: BorderRadius.circular(UpegSizing.radius2),
       ),
       child: Column(
@@ -104,48 +105,48 @@ class OutcomeBlock extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Text(
-                t(ref, 'modal.tag.output'),
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 10,
-                  letterSpacing: 0.4,
-                  color: tokens.fg3,
+              Icon(
+                outcome.ok ? Icons.check_circle_outline : Icons.error_outline,
+                color: headerColor,
+                size: 18,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      t(ref, 'modal.tag.output'),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        headerText,
+                        style: TextStyle(
+                          color: headerColor,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: headerColor,
-                  borderRadius: BorderRadius.circular(UpegSizing.radius1),
-                ),
-                child: Semantics(
-                  liveRegion: true,
+              if (!touchActions &&
+                  (copyableOutcomeText(outcome) != null ||
+                      outcome.errorMessage?.isNotEmpty == true))
+                Expanded(
                   child: Text(
-                    headerText,
-                    style: TextStyle(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      fontSize: 10,
-                      color: outcome.ok ? tokens.onAccent : tokens.onWarn,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    t(ref, 'modal.outcome.copy_hint'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                    textAlign: TextAlign.end,
                   ),
                 ),
-              ),
             ],
           ),
-          if (copyableOutcomeText(outcome) != null ||
-              outcome.errorMessage?.isNotEmpty == true)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                t(ref, 'modal.outcome.copy_hint'),
-                style: TextStyle(color: tokens.fg3, fontSize: 10),
-              ),
-            ),
           for (final key in [
             if (restored) 'modal.outcome.restored',
             if (truncated) 'modal.outcome.truncated',
@@ -159,7 +160,7 @@ class OutcomeBlock extends ConsumerWidget {
                 style: TextStyle(color: tokens.fg3, fontSize: 11),
               ),
             ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           if (outcome.errorMessage != null && outcome.errorMessage!.isNotEmpty)
             _OutputBlock(
               label: t(ref, 'modal.outcome.error'),
@@ -167,6 +168,7 @@ class OutcomeBlock extends ConsumerWidget {
               tokens: tokens,
               writer: writer,
               successKey: successKey,
+              showLabel: touchActions,
             ),
           if (outcome.errorDetailsText case final details?)
             ErrorDetailsBlock(details: details, tokens: tokens),
@@ -192,6 +194,7 @@ class OutcomeBlock extends ConsumerWidget {
                     ).convert(metadataValue),
                     writer: writer,
                     successKey: successKey,
+                    showLabel: touchActions,
                   ),
                 ),
                 FileMetadataOutput(value: metadataValue, tokens: tokens),
@@ -214,16 +217,24 @@ class OutcomeBlock extends ConsumerWidget {
                   tokens: tokens,
                   writer: writer,
                   successKey: successKey,
+                  showLabel: touchActions,
                 )
               else
                 _OutputBlock(
                   key: ValueKey('expanded-modal-output-${row.id}'),
-                  label: row.label,
+                  label:
+                      outputRows.length == 1 &&
+                          row.isPrimary &&
+                          row.id == 'result' &&
+                          row.label == row.id
+                      ? null
+                      : row.label,
                   value: row.value,
                   primary: row.isPrimary,
                   tokens: tokens,
                   writer: writer,
                   successKey: successKey,
+                  showLabel: touchActions,
                   canCopy:
                       row.entry.value is! CanonicalOutputValue_File &&
                       row.entry.value is! CanonicalOutputValue_EmbeddedView,
@@ -246,9 +257,9 @@ class OutcomeBlock extends ConsumerWidget {
             Text(
               t(ref, 'modal.no_output'),
               style: TextStyle(
-                color: tokens.fg4,
+                color: tokens.fg3,
                 fontStyle: FontStyle.italic,
-                fontSize: 11,
+                fontSize: 13,
               ),
             ),
         ],
@@ -314,19 +325,50 @@ class _OutputBlock extends StatelessWidget {
     this.primary = false,
     this.successKey = 'clipboard.copied',
     this.canCopy = true,
+    this.showLabel = false,
     super.key,
   });
 
-  final String label;
+  final String? label;
   final String value;
   final UpegTokens tokens;
   final ClipboardWriter writer;
   final bool primary;
   final String successKey;
   final bool canCopy;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) {
+    final copy = CopyToClipboardButton(
+      textToCopy: canCopy ? value : '',
+      writer: writer,
+      successKey: successKey,
+      showLabel: showLabel,
+    );
+    // SelectionArea keeps the active web input in the accessibility tree.
+    final content = SelectionArea(
+      child: Text(
+        value,
+        style: TextStyle(
+          fontFamily: upegMonoFontFamily,
+          fontFamilyFallback: upegMonoFontFamilyFallback,
+          fontSize: 13,
+          color: tokens.fg,
+        ),
+      ),
+    );
+    // The canonical fallback uses "result" as a machine key. A lone
+    // unlabelled value needs no extra label between Output and the value.
+    final heading = label;
+    if (heading == null) {
+      return Row(
+        children: [
+          Expanded(child: content),
+          copy,
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
@@ -334,73 +376,16 @@ class _OutputBlock extends StatelessWidget {
         children: [
           Row(
             children: [
-              _OutputLabel(label: label, primary: primary, tokens: tokens),
-              const Spacer(),
-              CopyToClipboardButton(
-                textToCopy: canCopy ? value : '',
-                writer: writer,
-                successKey: successKey,
+              Expanded(
+                child: OutputLabel(label: heading, primary: primary),
               ),
+              copy,
             ],
           ),
           const SizedBox(height: 2),
-          // Preserve text selection without mounting a second EditableText
-          // that can replace the active input in Flutter web accessibility.
-          SelectionArea(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 11,
-                color: tokens.fg,
-              ),
-            ),
-          ),
+          content,
         ],
       ),
-    );
-  }
-}
-
-class _OutputLabel extends ConsumerWidget {
-  const _OutputLabel({
-    required this.label,
-    required this.primary,
-    required this.tokens,
-  });
-
-  final String label;
-  final bool primary;
-  final UpegTokens tokens;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
-            fontSize: 10,
-            color: tokens.fg4,
-          ),
-        ),
-        if (primary) ...[
-          const SizedBox(width: 6),
-          Text(
-            t(ref, 'modal.output.primary'),
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 9,
-              color: tokens.accent,
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

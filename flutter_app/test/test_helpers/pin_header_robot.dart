@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
-import 'package:upeg/src/widgets/pin/pin_header.dart';
-import 'package:upeg/src/widgets/pin_renderers/registry.dart';
+import 'package:upeg/src/widgets/pin.dart';
 
 import 'pin_handle_test_overrides.dart';
+import 'i18n_test_catalog.dart';
 
 class PinHeaderRobot {
   PinHeaderRobot(this.tester);
@@ -22,28 +23,27 @@ class PinHeaderRobot {
   }) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: pinHandleTestOverrides,
+        overrides: [...pinHandleTestOverrides, ...i18nTestOverrides],
         child: MaterialApp(
           theme: light ? UpegTheme.lightTheme() : UpegTheme.darkTheme(),
           home: Scaffold(
             body: Center(
               child: SizedBox(
                 width: width,
-                child: Builder(
-                  builder: (context) => PinHeader(
-                    tokens: context.upeg,
-                    accentColor: context.upeg.accent,
-                    chrome: const PinKindChrome(
-                      icon: Icons.code,
-                      variant: PinChromeVariant.output,
-                    ),
+                height: 181,
+                child: Pin(
+                  placement: PlacementDto(
                     toolId: id,
-                    toolLabel: label,
-                    toolkit: 'convert',
-                    showMoveHandle: showMoveHandle,
-                    onOpen: onOpen,
-                    openLabel: onOpen == null ? null : 'open',
+                    pinId: id,
+                    x: 0,
+                    y: 0,
+                    w: 1,
+                    h: 1,
                   ),
+                  toolLabel: label,
+                  toolkit: 'convert',
+                  showMoveHandle: showMoveHandle,
+                  onOpenModal: onOpen == null ? null : (_) => onOpen(),
                 ),
               ),
             ),
@@ -63,10 +63,5 @@ class PinHeaderRobot {
   void expectToolkitNotVisible(String id) {
     expect(find.text('CONVERT'), findsNothing);
     expect(find.byTooltip('$id · CONVERT'), findsOneWidget);
-  }
-
-  void expectToolkitVisible(String id) {
-    expect(find.text('CONVERT'), findsOneWidget);
-    expect(find.byTooltip(id), findsOneWidget);
   }
 }

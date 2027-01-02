@@ -202,7 +202,7 @@ class HostAttachNoticeBody extends ConsumerWidget {
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
                 fontSize: 9.5,
-                color: tokens.fg4,
+                color: tokens.fg3,
                 height: 1.3,
               ),
               maxLines: 3,

@@ -1,59 +1,98 @@
-/// Peg-hole wallpaper: the dot grid that makes a board read as a
-/// physical pegboard, plus the painter both the empty-board and the
-/// populated-grid paths share.
+/// The perforated work surface behind the mounted tools.
 library;
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui show PointMode;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/state/tweaks_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart';
+import 'package:upeg/src/widgets/board_canvas/board_read_layout.dart';
 
-/// `.pegboard-bg` equivalent — paints the dot-grid background behind
-/// the pin grid. Tokens come from the ambient [UpegTokens] so a theme
-/// switch repaints automatically; the boolean `showHoles` flag comes
-/// from [showHolesProvider] so a Tweaks toggle live-removes the holes
-/// without re-mounting the canvas.
-///
-/// Public-for-testing so widget tests can locate the painter via
-/// `find.byType(BoardCanvasPegboardForTesting)` and read its painter
-/// field for assertions.
 @visibleForTesting
-class BoardCanvasPegboardForTesting extends ConsumerWidget {
+class BoardCanvasPegboardForTesting extends StatelessWidget {
   const BoardCanvasPegboardForTesting({
     required this.tokens,
     required this.child,
     this.paintDots = true,
+    this.arranging = false,
     super.key,
   });
 
   final UpegTokens tokens;
   final Widget child;
-
-  /// When `true` (default), this widget paints the peg-hole wallpaper
-  /// itself, sized to whatever viewport it's given — the right choice
-  /// for the empty-board path, which has no scrollable grid to align
-  /// dots against. The populated-grid path instead sets this `false`
-  /// and paints its dots via [PegboardGridDots], nested INSIDE the
-  /// scroll content so the holes scroll together with the cells they
-  /// mark (see class doc on [PegboardDotsPainter]).
   final bool paintDots;
+  final bool arranging;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const columns = 6;
+      final cellWidth = BoardGridMetrics.fitCellWidth(
+        constraints.maxWidth,
+        columns,
+      );
+      final gridWidth = BoardGridMetrics.pixelW(columns, width: cellWidth);
+      return PegboardSheet(
+        paintDots:
+            paintDots &&
+            constraints.maxWidth >= boardCanvasMobileBreakpoint &&
+            (arranging || boardReadingColumns(constraints.maxWidth) == null),
+        gridOriginX: math.max(
+          UpegSizing.pegboardPadding,
+          (constraints.maxWidth - gridWidth) / 2,
+        ),
+        slotSize: Size(
+          cellWidth + BoardGridMetrics.gap,
+          PegboardDotsPainter.slotPitchY,
+        ),
+        child: child,
+      );
+    },
+  );
+}
+
+/// The empty board and the pinned launcher have no scrolling cell layer.
+class PegboardSheet extends ConsumerWidget {
+  const PegboardSheet({
+    required this.child,
+    this.scrollController,
+    this.slotSize,
+    this.gridOriginX = UpegSizing.pegboardPadding,
+    this.gridOriginY = UpegSizing.pegboardPadding,
+    this.paintDots = true,
+    super.key,
+  });
+
+  final Widget child;
+  final ScrollController? scrollController;
+  final Size? slotSize;
+  final bool paintDots;
+  final double gridOriginX;
+  final double gridOriginY;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!paintDots) {
-      return DecoratedBox(
-        decoration: BoxDecoration(color: tokens.bg),
-        child: child,
-      );
-    }
-    final showHoles = ref.watch(showHolesProvider);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: tokens.bg),
-      child: CustomPaint(
-        painter: PegboardDotsPainter(hole: tokens.hole, showHoles: showHoles),
-        child: child,
-      ),
+    final tokens = context.upeg;
+    return ColoredBox(
+      color: tokens.bg,
+      child: paintDots
+          ? CustomPaint(
+              painter: PegboardDotsPainter(
+                hole: tokens.hole,
+                shadow: tokens.holeDeep,
+                showHoles: ref.watch(showHolesProvider),
+                scrollController: scrollController,
+                slotSize: slotSize,
+                gridOriginX: gridOriginX,
+                gridOriginY: gridOriginY,
+              ),
+              child: child,
+            )
+          : child,
     );
   }
 }
@@ -67,6 +106,8 @@ class PegboardGridDots extends ConsumerWidget {
     required this.tokens,
     required this.viewportSize,
     required this.gridSize,
+    required this.cellWidth,
+    required this.paintDots,
     required this.child,
     super.key,
   });
@@ -74,11 +115,13 @@ class PegboardGridDots extends ConsumerWidget {
   final UpegTokens tokens;
   final Size viewportSize;
   final Size gridSize;
+  final double cellWidth;
+  final bool paintDots;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showHoles = ref.watch(showHolesProvider);
+    final showHoles = paintDots && ref.watch(showHolesProvider);
     const padding = UpegSizing.pegboardPadding;
     final paintSize = Size(
       gridSize.width + 2 * padding > viewportSize.width
@@ -95,14 +138,26 @@ class PegboardGridDots extends ConsumerWidget {
       ),
       child: CustomPaint(
         key: const Key('board-canvas-grid-dots'),
-        painter: PegboardDotsPainter(
-          hole: tokens.hole,
-          showHoles: showHoles,
-          gridOriginX: (paintSize.width - gridSize.width) / 2,
-          gridOriginY: padding,
-        ),
+        painter: paintDots
+            ? PegboardDotsPainter(
+                hole: tokens.hole,
+                shadow: tokens.holeDeep,
+                slotSize: Size(
+                  cellWidth + BoardGridMetrics.gap,
+                  PegboardDotsPainter.slotPitchY,
+                ),
+                showHoles: showHoles,
+                gridOriginX: (paintSize.width - gridSize.width) / 2,
+                gridOriginY: padding,
+              )
+            : null,
         child: Padding(
-          padding: const EdgeInsets.all(padding),
+          padding: const EdgeInsets.fromLTRB(
+            padding,
+            padding - PegMountMetrics.inset,
+            padding,
+            padding,
+          ),
           child: Align(alignment: Alignment.topCenter, child: child),
         ),
       ),
@@ -110,90 +165,103 @@ class PegboardGridDots extends ConsumerWidget {
   }
 }
 
-/// `.pegboard-bg` peg-hole dot painter. `showHoles=false` early-returns
-/// from `paint()` so toggling the flag at the provider level live-
-/// removes the dots without re-mounting the widget. Lives at module
-/// scope (not private) so unit tests can assert `paint(Canvas, Size)`
-/// behaviour directly and widget tests can cast `CustomPaint.painter`
-/// without `as dynamic`.
-///
-/// The pattern places one small hole at each grid-slot intersection,
-/// while the persisted pin coordinates still use the original cell geometry.
+/// Divide each stored placement slot into two intervals per axis.
 class PegboardDotsPainter extends CustomPainter {
   PegboardDotsPainter({
     required this.hole,
     required this.showHoles,
+    this.shadow,
     this.gridOriginX = 0,
     this.gridOriginY = 0,
-  });
+    this.scrollController,
+    this.slotSize,
+  }) : super(repaint: scrollController);
 
   final Color hole;
+  final Color? shadow;
   final bool showHoles;
-
-  /// Horizontal location of the grid's first cell within the painted board.
   final double gridOriginX;
   final double gridOriginY;
+  final ScrollController? scrollController;
 
-  /// Full horizontal cell-slot pitch, derived from [BoardGridMetrics].
+  /// Actual slot size on responsive boards and in the launcher.
+  final Size? slotSize;
+
   static const double slotPitchX =
       BoardGridMetrics.cellWidth + BoardGridMetrics.gap;
-
-  /// Full vertical cell-slot pitch, derived from [BoardGridMetrics].
   static const double slotPitchY =
       BoardGridMetrics.cellHeight + BoardGridMetrics.gap;
-
-  static const double pitchX = slotPitchX;
-  static const double pitchY = slotPitchY;
-
-  /// Half a cell-gap — the offset from a cell-slot boundary to the hole
-  /// that sits centred on it.
-  static const double _holeInset = BoardGridMetrics.gap / 2;
-
-  static const double holeRadius = 1.25;
-
-  /// x-position of the k-th vertical hole line (k = 0..cols). Sits at
-  /// the gap-centred intersection between cell `k-1` and cell `k`, so
-  /// `holeX(0)` lands half a gap to the left of the first cell's left
-  /// edge — the outer corner of the (0, *) cell slots.
-  static double holeX(int k) => k * slotPitchX - _holeInset;
-
-  /// y-position of the k-th horizontal hole line (k = 0..rows). See
-  /// [holeX].
-  static double holeY(int k) => k * slotPitchY - _holeInset;
+  static const double pitchX = slotPitchX / 2;
+  static const double pitchY = slotPitchY / 2;
+  static const double holeRadius = 2.5;
+  static double holeX(int slot) => slot * slotPitchX - BoardGridMetrics.gap / 2;
+  static double holeY(int slot) =>
+      slot * slotPitchY + PegMountMetrics.top + PegMountMetrics.dotY;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!showHoles) return;
-    final paint = Paint()..color = hole;
+    if (!showHoles || size.isEmpty) return;
     final clip = canvas.getLocalClipBounds().intersect(Offset.zero & size);
     if (clip.isEmpty) return;
-    final minX = ((clip.left + _holeInset - gridOriginX - holeRadius) / pitchX)
-        .ceil();
-    final minY = ((clip.top + _holeInset - gridOriginY - holeRadius) / pitchY)
-        .ceil();
-    final maxX = ((clip.right + _holeInset - gridOriginX + holeRadius) / pitchX)
-        .floor();
-    final maxY =
-        ((clip.bottom + _holeInset - gridOriginY + holeRadius) / pitchY)
-            .floor();
-    for (int row = minY; row <= maxY; row++) {
-      for (int col = minX; col <= maxX; col++) {
-        canvas.drawCircle(
-          Offset(
-            gridOriginX + col * pitchX - _holeInset,
-            gridOriginY + row * pitchY - _holeInset,
-          ),
-          holeRadius,
-          paint,
-        );
+    final scroll = scrollController;
+    final dx = gridOriginX + holeX(0);
+    final dy =
+        gridOriginY +
+        holeY(0) -
+        (scroll != null && scroll.hasClients
+            ? scroll.positions.last.pixels
+            : 0.0);
+    final slot = slotSize;
+    final stepX = slot == null ? pitchX : slot.width / 2;
+    final stepY = slot == null ? pitchY : slot.height / 2;
+    final firstCol = ((clip.left - dx - 4) / stepX).ceil();
+    final lastCol = ((clip.right - dx + 4) / stepX).floor();
+    final firstRow = ((clip.top - dy - 4) / stepY).ceil();
+    final lastRow = ((clip.bottom - dy + 4) / stepY).floor();
+    if (lastCol < firstCol || lastRow < firstRow) return;
+
+    // Batch by visible rows so tall boards allocate only what they paint.
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final paint = Paint()..strokeCap = StrokeCap.round;
+    final columns = lastCol - firstCol + 1;
+    const rowsPerBatch = 64;
+    for (var start = firstRow; start <= lastRow; start += rowsPerBatch) {
+      final end = math.min(start + rowsPerBatch - 1, lastRow);
+      final points = Float32List(columns * (end - start + 1) * 2);
+      int index = 0;
+      for (var row = start; row <= end; row++) {
+        for (var col = firstCol; col <= lastCol; col++) {
+          points[index++] = dx + col * stepX;
+          points[index++] = dy + row * stepY;
+        }
       }
+      void layer(double offset, double radius, Color ink) {
+        canvas.save();
+        canvas.translate(0, offset);
+        canvas.drawRawPoints(
+          ui.PointMode.points,
+          points,
+          paint
+            ..color = ink
+            ..strokeWidth = radius * 2,
+        );
+        canvas.restore();
+      }
+
+      layer(0, holeRadius, shadow ?? Color.lerp(hole, Colors.black, .15)!);
+      layer(.45, holeRadius - .45, hole);
     }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant PegboardDotsPainter old) =>
       old.hole != hole ||
+      old.slotSize != slotSize ||
+      old.shadow != shadow ||
       old.showHoles != showHoles ||
+      old.scrollController != scrollController ||
       old.gridOriginX != gridOriginX ||
       old.gridOriginY != gridOriginY;
 }

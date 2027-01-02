@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -418,6 +419,7 @@ void main() {
         // Board restore lands on 'dev' → only its pin renders, under the
         // PINNED · Dev header.
         expect(find.byKey(const Key('popup-pinned-header')), findsOneWidget);
+        expect(find.byType(PegMount), findsOneWidget);
         expect(
           find.text(i18nEn('popup.pinned_section', {'board': 'Dev'})),
           findsOneWidget,
@@ -474,6 +476,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('popup-pinned-header')), findsNothing);
+        expect(find.byType(PegMount), findsNothing);
         expect(find.byKey(const ValueKey('popup-hit-b.two')), findsOneWidget);
       },
     );

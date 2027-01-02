@@ -10,8 +10,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:upeg/src/brand/startup_logo.dart';
 
-import 'package:upeg/src/theme/upeg_theme.dart';
-
 /// Brand wordmark shown on the splash. A product name, not a catalog
 /// string — it must read identically in every locale.
 const String splashWordmark = 'upeg';
@@ -36,11 +34,9 @@ class SplashPage extends StatelessWidget {
               splashWordmark,
               key: splashWordmarkKey,
               style: TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
                 fontSize: 28,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 4,
+                letterSpacing: 0,
               ),
             ),
             SizedBox(height: 24),

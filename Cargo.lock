@@ -5850,7 +5850,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "upeg-cli"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5895,7 +5895,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-core"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "base64 0.22.1",
  "inventory",
@@ -5911,7 +5911,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-loader"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "command-group",
  "http",
@@ -5931,7 +5931,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-macros"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5942,7 +5942,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-pegboard-ui"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "phf 0.11.3",
  "serde",
@@ -5958,7 +5958,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-plugin-api"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "serde",
  "serde_json",
@@ -5966,7 +5966,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-plugin-macros"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5976,7 +5976,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-runtime"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "chromiumoxide",
  "futures-util",
@@ -5993,7 +5993,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-sources"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "command-group",
  "rusqlite",
@@ -6013,7 +6013,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-tool-grammar"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6022,7 +6022,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-toolkit-catalog"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "serde",
  "serde_jcs",
@@ -6035,7 +6035,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-toolkit-guest"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "serde",
  "serde_jcs",
@@ -6049,7 +6049,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-toolkit-native"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "command-group",
  "flate2",
@@ -6067,7 +6067,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-toolkit-pack"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "flate2",
  "serde_json",
@@ -6080,7 +6080,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-tools"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "base32",
  "base64 0.22.1",
@@ -6129,7 +6129,7 @@ dependencies = [
 
 [[package]]
 name = "upeg-wasm"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "extism",
  "serde_json",
@@ -6141,7 +6141,7 @@ dependencies = [
 
 [[package]]
 name = "upeg_frb"
-version = "0.7.19"
+version = "0.7.20"
 dependencies = [
  "axum",
  "base64 0.22.1",

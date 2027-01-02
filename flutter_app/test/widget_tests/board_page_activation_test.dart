@@ -20,12 +20,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/widgets/window_close_handler.dart';
 import 'package:upeg/src/identity.dart';
-import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/pages/board_page.dart';
 import 'package:upeg/src/pages/embed_page.dart';
 import 'package:upeg/src/pages/expanded_modal_page.dart';
 import 'package:upeg/src/rust/api/boot.dart';
-import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
 import 'package:upeg/src/rust/api/pin_activation.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/pause.dart';
@@ -48,20 +46,12 @@ import 'package:upeg/src/widgets/inline/generic_inline_pin_body.dart';
 import 'package:upeg/src/widgets/pin.dart';
 
 import '../test_helpers/tool_fixture.dart';
+import '../test_helpers/i18n_test_catalog.dart';
 
 const _testBoardKey = 'dev';
 const _testBoardCols = 6;
 
 final _testBoard = BoardDto(key: _testBoardKey, title: 'Dev');
-
-String _fakeTranslate(String key, LocaleDto locale) => key;
-
-String _fakeTranslateArgs(
-  String key,
-  LocaleDto locale,
-  List<String> argKeys,
-  List<String> argVals,
-) => key;
 
 const _testStatus = StatusSnapshotDto(
   network: NetworkStatusDto(
@@ -102,8 +92,7 @@ Widget _boardHarness({
 }) {
   return ProviderScope(
     overrides: [
-      i18nTranslateOverride.overrideWithValue(_fakeTranslate),
-      i18nTranslateArgsOverride.overrideWithValue(_fakeTranslateArgs),
+      ...i18nTestOverrides,
       boardsLoaderProvider.overrideWith(
         (ref) =>
             () => [_testBoard],

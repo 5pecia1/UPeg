@@ -20,6 +20,10 @@ abstract class IframePlatformView {
 
   static bool get supportsCredentialless => false;
 
+  static ({Widget view, ValueChanged<bool> setVisible, VoidCallback dispose})
+  mountToggleableCredentialless(String url, {required VoidCallback onLoad}) =>
+      (view: const SizedBox.expand(), setVisible: (_) {}, dispose: () {});
+
   /// Registers a platform view factory under [viewType] that mounts an
   /// `<iframe src="$url">`. Desktop builds must never reach here.
   ///

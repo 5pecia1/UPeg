@@ -154,20 +154,25 @@ class _SettingsModalState extends ConsumerState<_SettingsModal> {
           child: Dialog(
             backgroundColor: Colors.transparent,
             elevation: 0,
-            insetPadding: const EdgeInsets.all(24),
+            insetPadding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
+              constraints: BoxConstraints(
+                maxWidth: 500,
+                maxHeight: (MediaQuery.sizeOf(context).height - 40).clamp(
+                  240.0,
+                  760.0,
+                ),
+              ),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
                 decoration: BoxDecoration(
                   color: tokens.surface,
-                  border: Border.all(color: tokens.line),
                   borderRadius: BorderRadius.circular(UpegSizing.radius3),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 64,
-                      offset: Offset(0, 24),
+                      color: Colors.black26,
+                      blurRadius: 36,
+                      offset: Offset(0, 14),
                     ),
                   ],
                 ),
@@ -177,17 +182,14 @@ class _SettingsModalState extends ConsumerState<_SettingsModal> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          t(ref, 'settings.title').toUpperCase(),
-                          style: TextStyle(
-                            fontFamily: upegMonoFontFamily,
-                            fontFamilyFallback: upegMonoFontFamilyFallback,
-                            fontSize: 10,
-                            letterSpacing: 0.6,
-                            color: tokens.fg3,
+                        Expanded(
+                          child: Text(
+                            t(ref, 'settings.title').toUpperCase(),
+                            style: Theme.of(
+                              context,
+                            ).textTheme.titleLarge?.copyWith(color: tokens.fg),
                           ),
                         ),
-                        const Spacer(),
                         Focus(
                           focusNode: _closeFocusNode,
                           autofocus: true,
@@ -197,40 +199,39 @@ class _SettingsModalState extends ConsumerState<_SettingsModal> {
                           onKeyEvent: _handleCloseKey,
                           child: SizedBox(
                             key: const Key('settings-close-focus'),
-                            child: TextButton(
-                              key: const Key('settings-close-btn'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: tokens.fg2,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  side: BorderSide(
-                                    color: _closeFocusNode.hasPrimaryFocus
-                                        ? tokens.accent
-                                        : tokens.line,
+                            child: Tooltip(
+                              message: t(ref, 'settings.close'),
+                              excludeFromSemantics: true,
+                              child: IconButton(
+                                key: const Key('settings-close-btn'),
+                                style: IconButton.styleFrom(
+                                  foregroundColor: tokens.fg2,
+                                  minimumSize: const Size(40, 40),
+                                  shape: RoundedRectangleBorder(
+                                    side: BorderSide(
+                                      color: _closeFocusNode.hasPrimaryFocus
+                                          ? tokens.focusRing
+                                          : tokens.lineSoft,
+                                      width: _closeFocusNode.hasPrimaryFocus
+                                          ? 2
+                                          : 1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                  borderRadius: BorderRadius.circular(
-                                    UpegSizing.radius1,
-                                  ),
                                 ),
-                                textStyle: const TextStyle(
-                                  fontFamily: upegMonoFontFamily,
-                                  fontFamilyFallback:
-                                      upegMonoFontFamilyFallback,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                                onPressed: changing ? null : () => _close(),
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 20,
+                                  semanticLabel: t(ref, 'settings.close'),
                                 ),
                               ),
-                              onPressed: changing ? null : () => _close(),
-                              child: Text(t(ref, 'settings.close')),
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     // Settings now hosts Theme / Layout / Language / Backup /
                     // Services — the combined height exceeds the modal's
                     // viewport on small displays, so wrap in a Flexible +
@@ -298,12 +299,7 @@ class _UpdateSettings extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(UpegSizing.radius1),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              textStyle: const TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
+              textStyle: Theme.of(context).textTheme.labelMedium,
             ),
             onPressed:
                 (update.currentVersion == null && !retryRestart) ||

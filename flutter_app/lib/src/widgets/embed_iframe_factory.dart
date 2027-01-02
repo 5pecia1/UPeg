@@ -1,26 +1,24 @@
-/// Embed iframe factory — registers a platform view per URL.
+/// Mounts iframe views on the web target.
 ///
-/// The web target's `<iframe>` rendering needs a platform-view factory
-/// registered with `dart:ui_web`. Wrapping that registration in an
-/// abstract [IframeFactory] gives tests a clean seam (override the
-/// global, assert the URL was registered) without threading a `kIsWeb`
-/// boolean through every widget. The desktop build never invokes
-/// [DartUiWebIframeFactory]; `EmbedPanel`'s `kIsWeb` guard skips the
-/// iframe branch entirely. On web, `dart:ui_web` + `dart:html` are
-/// loaded through the conditional-import wrapper in
-/// `_iframe_platform_view_stub.dart` / `_iframe_platform_view_web.dart`.
+/// Ordinary embeds use their existing view registration. The repeatedly
+/// opened Dev board embed uses its own shared platform factory and per-view
+/// cleanup. Tests can replace this adapter without creating browser elements.
 library;
 
-import 'package:flutter/foundation.dart' show protected;
+import 'package:flutter/widgets.dart';
 
 import 'package:upeg/src/widgets/_iframe_platform_view_stub.dart'
     if (dart.library.html) 'package:upeg/src/widgets/_iframe_platform_view_web.dart';
 
-/// Stable view-type prefix. Each distinct URL gets `prefix-<counter>`
-/// where the counter is allocated monotonically — keyed on the full
-/// URL string, never `url.hashCode`, so two pages with the same hash
-/// can't share one iframe factory.
+/// View-type prefix for the existing per-mount registration path.
 const String _kEmbedIframeViewTypePrefix = 'embed-iframe';
+
+/// A single view attempt. Closing it releases the document and its callbacks.
+typedef IframeMount = ({
+  Widget view,
+  ValueChanged<bool> setVisible,
+  VoidCallback dispose,
+});
 
 /// Strategy for registering an iframe platform view. Tests inject a
 /// recording fake; production wires the real `dart:ui_web` registry.
@@ -31,18 +29,32 @@ abstract class IframeFactory {
   /// return the view-type identifier the caller can mount via
   /// `HtmlElementView(viewType: ...)`.
   ///
-  /// Implementations MUST be idempotent: calling `register(url)` twice
-  /// with the same URL must produce the same view-type string and
-  /// must not register a second factory under `dart:ui_web`.
-  ///
-  /// `onLoad`, when supplied, is bound to the iframe's `onLoad` event so
-  /// the caller can settle a [`IframeLoadObserver`] without inspecting
-  /// the DOM directly. Re-registering with a fresh `onLoad` callback
-  /// (e.g. after a reload-nonce bump) replaces the previous binding.
+  /// The production adapter uses a fresh view type per registration.
+  /// `onLoad` lets the owning panel settle its observer.
   String register(String url, {void Function()? onLoad});
 
   String registerCredentialless(String url, {void Function()? onLoad}) =>
       register(url, onLoad: onLoad);
+
+  IframeMount mountRegistered(
+    String url, {
+    required bool credentialless,
+    required VoidCallback onLoad,
+  }) {
+    final viewType = credentialless
+        ? registerCredentialless(url, onLoad: onLoad)
+        : register(url, onLoad: onLoad);
+    return (
+      view: IframePlatformView.buildEmbedView(viewType),
+      setVisible: (visible) => IframePlatformView.setVisible(viewType, visible),
+      dispose: () => IframePlatformView.forget(viewType),
+    );
+  }
+
+  IframeMount mountToggleableCredentialless(
+    String url, {
+    required VoidCallback onLoad,
+  }) => IframePlatformView.mountToggleableCredentialless(url, onLoad: onLoad);
 }
 
 /// Production factory — registers a real `<iframe>` element via

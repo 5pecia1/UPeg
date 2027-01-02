@@ -32,6 +32,7 @@ class StructuredOutputBlock extends ConsumerWidget {
     required this.writer,
     this.primary = false,
     this.successKey = 'clipboard.copied',
+    this.showLabel = false,
     super.key,
   });
 
@@ -41,6 +42,7 @@ class StructuredOutputBlock extends ConsumerWidget {
   final ClipboardWriter writer;
   final bool primary;
   final String successKey;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,15 +56,12 @@ class StructuredOutputBlock extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Tooltip(
-                message: field.description ?? '',
-                child: _OutputLabel(
-                  label: field.label,
-                  primary: primary,
-                  tokens: tokens,
+              Expanded(
+                child: Tooltip(
+                  message: field.description ?? '',
+                  child: OutputLabel(label: field.label, primary: primary),
                 ),
               ),
-              const Spacer(),
               CopyToClipboardButton(
                 textToCopy:
                     field.fieldType is OutputFieldType_File ||
@@ -72,6 +71,7 @@ class StructuredOutputBlock extends ConsumerWidget {
                     : copyText,
                 writer: writer,
                 successKey: successKey,
+                showLabel: showLabel,
               ),
             ],
           ),
@@ -290,7 +290,7 @@ class MarkdownOutput extends StatelessWidget {
       if (href != null) launchUrl(Uri.parse(href));
     },
     styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-      p: TextStyle(color: tokens.fg, fontSize: 12, height: 1.4),
+      p: TextStyle(color: tokens.fg, fontSize: 14, height: 1.5),
       h1: TextStyle(
         color: tokens.fg,
         fontSize: 18,
@@ -349,7 +349,7 @@ class _DateTimeOutput extends StatelessWidget {
         Text(
           human,
           key: const Key('structured-output-datetime-human'),
-          style: TextStyle(fontSize: 11, color: tokens.fg3),
+          style: TextStyle(fontSize: 13, color: tokens.fg3),
         ),
       ],
     );
@@ -415,7 +415,7 @@ class _OutputChip extends StatelessWidget {
         style: TextStyle(
           fontFamily: upegMonoFontFamily,
           fontFamilyFallback: upegMonoFontFamilyFallback,
-          fontSize: 11,
+          fontSize: 13,
           color: fg,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
@@ -424,43 +424,27 @@ class _OutputChip extends StatelessWidget {
   }
 }
 
-class _OutputLabel extends StatelessWidget {
-  const _OutputLabel({
-    required this.label,
-    required this.primary,
-    required this.tokens,
-  });
+/// Keep primary values recognizable when a tool has several outputs.
+class OutputLabel extends ConsumerWidget {
+  const OutputLabel({required this.label, required this.primary, super.key});
 
   final String label;
   final bool primary;
-  final UpegTokens tokens;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context).textTheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
-            fontSize: 10,
-            color: tokens.fg4,
-          ),
-        ),
-        if (primary) ...[
-          const SizedBox(width: 6),
+        Text(label, style: theme.labelMedium),
+        if (primary)
           Text(
-            'primary',
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 9,
-              color: tokens.accent,
-            ),
+            t(ref, 'modal.output.primary'),
+            style: theme.labelSmall?.copyWith(color: context.upeg.accent),
           ),
-        ],
       ],
     );
   }
@@ -508,7 +492,7 @@ TextStyle _jsonTokenStyle(String token, UpegTokens tokens) {
     return TextStyle(color: tokens.warn);
   }
   if (token == 'null') {
-    return TextStyle(color: tokens.fg4);
+    return TextStyle(color: tokens.fg3);
   }
   return TextStyle(color: tokens.fg2);
 }
@@ -517,7 +501,7 @@ TextStyle _monoStyle(UpegTokens tokens) {
   return TextStyle(
     fontFamily: upegMonoFontFamily,
     fontFamilyFallback: upegMonoFontFamilyFallback,
-    fontSize: 11,
+    fontSize: 13,
     color: tokens.fg,
   );
 }

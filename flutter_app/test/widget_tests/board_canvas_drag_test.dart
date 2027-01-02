@@ -8,6 +8,7 @@ import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/push_preview_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 import 'package:upeg/src/widgets/pin.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
@@ -25,12 +26,13 @@ void main() {
         ProviderScope(
           overrides: [
             ...i18nTestOverrides,
+            boardEditingTestOverride,
             toolsLoaderProvider.overrideWith(
               (ref) =>
                   () => const <ToolDto>[],
             ),
             pushPreviewLoaderProvider.overrideWithValue(
-              (boardKey, toolId, anchorX, anchorY) => const <PlacementDto>[],
+              singlePinMovePreview('num.hex_to_decimal'),
             ),
           ],
           child: MaterialApp(
@@ -97,19 +99,19 @@ void main() {
     testWidgets(
       'BoardCanvas_pre_expands_the_drop_target_when_a_pin_is_dragged_to_the_bottom_edge',
       (tester) async {
-        // Verifies that dragging a pin below the initial rendered grid triggers
-        // dynamic row expansion via Draggable.onDragUpdate, NOT requiring the
-        // pointer to pass through existing _DropCell widgets.
+        // Verify the pointer can expand the grid before entering a row.
         const cellH = boardCanvasPinCellHeight;
         const gap = UpegSizing.pinGap;
         const columns = 6;
         const initialRows = 2;
-        final initialGridHeight = cellH * initialRows + gap * (initialRows - 1);
+        final initialGridHeight =
+            BoardGridMetrics.pixelH(initialRows) + PegMountMetrics.inset;
 
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
@@ -207,12 +209,13 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
               ),
               pushPreviewLoaderProvider.overrideWithValue(
-                (boardKey, toolId, anchorX, anchorY) => const <PlacementDto>[],
+                singlePinMovePreview('num.hex_to_decimal'),
               ),
             ],
             child: MaterialApp(
@@ -256,8 +259,8 @@ void main() {
 
         const initialRenderedRows = 2;
         final expectedInitialHeight =
-            boardCanvasPinCellHeight * initialRenderedRows +
-            UpegSizing.pinGap * (initialRenderedRows - 1);
+            BoardGridMetrics.pixelH(initialRenderedRows) +
+            PegMountMetrics.inset;
         final canvasSize = tester.getSize(
           find.byKey(const Key('board-canvas-absolute-grid')),
         );
@@ -312,6 +315,7 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
@@ -352,7 +356,8 @@ void main() {
         final initialGridSize = tester.getSize(
           find.byKey(const Key('board-canvas-absolute-grid')),
         );
-        final initialHeight = cellH * initialRows + gap * (initialRows - 1);
+        final initialHeight =
+            BoardGridMetrics.pixelH(initialRows) + PegMountMetrics.inset;
         expect(
           initialGridSize.height,
           initialHeight.toDouble(),
@@ -436,6 +441,7 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
@@ -479,7 +485,7 @@ void main() {
         const initialRows = 2;
         expect(
           initialGridSize.height,
-          (cellH * initialRows + gap * (initialRows - 1)).toDouble(),
+          BoardGridMetrics.pixelH(initialRows) + PegMountMetrics.inset,
           reason: 'grid must start at exactly initialRows before drag',
         );
 
@@ -554,12 +560,13 @@ void main() {
           ProviderScope(
             overrides: [
               ...i18nTestOverrides,
+              boardEditingTestOverride,
               toolsLoaderProvider.overrideWith(
                 (ref) =>
                     () => const <ToolDto>[],
               ),
               pushPreviewLoaderProvider.overrideWithValue(
-                (boardKey, toolId, anchorX, anchorY) => const <PlacementDto>[],
+                singlePinMovePreview('num.hex_to_decimal'),
               ),
             ],
             child: MaterialApp(
@@ -650,6 +657,7 @@ void main() {
     testWidgets('BoardCanvas_always_shows_the_pin_move_handle', (tester) async {
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -677,6 +685,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -698,12 +707,14 @@ void main() {
       expect(find.byKey(pinMoveHandleKey), findsOneWidget);
     });
 
-    testWidgets('BoardCanvas_moves_a_pin_by_dragging_in_modeless', (
+    testWidgets('BoardCanvas_moves_a_pin_by_dragging_while_editing', (
       tester,
     ) async {
       var moved = false;
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
+          pushPreviewLoader: singlePinMovePreview('num.hex_to_decimal'),
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -740,7 +751,6 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      // Modeless: dragging the pin body always commits a move.
       expect(moved, isTrue);
     });
 
@@ -748,6 +758,7 @@ void main() {
       String? tappedId;
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -779,6 +790,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           ...i18nTestOverrides,
+          boardEditingTestOverride,
           toolsLoaderProvider.overrideWith(
             (ref) =>
                 () => const <ToolDto>[],

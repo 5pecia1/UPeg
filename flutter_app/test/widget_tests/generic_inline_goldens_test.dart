@@ -25,6 +25,8 @@ import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/state/live_outcome_provider.dart' show LiveDispatchFn;
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/theme/workbench_palette.dart';
+import 'package:upeg/src/state/accent.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 import 'package:upeg/src/widgets/inline/generic_inline_pin_body.dart';
@@ -44,7 +46,7 @@ const String _validInput = '입력 완료';
 const String _u1KoreanResult = '완료된 한국어 결과';
 const String _longKoreanResult = '새로운 결과를 매우 긴 한국어 문장으로 표시하여 한 줄 말줄임을 검증한다';
 
-const Size _viewportSize = Size(800, 600);
+const Size _viewportSize = Size(1440, 900);
 const Size _u1PinSize = Size(UpegSizing.pinCellWidth, boardCanvasPinCellHeight);
 const Size _u2PinSize = Size(
   UpegSizing.pinCellWidth * 2 + UpegSizing.pinGap,
@@ -255,7 +257,8 @@ final class _GenericInlineGoldenRobot {
 
   void expectExactPinSize(Size expected) {
     expect(_pin, findsOneWidget);
-    expect(tester.getSize(_pin), expected);
+    // The drag target above the card is separate from the visible face.
+    expect(tester.getSize(find.byKey(pinChromeContainerKey)), expected);
   }
 
   void expectManualRun({required bool enabled}) {
@@ -356,7 +359,11 @@ void main() {
 
         await robot.pumpSurface(
           tool: _manualTextTool(pegboardUnits: PegboardUnitsDto.u1),
-          theme: UpegTheme.darkTheme(),
+          theme: UpegTheme.forWorkbench(
+            WorkbenchPalette.fallback,
+            accent: kDefaultAccent,
+            brightness: Brightness.dark,
+          ),
           dispatch: ({pinKey, required toolId, required args}) async =>
               _successResult('unused'),
           widthUnits: 1,
@@ -380,7 +387,11 @@ void main() {
 
         await robot.pumpSurface(
           tool: _manualTextTool(pegboardUnits: PegboardUnitsDto.u1),
-          theme: UpegTheme.darkTheme(),
+          theme: UpegTheme.forWorkbench(
+            WorkbenchPalette.fallback,
+            accent: kDefaultAccent,
+            brightness: Brightness.dark,
+          ),
           dispatch: deferred.call,
           widthUnits: 1,
           heightUnits: 1,
@@ -410,7 +421,11 @@ void main() {
 
         await robot.pumpSurface(
           tool: _manualTextTool(pegboardUnits: PegboardUnitsDto.u1),
-          theme: UpegTheme.darkTheme(),
+          theme: UpegTheme.forWorkbench(
+            WorkbenchPalette.fallback,
+            accent: kDefaultAccent,
+            brightness: Brightness.dark,
+          ),
           dispatch: ({pinKey, required toolId, required args}) async =>
               _successResult(_u1KoreanResult),
           widthUnits: 1,
@@ -436,7 +451,11 @@ void main() {
 
         await robot.pumpSurface(
           tool: _manualTextTool(pegboardUnits: PegboardUnitsDto.u2),
-          theme: UpegTheme.lightTheme(),
+          theme: UpegTheme.forWorkbench(
+            WorkbenchPalette.fallback,
+            accent: kDefaultAccent,
+            brightness: Brightness.light,
+          ),
           dispatch: ({pinKey, required toolId, required args}) async =>
               _successResult(_longKoreanResult),
           widthUnits: 2,
@@ -462,7 +481,11 @@ void main() {
 
         await robot.pumpSurface(
           tool: _compactFieldsTool,
-          theme: UpegTheme.lightTheme(),
+          theme: UpegTheme.forWorkbench(
+            WorkbenchPalette.fallback,
+            accent: kDefaultAccent,
+            brightness: Brightness.light,
+          ),
           dispatch: ({pinKey, required toolId, required args}) async =>
               _successResult('unused'),
           widthUnits: 2,

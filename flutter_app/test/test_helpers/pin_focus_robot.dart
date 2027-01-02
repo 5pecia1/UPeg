@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/tools.dart';
+import 'package:upeg/src/state/board_edit_mode.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart';
 import 'package:upeg/src/widgets/inline/generic_inline_pin_body.dart';
 
 import 'board_canvas_harness.dart';
+import 'i18n_test_catalog.dart';
 
 class PinFocusRobot {
   PinFocusRobot(this.tester);
@@ -82,16 +84,23 @@ class PinFocusRobot {
   void expectFirstPinOpenHint() {
     final semantics = tester.ensureSemantics();
     try {
-      final node = tester.getSemantics(
-        find.bySemanticsLabel('demo.first · INLINE pin'),
-      );
-      expect(node.getSemanticsData().hint, 'tap to open full view');
+      final label = i18nEn('a11y.pin.label', {
+        'name': 'demo.first',
+        'kind': i18nEn('workspace.kind.inline'),
+      });
+      final node = tester.getSemantics(find.bySemanticsLabel(label));
+      expect(node.getSemanticsData().hint, i18nEn('a11y.pin.hint_open'));
     } finally {
       semantics.dispose();
     }
   }
 
-  void expectResizeTooltipOnlyOnHandles() {
+  Future<void> startArranging() async {
+    _container.read(boardEditingProvider.notifier).toggle();
+    await tester.pumpAndSettle();
+  }
+
+  void expectResizeTooltipOnlyOnHandles({required bool arranging}) {
     final semantics = tester.ensureSemantics();
     try {
       final resizeNodes = <SemanticsNode>[];
@@ -114,7 +123,7 @@ class PinFocusRobot {
             .semanticsOwner!
             .rootSemanticsNode!,
       );
-      expect(resizeNodes, hasLength(2));
+      expect(resizeNodes, hasLength(arranging ? 2 : 0));
       for (final node in resizeNodes) {
         expect(
           node.getSemanticsData().hasAction(SemanticsAction.focus),

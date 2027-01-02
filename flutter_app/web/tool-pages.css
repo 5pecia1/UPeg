@@ -1,62 +1,81 @@
+/* These documents remain useful when a direct link cannot start Flutter. */
 html {
-  color-scheme: light dark;
+  color-scheme: light;
+  background: #eff3f9;
+  color: #16263c;
   font: 1rem/1.55 system-ui, sans-serif;
 }
 
-body {
-  margin: 0;
-}
+body { margin: 0; }
 
-main {
+#app-introduction {
   box-sizing: border-box;
   width: min(100%, 52rem);
+  min-height: 100vh;
   margin: 0 auto;
-  padding: 1.5rem 1rem 2.5rem;
+  padding: 2rem 1.25rem 3rem;
+  overflow-wrap: anywhere;
 }
 
-h1 {
-  margin-block: 0.45em 0.25em;
-  line-height: 1.15;
+#app-introduction :is(h1, h2) {
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-p {
-  max-width: 68ch;
+#app-introduction h1 { margin: 1rem 0; font-size: 2rem; }
+#app-introduction h2 { margin: 2rem 0 0.5rem; font-size: 1.25rem; }
+#app-introduction p { max-width: 65ch; color: #354863; }
+#app-introduction ul { padding-inline-start: 1.5rem; }
+#app-introduction li { margin-block: 0.4rem; }
+#app-introduction a { color: #08745c; font-weight: 600; text-underline-offset: 0.2em; }
+#app-introduction a:hover { text-decoration-thickness: 0.125rem; }
+#app-introduction a:focus-visible { outline: 2px solid #175cc0; outline-offset: 4px; }
+#app-introduction ::selection { background: #c5eee2; color: #16263c; }
+
+/* The static directory is also the navigation fallback without JavaScript. */
+#app-introduction ul:has([data-tool-id]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 0 1.25rem;
+  list-style: none;
+  padding: 0;
 }
 
-li {
-  margin-block: 0.3rem;
+#app-introduction li:has([data-tool-id]) {
+  margin: 0;
+  border-bottom: 1px solid #cfd9e7;
 }
 
-/* Only direct tool documents opt into this state, before their first paint. */
-html.upeg-tool-loading {
-  background: #f4f3ee;
-}
-html.upeg-tool-loading body {
-  background: #f4f3ee;
-}
-html.upeg-tool-loading #app-introduction {
-  visibility: hidden;
-}
+#app-introduction [data-tool-id] { display: block; padding-block: 0.65rem; }
+
+/* Cover the board until Flutter presents the requested tool. */
+html.upeg-tool-loading #app-introduction { visibility: hidden; }
 html.upeg-tool-loading::after {
-  content: '';
+  content: "";
   position: fixed;
   inset: 0;
   z-index: 2147483646;
-  background: #f4f3ee;
+  background: #eff3f9 url("icons/Icon-192.png") center / 4rem no-repeat;
   pointer-events: none;
 }
+
 #upeg-tool-loading-message {
   position: fixed;
   z-index: 2147483647;
-  inset: auto 1rem 1rem;
+  inset: calc(50% + 3rem) 1rem auto;
   margin: 0;
-  color: #6d6d66;
+  color: #354863;
   font: 0.875rem/1.4 system-ui, sans-serif;
+  text-align: center;
   pointer-events: none;
 }
+
 html.upeg-tool-failed #app-introduction {
-  position: relative;
+  position: fixed;
   z-index: 1;
-  background: #f4f3ee;
-  color: #1a1a18;
+  inset: 0;
+  width: 100%;
+  overflow: auto;
+  background: #eff3f9;
+  padding-inline: max(1.25rem, calc((100vw - 48rem) / 2));
 }

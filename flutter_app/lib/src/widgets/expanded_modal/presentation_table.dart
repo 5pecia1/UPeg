@@ -264,7 +264,7 @@ class _PresentationTableState extends State<PresentationTable> {
                             : widget.noMatchesLabel,
                         key: const Key('presentation-table-empty'),
                         style: TextStyle(
-                          color: widget.tokens.fg4,
+                          color: widget.tokens.fg3,
                           fontSize: 11,
                         ),
                       ),
@@ -359,7 +359,7 @@ class _Header extends StatelessWidget {
             child: Text(
               '${columns[index].label}${sortColumn == index ? (sortAscending ? ' ↑' : ' ↓') : ''}',
               style: TextStyle(
-                color: tokens.fg4,
+                color: tokens.fg3,
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),

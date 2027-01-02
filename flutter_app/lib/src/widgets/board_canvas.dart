@@ -18,19 +18,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart';
+import 'package:upeg/src/pegboard_units.dart';
+import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
+import 'package:upeg/src/rust/api/tools.dart';
+import 'package:upeg/src/rust/api/tools/input_field.dart';
 import 'package:upeg/src/state/app_state.dart';
+import 'package:upeg/src/state/board_edit_mode.dart';
+import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
+import 'package:upeg/src/state/last_outcome_provider.dart';
 import 'package:upeg/src/state/pegboard_mutations_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart' show PinKey;
 import 'package:upeg/src/state/tag_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas/absolute_grid.dart';
 import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart';
+import 'package:upeg/src/widgets/board_canvas/board_read_layout.dart';
 import 'package:upeg/src/widgets/board_canvas/pegboard_dots.dart';
 import 'package:upeg/src/widgets/board_canvas/pin_drag.dart';
 import 'package:upeg/src/widgets/board_canvas/pin_with_label.dart';
 import 'package:upeg/src/widgets/empty_board.dart';
+import 'package:upeg/src/widgets/inline/generic_inline_pin_body.dart'
+    show inlineHasSideBySideResult;
 import 'package:upeg/src/widgets/pin.dart';
 
 /// The canvas is assembled from `widgets/board_canvas/`; these are the
@@ -40,6 +50,8 @@ export 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart'
     show BoardGridMetrics, boardCanvasPinCellHeight, scrollOffsetToReveal;
 export 'package:upeg/src/widgets/board_canvas/pegboard_dots.dart'
     show BoardCanvasPegboardForTesting, PegboardDotsPainter;
+export 'package:upeg/src/widgets/board_canvas/board_read_layout.dart'
+    show boardCanvasMobileBreakpoint;
 export 'package:upeg/src/widgets/board_canvas/pin_drag.dart';
 
 /// Empty-state copy. Extracted as a constant so widget tests can assert
@@ -49,13 +61,8 @@ const Key boardCanvasHorizontalScrollbarKey = Key(
   'board-canvas-horizontal-scrollbar',
 );
 
-/// Below this width the pegboard's persisted columns are represented as a
-/// reading/execution list instead of a horizontally scrolling canvas. The
-/// desktop grid remains the canonical drag/resize surface at larger widths.
-@visibleForTesting
-const double boardCanvasMobileBreakpoint = 600;
-
 const Key boardCanvasMobileListKey = Key('board-canvas-mobile-list');
+const Key boardCanvasReadingGridKey = Key('board-canvas-reading-grid');
 
 class BoardCanvas extends ConsumerWidget {
   const BoardCanvas({
@@ -83,16 +90,15 @@ class BoardCanvas extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedTag = ref.watch(selectedTagProvider);
-    final layout = ref.watch(
-      layoutProvider(LayoutQuery(boardKey: boardKey, tag: selectedTag)),
-    );
+    final query = LayoutQuery(boardKey: boardKey, tag: selectedTag);
+    final layout = ref.watch(layoutProvider(query));
     return layout.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(
-        child: Text(
-          'failed to load layout: $err',
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
+      error: (err, _) => BoardNotice(
+        icon: Icons.error_outline_rounded,
+        title: t(ref, 'workspace.layout_failed'),
+        action: t(ref, 'workspace.retry'),
+        onPressed: () => ref.invalidate(layoutProvider(query)),
       ),
       data: (snapshot) => _BoardCanvasGrid(
         snapshot: snapshot,
@@ -160,11 +166,18 @@ class _BoardCanvasGrid extends ConsumerStatefulWidget {
   ConsumerState<_BoardCanvasGrid> createState() => _BoardCanvasGridState();
 }
 
+typedef _GridViewport = ({
+  double width,
+  double gridWidth,
+  double cellWidth,
+  List<BoardGridPin>? readingPins,
+});
+
 class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
   late final ScrollController _verticalScrollController;
   late final ScrollController _horizontalScrollController;
   final _mobileListKey = GlobalKey<_MobilePinListState>();
-  bool _mobileEditMode = false;
+  _GridViewport? _gridViewport;
   bool _focusRevealScheduled = false;
 
   @override
@@ -215,28 +228,39 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
       mobileList.revealFocusedPin(focused);
       return;
     }
-    PlacementDto? placement;
-    for (final candidate in widget.snapshot.placements) {
-      if (candidate.pinId == focused.value) {
-        placement = candidate;
-        break;
-      }
+    final viewport = _gridViewport;
+    if (viewport == null) return;
+    final readingPins = viewport.readingPins;
+    final BoardGridPin? pin;
+    if (readingPins != null) {
+      pin = readingPins
+          .where((pin) => pin.placement.pinId == focused.value)
+          .firstOrNull;
+    } else {
+      final placement = findPlacementByPinId(
+        widget.snapshot.placements,
+        focused,
+      );
+      pin = placement == null ? null : savedGridPin(placement);
     }
-    if (placement == null) return;
-    // Scroll-content coordinates: the padded grid sits `pegboardPadding`
-    // in from the scroll origin on both axes.
-    const inset = UpegSizing.pegboardPadding;
-    final left = inset + BoardGridMetrics.pixelX(placement.x);
-    final top = inset + BoardGridMetrics.pixelY(placement.y);
+    if (pin == null) return;
+    final inset = math.max(
+      UpegSizing.pegboardPadding,
+      (viewport.width - viewport.gridWidth) / 2,
+    );
+    final left =
+        inset + BoardGridMetrics.pixelX(pin.x, width: viewport.cellWidth);
+    final top = UpegSizing.pegboardPadding + BoardGridMetrics.pixelY(pin.y);
     _revealAxis(
       _horizontalScrollController,
       targetStart: left,
-      targetEnd: left + BoardGridMetrics.pixelW(placement.w),
+      targetEnd:
+          left + BoardGridMetrics.pixelW(pin.w, width: viewport.cellWidth),
     );
     _revealAxis(
       _verticalScrollController,
-      targetStart: top,
-      targetEnd: top + BoardGridMetrics.pixelH(placement.h),
+      targetStart: top - PegMountMetrics.inset,
+      targetEnd: top + BoardGridMetrics.pixelH(pin.h),
     );
   }
 
@@ -264,49 +288,59 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
     });
     final tokens = context.upeg;
     final placements = widget.snapshot.placements;
+    final effectiveBoardKey =
+        widget.boardKey ?? BoardKey.parse(widget.snapshot.boardKey);
+    final arranging = ref.watch(boardArrangingProvider(effectiveBoardKey));
+    final showAddTile =
+        widget.onOpenPalette != null &&
+        ref.watch(selectedTagProvider) is TagAll &&
+        !arranging;
     if (placements.isEmpty) {
+      if (ref.watch(selectedTagProvider) is! TagAll) {
+        return BoardCanvasPegboardForTesting(
+          tokens: tokens,
+          arranging: arranging,
+          child: BoardNotice(
+            icon: Icons.filter_alt_off_outlined,
+            title: t(ref, 'workspace.empty_filter'),
+            action: t(ref, 'workspace.show_all'),
+            onPressed: () => ref.read(selectedTagProvider.notifier).clear(),
+          ),
+        );
+      }
       if (widget.onOpenPalette != null) {
         return BoardCanvasPegboardForTesting(
           tokens: tokens,
-          child: Center(
+          arranging: arranging,
+          child: SizedBox.expand(
             child: EmptyBoard(
               onOpenPalette: widget.onOpenPalette!,
-              boardKey:
-                  widget.boardKey ?? BoardKey.parse(widget.snapshot.boardKey),
+              boardKey: effectiveBoardKey,
+              arranging: arranging,
             ),
           ),
         );
       }
       return BoardCanvasPegboardForTesting(
         tokens: tokens,
+        arranging: arranging,
         child: Center(
           key: const Key('board-canvas-empty'),
           child: Text(
             t(ref, 'empty.pegboard.no_pins'),
-            style: TextStyle(
-              color: tokens.fg3,
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-            ),
+            style: TextStyle(color: tokens.fg3),
           ),
         ),
       );
     }
-    final effectiveBoardKey =
-        widget.boardKey ?? BoardKey.parse(widget.snapshot.boardKey);
-    final rowsForLayout = maxPlacementRow(placements) + dragExpansionBufferRows;
-    return BoardCanvasPegboardForTesting(
-      tokens: tokens,
-      // The grid path paints its own dots nested inside the scrolled
-      // content (via PegboardGridDots below) so holes scroll with the
-      // cells; the outer wallpaper layer would otherwise stay pinned to
-      // the viewport and drift out of alignment as the user scrolls.
-      paintDots: false,
+    return ColoredBox(
+      color: tokens.bg,
       child: SizedBox.expand(
         child: LayoutBuilder(
           builder: (context, viewport) {
-            final mobile = viewport.maxWidth < boardCanvasMobileBreakpoint;
-            if (mobile && !_mobileEditMode) {
+            final width = viewport.maxWidth;
+            if (width < boardCanvasMobileBreakpoint && !arranging) {
+              _gridViewport = null;
               return _MobilePinList(
                 key: _mobileListKey,
                 placements: placements,
@@ -316,73 +350,96 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
                 onEditPinColor: widget.onEditPinColor,
                 onOpenModal: widget.onOpenModal,
                 scrollController: _verticalScrollController,
-                onMount: _scheduleRevealFocusedPin,
-                onEditLayout: () => setState(() => _mobileEditMode = true),
+                onRevealFocusedPin: _scheduleRevealFocusedPin,
               );
             }
-            final grid = Scrollbar(
-              key: boardCanvasHorizontalScrollbarKey,
-              controller: _horizontalScrollController,
-              thumbVisibility: true,
-              trackVisibility: true,
-              interactive: true,
-              scrollbarOrientation: ScrollbarOrientation.bottom,
-              child: SingleChildScrollView(
-                key: const Key('board-canvas-grid'),
-                scrollDirection: Axis.horizontal,
-                controller: _horizontalScrollController,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: viewport.maxWidth),
-                  child: SingleChildScrollView(
-                    key: const Key('board-canvas-vertical-scroll'),
-                    controller: _verticalScrollController,
-                    child: PegboardGridDots(
-                      tokens: tokens,
-                      viewportSize: Size(viewport.maxWidth, viewport.maxHeight),
-                      gridSize: Size(
-                        BoardGridMetrics.spanPixels(
-                          math.max(1, widget.snapshot.boardCols),
-                          BoardGridMetrics.cellWidth,
-                        ),
-                        BoardGridMetrics.spanPixels(
-                          rowsForLayout,
-                          BoardGridMetrics.cellHeight,
-                        ),
-                      ),
-                      child: AbsoluteGrid(
-                        placements: placements,
-                        columns: widget.snapshot.boardCols,
-                        rows: rowsForLayout,
-                        boardKey: effectiveBoardKey,
-                        onPinTap: widget.onPinTap,
-                        onEditPinColor: widget.onEditPinColor,
-                        onOpenModal: widget.onOpenModal,
-                        onMovePin: widget.onMovePin,
-                        verticalScrollController: _verticalScrollController,
-                        viewportHeight: viewport.maxHeight,
-                      ),
-                    ),
-                  ),
+
+            final storedColumns = math.max(1, widget.snapshot.boardCols);
+            final readingColumns = arranging
+                ? null
+                : boardReadingColumns(width);
+            final readingLayout = readingColumns == null
+                ? null
+                : readingLayoutForBoard(widget.snapshot, readingColumns);
+            final columns = readingLayout?.columns ?? storedColumns;
+            final reading = readingLayout != null;
+            final readingPins = readingLayout?.pins;
+            final cellWidth = reading
+                ? BoardGridMetrics.fillCellWidth(width, columns)
+                : BoardGridMetrics.fitCellWidth(width, columns);
+            final boardWidth = BoardGridMetrics.pixelW(
+              columns,
+              width: cellWidth,
+            );
+            final previous = _gridViewport;
+            _gridViewport = (
+              width: width,
+              gridWidth: boardWidth,
+              cellWidth: cellWidth,
+              readingPins: readingPins,
+            );
+            if (previous?.width != width ||
+                previous?.cellWidth != cellWidth ||
+                (previous?.readingPins != null) != reading) {
+              _scheduleRevealFocusedPin();
+            }
+            final rows = readingPins == null
+                ? maxPlacementRow(placements) + dragExpansionBufferRows
+                : readingPins.fold(
+                    1,
+                    (last, pin) => math.max(last, pin.y + pin.h),
+                  );
+            final overflows =
+                boardWidth + 2 * UpegSizing.pegboardPadding > width;
+
+            Widget verticalGrid(BoxConstraints bounds) => SingleChildScrollView(
+              key: reading
+                  ? boardCanvasReadingGridKey
+                  : const Key('board-canvas-vertical-scroll'),
+              controller: _verticalScrollController,
+              child: PegboardGridDots(
+                tokens: tokens,
+                viewportSize: bounds.biggest,
+                gridSize: Size(boardWidth, BoardGridMetrics.pixelH(rows)),
+                cellWidth: cellWidth,
+                paintDots: !reading,
+                child: AbsoluteGrid(
+                  placements: placements,
+                  readingPins: readingPins,
+                  columns: columns,
+                  rows: rows,
+                  cellWidth: cellWidth,
+                  onOpenPalette: showAddTile && !reading && !overflows
+                      ? widget.onOpenPalette
+                      : null,
+                  boardKey: effectiveBoardKey,
+                  onPinTap: widget.onPinTap,
+                  onEditPinColor: widget.onEditPinColor,
+                  onOpenModal: widget.onOpenModal,
+                  onMovePin: widget.onMovePin,
+                  verticalScrollController: _verticalScrollController,
+                  viewportHeight: bounds.maxHeight,
                 ),
               ),
             );
-            if (!mobile) return grid;
-            return Column(
-              children: [
-                SizedBox(
-                  height: 36,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const Key('board-canvas-mobile-list-button'),
-                      onPressed: () => setState(() => _mobileEditMode = false),
-                      icon: const Icon(Icons.view_list_outlined, size: 16),
-                      label: Text(t(ref, 'board.mobile.back_to_list')),
+
+            if (reading) return verticalGrid(viewport);
+            return _HorizontalBoardScroll(
+              controller: _horizontalScrollController,
+              overflows: overflows,
+              child: LayoutBuilder(
+                builder: (context, canvasBounds) => SingleChildScrollView(
+                  key: const Key('board-canvas-grid'),
+                  scrollDirection: Axis.horizontal,
+                  controller: _horizontalScrollController,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: canvasBounds.maxWidth,
                     ),
+                    child: verticalGrid(canvasBounds),
                   ),
                 ),
-                Expanded(child: grid),
-              ],
+              ),
             );
           },
         ),
@@ -391,11 +448,88 @@ class _BoardCanvasGridState extends ConsumerState<_BoardCanvasGrid> {
   }
 }
 
+/// Reserve a scrollbar lane only when the stored grid is wider
+/// than the window. Keep the scrollbar off the fields and resize handles.
+class _HorizontalBoardScroll extends StatelessWidget {
+  const _HorizontalBoardScroll({
+    required this.controller,
+    required this.overflows,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final bool overflows;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const thickness = 10.0;
+    const margin = 9.0;
+    final inherited = ScrollbarTheme.of(context);
+    final tokens = context.upeg;
+    return ScrollbarTheme(
+      data: inherited.copyWith(
+        crossAxisMargin: margin,
+        mainAxisMargin: 20,
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.dragged) ||
+                  states.contains(WidgetState.hovered)
+              ? tokens.accent
+              : tokens.fg3,
+        ),
+        trackColor: WidgetStatePropertyAll(tokens.bg2),
+        trackBorderColor: WidgetStatePropertyAll(tokens.line),
+      ),
+      child: Scrollbar(
+        key: boardCanvasHorizontalScrollbarKey,
+        controller: controller,
+        thickness: thickness,
+        thumbVisibility: true,
+        trackVisibility: true,
+        interactive: true,
+        scrollbarOrientation: ScrollbarOrientation.bottom,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: overflows ? thickness + 2 * margin : 0,
+          ),
+          child: ScrollbarTheme(data: inherited, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+final _shortInlineInputUnitsProvider = Provider.autoDispose
+    .family<PegboardUnitsDto?, ToolId>((ref, toolId) {
+      final tool = ref.watch(toolByIdProvider(toolId));
+      if (tool == null ||
+          tool.pinKind != PinKindDto.inline ||
+          tool.invoker != InvokerDto.function ||
+          tool.source is! SourceDto_UserInput ||
+          tool.requiresApproval ||
+          tool.inputFields.length != 1) {
+        return null;
+      }
+      final fieldType = tool.inputFields.single.fieldType;
+      if (fieldType is! InputFieldType_Text &&
+          fieldType is! InputFieldType_Number &&
+          fieldType is! InputFieldType_Integer) {
+        return null;
+      }
+      if (ref.watch(isWasmRuntimeProvider) &&
+          ref.watch(toolCapabilityFnProvider)(toolId.value)
+              is DispatchCapabilityDto_Unsupported) {
+        return null;
+      }
+      return tool.pegboardUnits;
+    });
+
 /// Mobile rendering of the board. Stored placement coordinates are kept on
 /// each [PlacementDto] for persistence and desktop restoration, while the
 /// presentation intentionally orders pins as a single vertical list. This
 /// keeps every live body (forms, results, embeds, and semantics) in the same
-/// [PinWithLabel] path and only removes desktop drag/resize affordances.
+/// [PinWithLabel] path with row heights sized for working in the list.
 class _MobilePinList extends ConsumerStatefulWidget {
   const _MobilePinList({
     required this.placements,
@@ -403,8 +537,7 @@ class _MobilePinList extends ConsumerStatefulWidget {
     required this.columns,
     required this.onPinTap,
     required this.scrollController,
-    required this.onMount,
-    required this.onEditLayout,
+    required this.onRevealFocusedPin,
     this.onEditPinColor,
     this.onOpenModal,
     super.key,
@@ -417,8 +550,7 @@ class _MobilePinList extends ConsumerStatefulWidget {
   final PinTapCallback? onEditPinColor;
   final PinTapCallback? onOpenModal;
   final ScrollController scrollController;
-  final VoidCallback onMount;
-  final VoidCallback onEditLayout;
+  final VoidCallback onRevealFocusedPin;
 
   @override
   ConsumerState<_MobilePinList> createState() => _MobilePinListState();
@@ -426,43 +558,99 @@ class _MobilePinList extends ConsumerStatefulWidget {
 
 class _MobilePinListState extends ConsumerState<_MobilePinList> {
   final GlobalKey _pinGridKey = GlobalKey();
-  final GlobalKey _headerKey = GlobalKey();
-  late List<double> _rowOffsets;
+  List<double> _rowOffsets = const [];
+  static const double _padding = 16;
+  static const double _gap = 19;
 
   @override
   void initState() {
     super.initState();
-    _updateRowOffsets();
-    widget.onMount();
+    widget.onRevealFocusedPin();
   }
 
-  @override
-  void didUpdateWidget(covariant _MobilePinList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.placements != widget.placements) _updateRowOffsets();
+  double _pinHeight(PlacementDto placement, double extraLineHeight) {
+    final toolId = placement.toolId;
+    final units = ref.watch(
+      _shortInlineInputUnitsProvider(ToolId.parse(toolId)),
+    );
+    if (units == null) {
+      return switch (toolId) {
+        'memo.scratch' => 145 + 5 * extraLineHeight,
+        'embed.transform_tools' => 161 + 6 * extraLineHeight,
+        _ => BoardGridMetrics.pixelH(math.max(1, placement.h)),
+      };
+    }
+    final pinKey = (widget.boardKey, PinId.parse(placement.pinId));
+    // Watch cached rows without hydrating offscreen outcomes.
+    final outcome = ref.watch(
+      lastOutcomeProvider.select((outcomes) => outcomes[pinKey]),
+    );
+    if (extraLineHeight <= 3) {
+      if (inlineHasSideBySideResult(toolId)) {
+        final truncated = outcome is RestoredOutcome && outcome.truncated;
+        final simple =
+            outcome == null ||
+            (outcome.result.ok && outcome.args != null && !truncated);
+        return (simple ? 112 : 148) + 4 * extraLineHeight;
+      }
+      if (toolId == 'convert.json_format') return 295 + 6 * extraLineHeight;
+    }
+    // Results may need room for errors, a previous-input notice and the
+    // saved badge. Keep the full footprint available at large text sizes.
+    final resultHeight = BoardGridMetrics.pixelH(units.footprint.rows);
+    return outcome != null
+        ? resultHeight + 6 * extraLineHeight
+        : 104 + 4 * extraLineHeight;
   }
 
-  double _pinHeight(PlacementDto placement) =>
-      BoardGridMetrics.pixelH(math.max(1, placement.h));
+  double _rowGap(int index) => index == widget.placements.length - 1 ? 0 : _gap;
 
-  void _updateRowOffsets() {
+  void _updateRowOffsets(TextScaler scaler) {
+    final extraLineHeight = math.max(0.0, scaler.scale(14) - 14);
+    final previousOffsets = _rowOffsets;
     _rowOffsets = [0];
     for (final (index, placement) in widget.placements.indexed) {
-      final gap = index == widget.placements.length - 1 ? 0 : UpegSizing.pinGap;
-      _rowOffsets.add(_rowOffsets.last + _pinHeight(placement) + gap);
+      _rowOffsets.add(
+        _rowOffsets.last +
+            _pinHeight(placement, extraLineHeight) +
+            _rowGap(index),
+      );
+    }
+    _keepFocusedPinVisible(previousOffsets);
+  }
+
+  void _keepFocusedPinVisible(List<double> previousOffsets) {
+    if (previousOffsets.length != _rowOffsets.length ||
+        !widget.scrollController.hasClients) {
+      return;
+    }
+    final focused = ref.read(focusedPinProvider);
+    if (focused == null) return;
+    final index = widget.placements.indexWhere((p) => p.pinId == focused.value);
+    if (index == -1 ||
+        (previousOffsets[index] == _rowOffsets[index] &&
+            previousOffsets[index + 1] == _rowOffsets[index + 1])) {
+      return;
+    }
+    final position = widget.scrollController.position;
+    const listTop = _padding;
+    // A result may grow a row after focus was revealed. If the user has
+    // already scrolled away from that pin, respect their current position.
+    final previousStart = listTop + previousOffsets[index];
+    final previousEnd = listTop + previousOffsets[index + 1] - _rowGap(index);
+    if (previousStart >= position.pixels &&
+        previousEnd <= position.pixels + position.viewportDimension) {
+      widget.onRevealFocusedPin();
     }
   }
 
   void revealFocusedPin(PinId pinId) {
     if (!widget.scrollController.hasClients) return;
-    final headerHeight = _headerKey.currentContext?.size?.height;
-    if (headerHeight == null) return;
     final index = widget.placements.indexWhere((p) => p.pinId == pinId.value);
     if (index == -1) return;
     final position = widget.scrollController.position;
-    final start =
-        UpegSizing.pegboardPadding + headerHeight + _rowOffsets[index];
-    final height = _pinHeight(widget.placements[index]);
+    final start = _padding + _rowOffsets[index];
+    final height = _rowOffsets[index + 1] - _rowOffsets[index] - _rowGap(index);
     final end = start + height;
     // A tall row cannot fit. Keep its visible part stationary when it
     // receives focus (e.g. on pointer-down before the long-press menu).
@@ -471,61 +659,94 @@ class _MobilePinListState extends ConsumerState<_MobilePinList> {
         end > position.pixels) {
       return;
     }
+    final cushion = ((position.viewportDimension - height) / 2).clamp(
+      0.0,
+      _gap,
+    );
     final target = scrollOffsetToReveal(
       currentOffset: position.pixels,
       viewportExtent: position.viewportDimension,
-      targetStart: start,
-      targetEnd: end,
+      targetStart: start - cushion,
+      targetEnd: end + cushion,
     ).clamp(position.minScrollExtent, position.maxScrollExtent);
     if (target != position.pixels) widget.scrollController.jumpTo(target);
   }
 
   @override
   Widget build(BuildContext context) {
-    final padding = UpegSizing.pegboardPadding;
+    final scaler = MediaQuery.textScalerOf(context);
+    _updateRowOffsets(scaler);
     return CustomScrollView(
       key: boardCanvasMobileListKey,
       controller: widget.scrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      semanticChildCount: widget.placements.length + 1,
+      semanticChildCount: widget.placements.length,
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(padding, padding, padding, 0),
-          sliver: SliverToBoxAdapter(
-            child: IndexedSemantics(
-              index: 0,
-              child: Align(
-                key: _headerKey,
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: const Key('board-canvas-mobile-edit-button'),
-                  onPressed: widget.onEditLayout,
-                  icon: const Icon(
-                    Icons.dashboard_customize_outlined,
-                    size: 16,
-                  ),
-                  label: Text(t(ref, 'desktop.tab.edit')),
-                ),
-              ),
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(padding, 0, padding, padding),
-          sliver: SliverVariedExtentList(
-            itemExtentBuilder: (index, _) => index < widget.placements.length
-                ? _rowOffsets[index + 1] - _rowOffsets[index]
-                : null,
-            delegate: _MobilePinRows(
-              (context, index) => _buildPin(index),
-              childCount: widget.placements.length,
-              scrollExtent: _rowOffsets.last,
-            ),
-          ),
+          padding: const EdgeInsets.all(_padding),
+          sliver: SliverMainAxisGroup(slivers: _mobileSections()),
         ),
       ],
     );
   }
+
+  // An embedded document can have unsaved edits that Flutter cannot read.
+  // Give only those rows a stable slot when a resize moves them outside
+  // the list cache. Ordinary runs of rows stay lazy.
+  List<Widget> _mobileSections() {
+    final embeds = <String>{
+      for (final tool in ref.watch(toolsProvider).value ?? const <ToolDto>[])
+        if (tool.pinKind == PinKindDto.embed ||
+            tool.pinKind == PinKindDto.controlledEmbed)
+          tool.id,
+    };
+    final slivers = <Widget>[];
+    var start = 0;
+    for (final (index, placement) in widget.placements.indexed) {
+      if (!embeds.contains(placement.toolId)) continue;
+      if (index > start) slivers.add(_lazyRows(start, index));
+      final key = (widget.boardKey, PinId.parse(placement.pinId));
+      final extent = _rowOffsets[index + 1] - _rowOffsets[index];
+      slivers.add(
+        SliverLayoutBuilder(
+          key: ValueKey<PinId>(key.$2),
+          builder: (context, constraints) {
+            final inView =
+                constraints.scrollOffset < extent &&
+                constraints.remainingPaintExtent > 0;
+            final retain =
+                inView ||
+                PinWithLabel.hasMountedEditor(widget.scrollController, key);
+            return SliverToBoxAdapter(
+              child: SizedBox(
+                height: extent,
+                child: retain
+                    ? IndexedSemantics(index: index, child: _buildPin(index))
+                    : null,
+              ),
+            );
+          },
+        ),
+      );
+      start = index + 1;
+    }
+    if (start < widget.placements.length) {
+      slivers.add(_lazyRows(start, widget.placements.length));
+    }
+    return slivers;
+  }
+
+  Widget _lazyRows(int start, int end) => SliverVariedExtentList(
+    itemExtentBuilder: (i, _) => start + i < end
+        ? _rowOffsets[start + i + 1] - _rowOffsets[start + i]
+        : null,
+    delegate: _MobilePinRows(
+      (context, index) => _buildPin(start + index),
+      childCount: end - start,
+      semanticIndexOffset: start,
+      scrollExtent: _rowOffsets[end] - _rowOffsets[start],
+    ),
+  );
 
   Widget _buildPin(int index) {
     final placement = widget.placements[index];
@@ -535,9 +756,7 @@ class _MobilePinListState extends ConsumerState<_MobilePinList> {
     ));
     return Padding(
       key: itemKey,
-      padding: EdgeInsets.only(
-        bottom: index == widget.placements.length - 1 ? 0 : UpegSizing.pinGap,
-      ),
+      padding: EdgeInsets.only(bottom: _rowGap(index)),
       child: PinWithLabel(
         placement: placement,
         boardKey: widget.boardKey,
@@ -558,8 +777,9 @@ class _MobilePinRows extends SliverChildBuilderDelegate {
   const _MobilePinRows(
     super.builder, {
     required int super.childCount,
+    required super.semanticIndexOffset,
     required this.scrollExtent,
-  }) : super(semanticIndexOffset: 1);
+  });
 
   final double scrollExtent;
 

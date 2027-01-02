@@ -31,9 +31,13 @@ import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/push_preview_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/drop_targets.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 import 'package:upeg/src/widgets/pin.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
+import '../test_helpers/board_canvas_harness.dart'
+    show boardEditingTestOverride, singlePinMovePreview;
 
 const Key _highlightKey = Key('board-canvas-drop-highlight');
 const Key _cellHoverKey = Key('board-canvas-cell-hover');
@@ -41,10 +45,12 @@ const Key _cellHoverKey = Key('board-canvas-cell-hover');
 Widget _harness({
   required LayoutSnapshotDto snapshot,
   required PushPreviewLoader pushPreviewLoader,
+  MovePinCallback? onMovePin,
 }) {
   return ProviderScope(
     overrides: [
       ...i18nTestOverrides,
+      boardEditingTestOverride,
       toolsLoaderProvider.overrideWith(
         (ref) =>
             () => const <ToolDto>[],
@@ -57,7 +63,11 @@ Widget _harness({
         body: SizedBox(
           width: 2000,
           height: 1000,
-          child: debugBoardCanvasGrid(snapshot: snapshot, onPinTap: (_) {}),
+          child: debugBoardCanvasGrid(
+            snapshot: snapshot,
+            onPinTap: (_) {},
+            onMovePin: onMovePin,
+          ),
         ),
       ),
     ),
@@ -71,9 +81,10 @@ Widget _harness({
 Future<TestGesture> _dragOneColumnRight(
   WidgetTester tester, {
   Finder? pinFinder,
+  PointerDeviceKind kind = PointerDeviceKind.touch,
 }) async {
   final pinCenter = tester.getCenter(pinFinder ?? find.byType(Pin));
-  final gesture = await tester.startGesture(pinCenter);
+  final gesture = await tester.startGesture(pinCenter, kind: kind);
   final step = Offset(UpegSizing.pinCellWidth + UpegSizing.pinGap, 0);
   for (int i = 1; i <= 4; i++) {
     await gesture.moveBy(step / 4);
@@ -84,15 +95,102 @@ Future<TestGesture> _dragOneColumnRight(
 
 BoxDecoration _highlightDecoration(WidgetTester tester) {
   final decoratedBox = tester.widget<DecoratedBox>(
-    find.descendant(
-      of: find.byKey(_highlightKey),
-      matching: find.byType(DecoratedBox),
-    ),
+    find
+        .descendant(
+          of: find.byKey(_highlightKey),
+          matching: find.byType(DecoratedBox),
+        )
+        .first,
   );
   return decoratedBox.decoration as BoxDecoration;
 }
 
+class _DropRobot {
+  _DropRobot(this.tester);
+
+  final WidgetTester tester;
+  final moves = <(BoardKey, PinId, int, int)>[];
+
+  Future<void> pumpBoard(
+    LayoutSnapshotDto snapshot,
+    PushPreviewLoader preview,
+  ) => tester.pumpWidget(
+    _harness(
+      snapshot: snapshot,
+      pushPreviewLoader: preview,
+      onMovePin:
+          ({
+            required boardKey,
+            required pinId,
+            required anchorX,
+            required anchorY,
+          }) => moves.add((boardKey, pinId, anchorX, anchorY)),
+    ),
+  );
+
+  Future<TestGesture> dragRight({
+    String? pinId,
+    PointerDeviceKind kind = PointerDeviceKind.touch,
+  }) => _dragOneColumnRight(
+    tester,
+    pinFinder: pinId == null
+        ? null
+        : find.byWidgetPredicate(
+            (widget) => widget is Pin && widget.placement.pinId == pinId,
+          ),
+    kind: kind,
+  );
+
+  Future<void> release(TestGesture gesture) async {
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> returnToOrigin(TestGesture gesture) async {
+    await gesture.moveBy(
+      Offset(-UpegSizing.pinCellWidth - UpegSizing.pinGap, 0),
+    );
+    await tester.pump();
+  }
+
+  void expectWarning(IconData icon) {
+    expect(
+      find.descendant(
+        of: find.byKey(_highlightKey),
+        matching: find.byIcon(icon),
+      ),
+      findsOneWidget,
+    );
+    final decoration = _highlightDecoration(tester);
+    expect(decoration.color, UpegTokens.dark.warn.withValues(alpha: 0.18));
+    expect((decoration.border as Border).top.color, UpegTokens.dark.warn);
+  }
+
+  void expectNoHighlight() => expect(find.byKey(_highlightKey), findsNothing);
+}
+
 void main() {
+  test('verdict tracks repeated tools by pin identity', () {
+    const current = [
+      PlacementDto(toolId: 'same', pinId: 'one', x: 0, y: 0, w: 1, h: 1),
+      PlacementDto(toolId: 'same', pinId: 'two', x: 1, y: 0, w: 1, h: 1),
+    ];
+    const unchanged = [
+      PlacementDto(toolId: 'same', pinId: 'one', x: 2, y: 0, w: 1, h: 1),
+      PlacementDto(toolId: 'same', pinId: 'two', x: 1, y: 0, w: 1, h: 1),
+    ];
+    const pushed = [
+      PlacementDto(toolId: 'same', pinId: 'one', x: 1, y: 0, w: 1, h: 1),
+      PlacementDto(toolId: 'same', pinId: 'two', x: 2, y: 0, w: 1, h: 1),
+    ];
+    expect(
+      dropVerdict(unchanged, PinId.parse('one'), current),
+      DropVerdict.accept,
+    );
+    expect(dropVerdict(pushed, PinId.parse('one'), current), DropVerdict.push);
+    expect(dropVerdict([], PinId.parse('one'), current), DropVerdict.reject);
+  });
+
   group('BoardCanvas drop highlight', () {
     testWidgets('a_collision_free_drop_shows_the_accent_highlight', (
       tester,
@@ -136,6 +234,18 @@ void main() {
       final gesture = await _dragOneColumnRight(tester);
 
       expect(find.byKey(_highlightKey), findsOneWidget);
+      final footprint = tester.getRect(find.byKey(_highlightKey));
+      final mount = tester.getCenter(
+        find.byKey(const Key('board-canvas-mount-target')),
+      );
+      expect(mount, footprint.topLeft + PegMountMetrics.anchor(footprint.size));
+      expect(
+        find.descendant(
+          of: find.byKey(_highlightKey),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
       final decoration = _highlightDecoration(tester);
       expect(decoration.color, UpegTokens.dark.accent.withValues(alpha: 0.18));
       final border = decoration.border as Border;
@@ -153,7 +263,7 @@ void main() {
         positioned.left,
         1 * (UpegSizing.pinCellWidth + UpegSizing.pinGap),
       );
-      expect(positioned.top, 0.0);
+      expect(positioned.top, PegMountMetrics.inset);
       expect(positioned.width, UpegSizing.pinCellWidth);
       expect(positioned.height, boardCanvasPinCellHeight);
 
@@ -161,81 +271,75 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a_drop_that_pushes_another_pin_shows_the_warn_highlight', (
-      tester,
-    ) async {
-      const snapshot = LayoutSnapshotDto(
-        boardKey: 'dev',
-        boardCols: 6,
-        placements: [
-          PlacementDto(
-            toolId: 'fixture.a',
-            pinId: 'fixture.a',
-            x: 0,
-            y: 0,
-            w: 1,
-            h: 1,
-          ),
-          PlacementDto(
-            toolId: 'fixture.b',
-            pinId: 'fixture.b',
-            x: 1,
-            y: 0,
-            w: 1,
-            h: 1,
-          ),
-        ],
-      );
-      // Committing here would push fixture.b out of its current (1, 0)
-      // slot -> the preview reports fixture.b displaced to (2, 0).
-      List<PlacementDto> pushLoader(
-        BoardKey boardKey,
-        PinId toolId,
-        int x,
-        int y,
-      ) {
-        return [
-          PlacementDto(
-            toolId: toolId.value,
-            pinId: toolId.value,
-            x: x,
-            y: y,
-            w: 1,
-            h: 1,
-          ),
-          const PlacementDto(
-            toolId: 'fixture.b',
-            pinId: 'fixture.b',
-            x: 2,
-            y: 0,
-            w: 1,
-            h: 1,
-          ),
-        ];
-      }
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets(
+        'should commit the previewed push when dropped on another pin with ${kind.name}',
+        (tester) async {
+          const snapshot = LayoutSnapshotDto(
+            boardKey: 'dev',
+            boardCols: 6,
+            placements: [
+              PlacementDto(
+                toolId: 'fixture.a',
+                pinId: 'pin.a',
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+              ),
+              PlacementDto(
+                toolId: 'fixture.a',
+                pinId: 'pin.b',
+                x: 1,
+                y: 0,
+                w: 1,
+                h: 1,
+              ),
+            ],
+          );
+          // Moving pin.a into (1, 0) displaces the other instance to (2, 0).
+          List<PlacementDto> pushLoader(
+            BoardKey boardKey,
+            PinId pinId,
+            int x,
+            int y,
+          ) {
+            return [
+              PlacementDto(
+                toolId: 'fixture.a',
+                pinId: pinId.value,
+                x: x,
+                y: y,
+                w: 1,
+                h: 1,
+              ),
+              const PlacementDto(
+                toolId: 'fixture.a',
+                pinId: 'pin.b',
+                x: 2,
+                y: 0,
+                w: 1,
+                h: 1,
+              ),
+            ];
+          }
 
-      await tester.pumpWidget(
-        _harness(snapshot: snapshot, pushPreviewLoader: pushLoader),
-      );
-      // fixture.a renders first in the placements list — its Pin sits at
-      // column 0 (fixture.b at column 1).
-      final gesture = await _dragOneColumnRight(
-        tester,
-        pinFinder: find.byType(Pin).first,
-      );
+          final board = _DropRobot(tester);
+          await board.pumpBoard(snapshot, pushLoader);
+          final gesture = await board.dragRight(pinId: 'pin.a', kind: kind);
+          board.expectWarning(Icons.swap_horiz);
+          await board.release(gesture);
 
-      expect(find.byKey(_highlightKey), findsOneWidget);
-      final decoration = _highlightDecoration(tester);
-      expect(decoration.color, UpegTokens.dark.warn.withValues(alpha: 0.18));
-      final border = decoration.border as Border;
-      expect(border.top.color, UpegTokens.dark.warn);
-
-      await gesture.up();
-      await tester.pumpAndSettle();
-    });
+          expect(board.moves, [
+            (BoardKey.parse('dev'), PinId.parse('pin.a'), 1, 0),
+          ]);
+          board.expectNoHighlight();
+        },
+      );
+    }
 
     testWidgets(
-      'a_drop_rejected_by_an_empty_preview_shows_the_warn_highlight',
+      'should warn and leave the pin in place when preview rejects the drop',
       (tester) async {
         const snapshot = LayoutSnapshotDto(
           boardKey: 'dev',
@@ -259,17 +363,43 @@ void main() {
           int y,
         ) => const <PlacementDto>[];
 
-        await tester.pumpWidget(
-          _harness(snapshot: snapshot, pushPreviewLoader: rejectLoader),
+        final board = _DropRobot(tester);
+        await board.pumpBoard(snapshot, rejectLoader);
+        final gesture = await board.dragRight();
+        board.expectWarning(Icons.close);
+        await board.release(gesture);
+
+        expect(board.moves, isEmpty);
+        board.expectNoHighlight();
+      },
+    );
+
+    testWidgets(
+      'should leave the pin in place when a drag returns to its original cell',
+      (tester) async {
+        const snapshot = LayoutSnapshotDto(
+          boardKey: 'dev',
+          boardCols: 6,
+          placements: [
+            PlacementDto(
+              toolId: 'fixture.a',
+              pinId: 'pin.a',
+              x: 0,
+              y: 0,
+              w: 1,
+              h: 1,
+            ),
+          ],
         );
-        final gesture = await _dragOneColumnRight(tester);
+        final board = _DropRobot(tester);
+        await board.pumpBoard(snapshot, singlePinMovePreview('fixture.a'));
 
-        expect(find.byKey(_highlightKey), findsOneWidget);
-        final decoration = _highlightDecoration(tester);
-        expect(decoration.color, UpegTokens.dark.warn.withValues(alpha: 0.18));
+        final gesture = await board.dragRight();
+        await board.returnToOrigin(gesture);
+        await board.release(gesture);
 
-        await gesture.up();
-        await tester.pumpAndSettle();
+        expect(board.moves, isEmpty);
+        board.expectNoHighlight();
       },
     );
 

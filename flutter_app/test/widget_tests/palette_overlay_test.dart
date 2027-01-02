@@ -15,13 +15,16 @@ import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart';
 import 'package:upeg/src/widgets/palette_overlay.dart';
 
+import '../shared/directory_translations.dart';
 import '../test_helpers/fake_keyboard_resolver.dart';
+import '../test_helpers/i18n_test_catalog_workspace.dart';
 import '../test_helpers/pegboard_selection_overrides.dart';
 
 part 'palette_overlay_discovery_cases.dart';
 
 const Map<String, Map<LocaleDto, String>> _fakeCatalog = {
   ..._discoveryTranslations,
+  ...workspaceTestCatalog,
   'modal.pin.failed_generic': {
     LocaleDto.en: 'Could not pin tool. Try again.',
     LocaleDto.ko: '도구를 핀으로 추가하지 못했습니다. 다시 시도하세요.',
@@ -47,7 +50,7 @@ const Map<String, Map<LocaleDto, String>> _fakeCatalog = {
 };
 
 String _fakeTranslate(String key, LocaleDto locale) {
-  return _fakeCatalog[key]?[locale] ?? key;
+  return _fakeCatalog[key]?[locale] ?? directoryTestTranslation(key, locale);
 }
 
 String _fakeTranslateArgs(
@@ -74,17 +77,7 @@ String _fakeTranslateArgs(
       LocaleDto.ko => '도구 $count개 · 보드 $total개',
     };
   }
-  if (key == 'modal.pin.success') {
-    final toolIdx = argKeys.indexOf('tool_id');
-    final boardIdx = argKeys.indexOf('board');
-    final tool = toolIdx >= 0 ? argVals[toolIdx] : '';
-    final board = boardIdx >= 0 ? argVals[boardIdx] : '';
-    return switch (locale) {
-      LocaleDto.en => 'pinned $tool to $board',
-      LocaleDto.ko => '$tool을(를) $board에 핀했습니다',
-    };
-  }
-  return key;
+  return directoryTestTranslationArgs(key, locale, argKeys, argVals);
 }
 
 /// Builds a PaletteOverlay with the FRB `searchTools` boundary swapped for
@@ -197,15 +190,17 @@ class _PaletteHarnessHostState extends ConsumerState<_PaletteHarnessHost> {
 }
 
 class _PaletteDialogButton extends StatelessWidget {
-  const _PaletteDialogButton({required this.onPick});
+  const _PaletteDialogButton({required this.onPick, this.onRevealPin});
 
   final PaletteHitCallback onPick;
+  final ValueChanged<PinKey>? onRevealPin;
 
   @override
   Widget build(BuildContext context) {
     return ElevatedButton(
       key: const Key('open-palette-dialog'),
-      onPressed: () => showPaletteOverlay(context, onPick: onPick),
+      onPressed: () =>
+          showPaletteOverlay(context, onPick: onPick, onRevealPin: onRevealPin),
       child: const Text('open'),
     );
   }
@@ -359,7 +354,7 @@ void main() {
       await tester.tap(addButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('pinned num.hex_to_decimal to Dev'), findsOneWidget);
+      expect(find.text('Pinned hex → dec to Dev'), findsOneWidget);
       expect(find.byKey(const Key('palette-pin-feedback')), findsOneWidget);
       expect(attempts, 2);
       expect(picked, isNull, reason: 'the row pin action does not open a tool');

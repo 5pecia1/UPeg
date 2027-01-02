@@ -1,6 +1,52 @@
 import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
 
 const Map<String, Map<LocaleDto, String>> mediaTestCatalog = {
+  'inline.source.input': {
+    LocaleDto.en: 'runs on input',
+    LocaleDto.ko: '입력하면 실행',
+  },
+  'inline.source.static': {LocaleDto.en: 'static input', LocaleDto.ko: '고정 입력'},
+  'inline.source.timer': {
+    LocaleDto.en: 'refreshes every {interval} ms',
+    LocaleDto.ko: '{interval} ms마다 새로고침',
+  },
+  'inline.source.timer_invalid': {
+    LocaleDto.en: 'refresh disabled',
+    LocaleDto.ko: '새로고침 사용 안 함',
+  },
+  'inline.source.shortcut': {
+    LocaleDto.en: 'shortcut: {keys}',
+    LocaleDto.ko: '단축키: {keys}',
+  },
+  'pin.move': {LocaleDto.en: 'move pin', LocaleDto.ko: '핀 이동'},
+  'embed.transform_tools.purpose': {
+    LocaleDto.en: 'Convert JSON to TypeScript types.',
+    LocaleDto.ko: 'JSON을 TypeScript 타입으로 변환합니다.',
+  },
+  'embed.transform_tools.open_browser': {
+    LocaleDto.en: 'Open in browser',
+    LocaleDto.ko: '브라우저에서 열기',
+  },
+  'embed.transform_tools.open_inline': {
+    LocaleDto.en: 'Open on board',
+    LocaleDto.ko: '보드에서 열기',
+  },
+  'embed.transform_tools.close_inline': {
+    LocaleDto.en: 'Close embed',
+    LocaleDto.ko: '임베드 닫기',
+  },
+  'embed.transform_tools.loading': {
+    LocaleDto.en: 'Opening Transform.tools…',
+    LocaleDto.ko: 'Transform.tools를 여는 중…',
+  },
+  'embed.transform_tools.inline_unavailable': {
+    LocaleDto.en: 'This browser cannot display the embed.',
+    LocaleDto.ko: '이 브라우저에서는 임베드를 표시할 수 없습니다.',
+  },
+  'embed.transform_tools.load_failed': {
+    LocaleDto.en: 'Could not load the embed.',
+    LocaleDto.ko: '임베드를 불러오지 못했습니다.',
+  },
   "media.convert.guidance": {
     LocaleDto.en:
         "Choose an image and output format, then convert and save. PDF-compatible AI uses its first page. SVG input becomes pixels; SVG output vectorizes raster images, which may lose detail and create large files; complex images may exceed processing limits. Animated images and TIFF use the first frame/page; WebP is lossless.",

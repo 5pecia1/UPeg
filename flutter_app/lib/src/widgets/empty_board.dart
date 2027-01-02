@@ -1,9 +1,4 @@
-/// Empty-board onboarding card.
-///
-/// A dashed-border card with an icon, a hint line that calls out the
-/// `+ pin` / `⌘K` entry points, a CTA button, and up to three suggested
-/// tools that pin on tap. Suggestions come from the FRB
-/// `suggestionsForEmptyBoard` helper.
+/// Let a new board start with a search or one of its suggested tools.
 library;
 
 import 'dart:async';
@@ -16,6 +11,10 @@ import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/pegboard_mutations_provider.dart';
 import 'package:upeg/src/state/suggestions_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/theme/tool_icons.dart';
+import 'package:upeg/src/widgets/board_canvas/board_grid_metrics.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
+import 'package:upeg/src/widgets/board_canvas/board_read_layout.dart';
 
 /// Catalog keys — the En/Ko copy lives in the Rust catalog
 /// (upeg-pegboard-ui/src/i18n.rs) and renders through `t()`.
@@ -25,9 +24,15 @@ const String emptyBoardHintTextKey = 'empty.pegboard.hint';
 const String emptyBoardSuggestionsLabelKey = 'empty.suggestion_header';
 
 class EmptyBoard extends ConsumerStatefulWidget {
-  const EmptyBoard({required this.onOpenPalette, this.boardKey, super.key});
+  const EmptyBoard({
+    required this.onOpenPalette,
+    this.boardKey,
+    this.arranging = false,
+    super.key,
+  });
 
   final VoidCallback onOpenPalette;
+  final bool arranging;
 
   /// Active board key — drives the suggestion list + pin actions.
   /// `null` is allowed so old call sites (tests) keep compiling; the
@@ -55,7 +60,9 @@ class _EmptyBoardState extends ConsumerState<EmptyBoard> {
     if (!mounted) return;
     setState(() {
       _pinPending = false;
-      _pinFailure = pinId == null ? t(ref, 'modal.pin.failed_generic') : null;
+      _pinFailure = pinId == null
+          ? tRead(ref, 'modal.pin.failed_generic')
+          : null;
     });
   }
 
@@ -66,129 +73,146 @@ class _EmptyBoardState extends ConsumerState<EmptyBoard> {
     final List<ToolDto> suggestions = key == null
         ? const <ToolDto>[]
         : ref.watch(emptyBoardSuggestionsProvider(key));
-    return Center(
-      key: const Key('empty-board-card'),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
-          decoration: BoxDecoration(
-            border: Border.all(color: tokens.line, style: BorderStyle.solid),
-            borderRadius: BorderRadius.circular(8),
-            // Faux-dashed via lighter line. Flutter doesn't ship dashed
-            // borders OOTB; the lighter solid line reads visually close
-            // to a 1px dashed border.
-            color: tokens.surface,
+    final theme = Theme.of(context).textTheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final mobile = width < boardCanvasMobileBreakpoint;
+        final readingColumns = widget.arranging
+            ? null
+            : boardReadingColumns(width);
+        final columns = readingColumns ?? 6;
+        final cellWidth = readingColumns == null
+            ? BoardGridMetrics.fitCellWidth(width, columns)
+            : BoardGridMetrics.fillCellWidth(width, columns);
+        final inset = mobile
+            ? 16.0
+            : ((constraints.maxWidth -
+                          BoardGridMetrics.pixelW(columns, width: cellWidth)) /
+                      2)
+                  .clamp(UpegSizing.pegboardPadding, double.infinity);
+        final wide = constraints.maxWidth - inset * 2 >= 540;
+        final guidance = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: BoardGridMetrics.pixelW(3, width: cellWidth),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          child: Material(
+            elevation: 2,
+            shadowColor: tokens.fg.withValues(alpha: .32),
+            color: tokens.surface,
+            borderRadius: BorderRadius.circular(UpegSizing.radius3),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('🧰', style: TextStyle(fontSize: 18)),
-                  const SizedBox(width: 10),
-                  Expanded(
+                  Semantics(
+                    header: true,
                     child: Text(
                       t(ref, emptyBoardTitleKey),
-                      style: TextStyle(
-                        fontFamily: upegMonoFontFamily,
-                        fontFamilyFallback: upegMonoFontFamilyFallback,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: tokens.fg,
+                      style: theme.titleLarge,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(t(ref, emptyBoardHintTextKey), style: theme.bodyMedium),
+                  if (suggestions.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    Text(
+                      t(ref, emptyBoardSuggestionsLabelKey),
+                      style: theme.titleSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    for (final tool in suggestions) ...[
+                      Divider(height: 1, color: tokens.lineSoft),
+                      _SuggestionTile(
+                        key: Key('empty-board-suggestion-${tool.id}'),
+                        tool: tool,
+                        onTap: _pinPending
+                            ? null
+                            : () => unawaited(_pinSuggestion(tool)),
+                      ),
+                    ],
+                  ],
+                  if (_pinFailure case final error?)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        key: const Key('empty-board-pin-feedback'),
+                        style: TextStyle(color: tokens.warn),
                       ),
                     ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Text(
-                t(ref, emptyBoardHintTextKey),
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 12,
-                  color: tokens.fg3,
-                  height: 1.55,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: InkWell(
-                  onTap: widget.onOpenPalette,
-                  borderRadius: BorderRadius.circular(UpegSizing.radius1),
-                  child: Container(
-                    key: const Key('empty-board-cta'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+            ),
+          ),
+        );
+        final ghost = SizedBox(
+          key: const Key('empty-board-first-pin'),
+          width: cellWidth,
+          height: BoardGridMetrics.cellHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: FilledButton(
+                  key: const Key('empty-board-cta'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tokens.surface,
+                    foregroundColor: tokens.accent,
+                    padding: const EdgeInsets.all(8),
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(UpegSizing.radius3),
                     ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: tokens.line),
-                      borderRadius: BorderRadius.circular(UpegSizing.radius1),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.search, color: tokens.fg2, size: 12),
-                        const SizedBox(width: 6),
-                        Text(
-                          t(ref, emptyBoardCtaLabelKey),
-                          style: TextStyle(
-                            fontFamily: upegMonoFontFamily,
-                            fontFamilyFallback: upegMonoFontFamilyFallback,
-                            fontSize: 11,
-                            color: tokens.fg2,
-                          ),
+                  ),
+                  onPressed: widget.onOpenPalette,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.add_rounded, size: 32),
+                      const SizedBox(height: 4),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(t(ref, emptyBoardCtaLabelKey)),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              if (key != null && suggestions.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Text(
-                  t(ref, emptyBoardSuggestionsLabelKey).toUpperCase(),
-                  style: TextStyle(
-                    fontFamily: upegMonoFontFamily,
-                    fontFamilyFallback: upegMonoFontFamilyFallback,
-                    fontSize: 10,
-                    letterSpacing: 0.6,
-                    color: tokens.fg3,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final tool in suggestions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: _SuggestionTile(
-                      key: Key('empty-board-suggestion-${tool.id}'),
-                      tool: tool,
-                      onTap: _pinPending
-                          ? null
-                          : () => unawaited(_pinSuggestion(tool)),
-                    ),
-                  ),
-              ],
-              if (_pinFailure case final message?)
-                Semantics(
-                  liveRegion: true,
-                  child: Padding(
-                    key: const Key('empty-board-pin-feedback'),
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      message,
-                      style: TextStyle(color: tokens.warn, fontSize: 11),
-                    ),
-                  ),
-                ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: PegMountMetrics.top,
+                child: Center(child: IgnorePointer(child: PegMount())),
+              ),
             ],
           ),
-        ),
-      ),
+        );
+        return SingleChildScrollView(
+          key: const Key('empty-board-card'),
+          padding: EdgeInsets.symmetric(
+            horizontal: inset,
+            vertical: mobile ? 16 : UpegSizing.pegboardPadding,
+          ),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ghost,
+                    const SizedBox(width: UpegSizing.pinGap),
+                    Flexible(child: guidance),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [ghost, const SizedBox(height: 24), guidance],
+                ),
+        );
+      },
     );
   }
 }
@@ -202,75 +226,90 @@ class _SuggestionTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.upeg;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(UpegSizing.radius1),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          border: Border.all(color: tokens.lineSoft),
-          borderRadius: BorderRadius.circular(UpegSizing.radius1),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: tokens.bg2,
-                border: Border.all(color: tokens.line),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    toolMetadata(ref, tool, key: 'label', fallback: tool.label),
-                    style: TextStyle(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.fg,
-                    ),
-                  ),
-                  Text(
-                    tool.id,
-                    style: TextStyle(
-                      fontFamily: upegMonoFontFamily,
-                      fontFamilyFallback: upegMonoFontFamilyFallback,
-                      fontSize: 10,
-                      color: tokens.fg4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                border: Border.all(color: tokens.accent),
-                borderRadius: BorderRadius.circular(UpegSizing.radius1),
-              ),
-              child: Text(
-                t(ref, 'palette.row.pin'),
-                style: TextStyle(
-                  fontFamily: upegMonoFontFamily,
-                  fontFamilyFallback: upegMonoFontFamilyFallback,
-                  fontSize: 10,
-                  color: tokens.accent,
-                  height: 1.0,
+    final description = toolMetadata(
+      ref,
+      tool,
+      key: 'description',
+      fallback: tool.description,
+    );
+    final pin = t(ref, 'workspace.pin');
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          minVerticalPadding: 10,
+          leading: Icon(toolkitIcon(tool.toolkit), color: tokens.fg2),
+          title: Text(
+            toolMetadata(ref, tool, key: 'label', fallback: tool.label),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          subtitle: description.isEmpty
+              ? null
+              : Text(
+                  description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
+          enabled: onTap != null,
+          onTap: onTap,
+          trailing: constraints.maxWidth < 350
+              ? Icon(
+                  Icons.push_pin_outlined,
+                  semanticLabel: pin,
+                  color: tokens.accent,
+                )
+              : Text(
+                  pin,
+                  style: TextStyle(
+                    color: tokens.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        );
+      },
     );
   }
+}
+
+/// A filtered or unavailable board has a recovery action of its own.
+class BoardNotice extends StatelessWidget {
+  const BoardNotice({
+    required this.icon,
+    required this.title,
+    required this.action,
+    required this.onPressed,
+    super.key,
+  });
+  final IconData icon;
+  final String title, action;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Material(
+        color: context.upeg.surface,
+        borderRadius: BorderRadius.circular(UpegSizing.radius3),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 28, color: context.upeg.fg3),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton(onPressed: onPressed, child: Text(action)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
