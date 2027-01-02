@@ -200,7 +200,7 @@ class _UpegPopoverSurfaceState<T>
                   decoration: BoxDecoration(
                     color: tokens.surface,
                     border: Border.all(color: tokens.line),
-                    borderRadius: BorderRadius.circular(UpegSizing.radius1),
+                    borderRadius: BorderRadius.circular(UpegSizing.radius3),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Column(
@@ -266,13 +266,7 @@ class _GhostMenuItemState<T> extends State<_GhostMenuItem<T>> {
             color: bg,
             child: Text(
               widget.item.label,
-              style: TextStyle(
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 12,
-                color: fg,
-                height: 1.0,
-              ),
+              style: TextStyle(fontSize: 13, color: fg, height: 1.3),
             ),
           ),
         ),

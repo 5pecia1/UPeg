@@ -3,9 +3,9 @@
     "short_name": "upeg",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F4F3EE",
-    "theme_color": "#14171C",
-    "description": "upeg — Universal Pegboard Flutter UI",
+    "background_color": "#EFF3F9",
+    "theme_color": "#192941",
+    "description": "Find tools, run them, and pin them to your boards.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

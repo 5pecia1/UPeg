@@ -77,7 +77,11 @@ extension _ModalPinAction on _ExpandedModalPageState {
       if (!mounted) return;
       _updatePinState(() => _editingPin = pin);
       ref.read(focusedPinProvider.notifier).focus(pin.$2);
-      ScaffoldMessenger.of(context).showSnackBar(
+      // A previous copy notice should not delay the pin confirmation.
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      messenger.removeCurrentSnackBar();
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             tRead(
@@ -87,6 +91,7 @@ extension _ModalPinAction on _ExpandedModalPageState {
                         ? 'modal.pin.input_copied_and_editing'
                         : 'modal.pin.copied_and_editing'
                   : 'modal.pin.added_and_editing',
+              {'board': ref.read(boardTitleProvider(pin.$1))},
             ),
           ),
         ),

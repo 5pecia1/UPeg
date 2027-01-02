@@ -789,11 +789,16 @@ fn register_server_until_shutdown(
         let original_id = decl.id;
         let server_arc = Arc::clone(&server_arc);
         tools.push((meta, move |args: upeg_runtime::DispatchArgs<'_>| {
+            let filtered = args.get(upeg_core::EXECUTION_CONTEXT_ARG).map(|_| {
+                let mut arguments = args.as_object().clone();
+                arguments.remove(upeg_core::EXECUTION_CONTEXT_ARG);
+                Value::Object(arguments)
+            });
             let mut guard = server_arc
                 .lock()
                 .map_err(|_| "mcp server mutex poisoned".to_string())?;
             guard
-                .call(&original_id, args.as_value())
+                .call(&original_id, filtered.as_ref().unwrap_or(args.as_value()))
                 .map_err(|e| e.to_string())
         }));
     }

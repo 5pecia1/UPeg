@@ -47,6 +47,8 @@ import 'package:upeg/src/state/tweaks_provider.dart';
 import 'package:upeg/src/state/diagnostics_provider.dart';
 import 'package:upeg/src/state/project_context_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/theme/workbench_palette.dart';
+import 'package:upeg/src/state/accent.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
 import 'package:upeg/src/widgets/palette_overlay.dart';
 import 'package:upeg/src/widgets/tweaks_form.dart';
@@ -130,7 +132,11 @@ void _useViewport(WidgetTester tester, Size logical) {
 }
 
 Widget _themed(Widget child) => MaterialApp(
-  theme: UpegTheme.darkTheme(),
+  theme: UpegTheme.forWorkbench(
+    WorkbenchPalette.fallback,
+    accent: kDefaultAccent,
+    brightness: Brightness.dark,
+  ),
   debugShowCheckedModeBanner: false,
   home: Scaffold(body: child),
 );
@@ -314,7 +320,11 @@ void main() {
             keyboardPlatformProvider.overrideWithValue(TargetPlatform.macOS),
           ],
           child: MaterialApp(
-            theme: UpegTheme.darkTheme(),
+            theme: UpegTheme.forWorkbench(
+              WorkbenchPalette.fallback,
+              accent: kDefaultAccent,
+              brightness: Brightness.dark,
+            ),
             debugShowCheckedModeBanner: false,
             home: ExpandedModalPage(tool: _fixtureTool),
           ),
@@ -415,7 +425,11 @@ void main() {
             keyboardPlatformProvider.overrideWithValue(TargetPlatform.macOS),
           ],
           child: MaterialApp(
-            theme: UpegTheme.darkTheme(),
+            theme: UpegTheme.forWorkbench(
+              WorkbenchPalette.fallback,
+              accent: kDefaultAccent,
+              brightness: Brightness.dark,
+            ),
             debugShowCheckedModeBanner: false,
             home: const PopupPage(),
           ),

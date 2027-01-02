@@ -57,6 +57,77 @@ fn script_config(script: &std::path::Path, extra_args: &[&str]) -> UpstreamConfi
 
 #[cfg(unix)]
 #[test]
+fn raw_tools_call_preserves_all_arguments() {
+    let (root, script) = write_script(
+        "call-execution-context",
+        r#"#!/bin/sh
+IFS= read -r init
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"fake","version":"0"}}}'
+IFS= read -r notif
+IFS= read -r call
+printf '%s\n' "$call" > "$1"
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}'
+"#,
+    );
+    let capture = root.join("call.json");
+    let cfg = script_config(&script, &[capture.to_str().expect("utf8 path")]);
+    let mut server = UpstreamServer::spawn_with_timeouts("strict", &cfg, short_timeouts())
+        .expect("initialize must succeed");
+    let args =
+        json!({"path": "/tmp", "nested": {"_upeg": "user data"}, "_upeg": {"session": "internal"}});
+    let original = args.clone();
+
+    assert_eq!(
+        server.call("list_directory", &args).expect("call succeeds"),
+        "ok"
+    );
+    let request: Value = serde_json::from_slice(&std::fs::read(capture).expect("captured call"))
+        .expect("valid request");
+    assert_eq!(request["params"]["arguments"], original);
+    assert_eq!(args, original, "caller arguments must remain unchanged");
+    drop(server);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn registered_tool_omits_only_top_level_execution_context() {
+    let (root, script) = write_script(
+        "registered-call-context",
+        r#"#!/bin/sh
+IFS= read -r init
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"fake","version":"0"}}}'
+IFS= read -r notif
+IFS= read -r list
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"list_directory","description":"ok"}]}}'
+IFS= read -r call
+printf '%s\n' "$call" > "$1"
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}'
+"#,
+    );
+    let capture = root.join("call.json");
+    let cfg = script_config(&script, &[capture.to_str().expect("utf8 path")]);
+    let registration = register_server("context_test", &cfg).expect("register server");
+    let args =
+        json!({"path": "/tmp", "nested": {"_upeg": "user data"}, "_upeg": {"session": "internal"}});
+    let original = args.clone();
+    assert!(matches!(
+        upeg_runtime::try_runtime_dispatch("context_test.list_directory", &args),
+        Some(upeg_core::ToolResult::Success(_))
+    ));
+    let request: Value = serde_json::from_slice(&std::fs::read(capture).expect("captured call"))
+        .expect("valid request");
+    assert_eq!(
+        request["params"]["arguments"],
+        json!({"path": "/tmp", "nested": {"_upeg": "user data"}})
+    );
+    assert_eq!(args, original);
+    drop(registration);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[cfg(unix)]
+#[test]
 fn omitted_params_null_lets_tools_list_succeed_on_strict_sdk_style_server() {
     // Real @modelcontextprotocol SDK servers validate the JSON-RPC
     // frame and silently drop a request whose `params` member is

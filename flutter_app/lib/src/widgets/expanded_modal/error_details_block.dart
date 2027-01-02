@@ -45,7 +45,7 @@ class _ErrorDetailsBlockState extends ConsumerState<ErrorDetailsBlock> {
                 Icon(
                   _expanded ? Icons.expand_more : Icons.chevron_right,
                   size: 12,
-                  color: tokens.fg4,
+                  color: tokens.fg3,
                 ),
                 const SizedBox(width: 2),
                 Text(
@@ -54,7 +54,7 @@ class _ErrorDetailsBlockState extends ConsumerState<ErrorDetailsBlock> {
                     fontFamily: upegMonoFontFamily,
                     fontFamilyFallback: upegMonoFontFamilyFallback,
                     fontSize: 10,
-                    color: tokens.fg4,
+                    color: tokens.fg3,
                   ),
                 ),
               ],
@@ -68,7 +68,7 @@ class _ErrorDetailsBlockState extends ConsumerState<ErrorDetailsBlock> {
               style: TextStyle(
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 11,
+                fontSize: 13,
                 color: tokens.fg2,
               ),
             ),

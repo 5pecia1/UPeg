@@ -9,6 +9,7 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
   // first action cannot observe the FutureProvider's loading frame.
   ref.watch(toolsProvider);
   final tokens = context.upeg;
+  final touchActions = expandedModalUsesTouchActions(context);
   final tool = widget.tool;
   final toolkitState = ref.watch(
     toolkitRuntimeProvider.select((states) => states[tool.toolkit]),
@@ -40,6 +41,13 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
           ),
         );
   final pin = state._editingPin;
+  // Only a successful result for these inputs makes pinning the next step.
+  final readyToPin =
+      pin == null &&
+      !state._phase.blocksRun &&
+      !state._pinPending &&
+      state._outcome?.ok == true &&
+      state._outcomeInputRelation == ResultInputRelation.current;
   if (pin != null) {
     ref.listen(pinLastOutcomeProvider(pin), (_, next) {
       if (state._publishingOutcome || state._editingPin != pin) return;
@@ -83,7 +91,7 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
           child: ExpandedModalPrimaryButton(
             key: const Key('expanded-modal-run-btn'),
             label: t(ref, 'modal.action.run_short'),
-            trailingHint: '[F1]',
+            trailingHint: touchActions ? null : '[F1]',
             // Toolless tools (no required fields)
             // can always Run; otherwise gate on the
             // aggregate validation result. A request
@@ -95,6 +103,7 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                 !state._phase.blocksRun &&
                 !state._pinPending &&
                 !state._draftLoadFailed,
+            emphasized: !readyToPin,
             loading: state._phase.showsSpinner,
             onPressed: state._handleRun,
           ),
@@ -166,11 +175,12 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                 // A resolved collection needs enough room for its list and
                 // selected detail. Plain forms retain the compact dialog.
                 final presentationWidth = tool.presentation == null
-                    ? 560.0
+                    ? 664.0
                     : 1000.0;
                 final presentationHeight = tool.presentation == null
-                    ? 640.0
+                    ? 736.0
                     : 720.0;
+                final narrow = constraints.maxWidth < 480;
                 return Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
@@ -178,16 +188,15 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                       maxHeight: presentationHeight,
                     ),
                     child: Container(
-                      margin: const EdgeInsets.all(16),
+                      margin: EdgeInsets.all(narrow ? 8 : 20),
                       decoration: BoxDecoration(
                         color: tokens.surface,
-                        border: Border.all(color: tokens.line),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(16),
                         boxShadow: const [
                           BoxShadow(
-                            color: Color(0x66000000),
-                            blurRadius: 60,
-                            offset: Offset(0, 20),
+                            color: Colors.black26,
+                            blurRadius: 36,
+                            offset: Offset(0, 14),
                           ),
                         ],
                       ),
@@ -216,11 +225,9 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                           ),
                           Flexible(
                             child: SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                14,
-                                16,
-                                14,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: narrow ? 16 : 24,
+                                vertical: 20,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -303,6 +310,7 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                                       const HostPairingButton(),
                                     OutcomeBlock(
                                       outcome: state._outcome!,
+                                      touchActions: touchActions,
                                       stale: state._outcomeStale,
                                       inputUnknown: state._outcomeInputUnknown,
                                       restored: state._restoredOutcome,
@@ -341,6 +349,7 @@ Widget _buildModalFrame(_ExpandedModalPageState state, BuildContext context) {
                             pinEnabled:
                                 !state._phase.blocksRun && !state._pinPending,
                             editingPin: pin != null,
+                            emphasizePin: readyToPin,
                             infoOpen: state._toolInfoOpen,
                             infoFocusNode: state._toolInfoFocus,
                             onToggleInfo: state._toggleToolInfo,
@@ -398,10 +407,7 @@ class _ToolDescription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Text(
-      description,
-      style: TextStyle(color: context.upeg.fg3, fontSize: 11, height: 1.45),
-    ),
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Text(description, style: Theme.of(context).textTheme.bodyMedium),
   );
 }

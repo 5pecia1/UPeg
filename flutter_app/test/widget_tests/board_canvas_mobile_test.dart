@@ -6,19 +6,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/rust/api/palette.dart';
+import 'package:upeg/src/rust/api/last_outcomes.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/pin_activation.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/capability_provider.dart';
+import 'package:upeg/src/state/board_edit_mode.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
 import 'package:upeg/src/state/palette_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart' show PinKey;
 import 'package:upeg/src/widgets/board_canvas.dart';
 import 'package:upeg/src/widgets/board_canvas/resize_affordance.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
+import 'package:upeg/src/widgets/inline/generic_inline_pin_body.dart';
+import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 import 'package:upeg/src/widgets/pin.dart';
 import 'package:upeg/src/widgets/pin_color_dialog.dart';
 
 import '../test_helpers/board_canvas_harness.dart';
+import '../shared/fake_pin_persistence.dart';
 import '../test_helpers/board_page_harness.dart';
 import '../test_helpers/fake_keyboard_resolver.dart';
 import '../test_helpers/i18n_test_catalog.dart';
@@ -64,6 +70,8 @@ const _embedHit = PaletteHit(
 );
 const _lastPinId = 'fixture.second';
 const _lastPinColor = '#336699';
+const _shortPinId = 'fixture.short';
+const _manualPinId = 'fixture.manual';
 const _paletteButton = Key('open-palette-btn');
 const _paletteQuery = Key('palette-query-field');
 const _lastPalettePin = ValueKey('palette-pin-$_lastPinId');
@@ -127,6 +135,10 @@ class _MobileFocusRobot extends BoardKeyboardRobot {
         focusedToolId: focusedPin,
         layoutLoader: (_) => _mixedHeightSnapshot(tallFirstRows: tallFirstRows),
         tools: [
+          genericInputTool(
+            id: 'fixture.first',
+            source: const SourceDto.userInput(),
+          ),
           fixtureToolDto(
             id: _embedHit.id,
             label: _embedHit.label,
@@ -216,8 +228,260 @@ class _MobileFocusRobot extends BoardKeyboardRobot {
   }
 }
 
+class _MobileDensityRobot extends _MobileFocusRobot {
+  _MobileDensityRobot(super.tester);
+
+  Finder get _pin =>
+      find.descendant(of: row(_shortPinId), matching: find.byType(Pin));
+
+  Finder get _field => find.descendant(
+    of: row(_shortPinId),
+    matching: find.byType(TextFormField),
+  );
+
+  Future<void> pumpBoard({
+    required double textScale,
+    double height = 740,
+  }) async {
+    tester.view.physicalSize = Size(320, height);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      genericInlineHarness(
+        tools: [
+          genericInputTool(
+            id: _shortPinId,
+            source: const SourceDto.userInput(),
+          ),
+          genericInputTool(id: _manualPinId),
+        ],
+        snapshot: const LayoutSnapshotDto(
+          boardKey: 'dev',
+          boardCols: 6,
+          placements: [
+            PlacementDto(
+              toolId: _shortPinId,
+              pinId: _shortPinId,
+              x: 0,
+              y: 0,
+              w: 1,
+              h: 2,
+            ),
+            PlacementDto(
+              toolId: _manualPinId,
+              pinId: _manualPinId,
+              x: 1,
+              y: 0,
+              w: 1,
+              h: 1,
+            ),
+          ],
+        ),
+        dispatch: ({pinKey, required toolId, required args}) async =>
+            const CanonicalToolResult(
+              ok: true,
+              primaryOutputId: 'result',
+              outputs: [
+                CanonicalOutputEntry(
+                  id: 'result',
+                  kind: 'string',
+                  value: CanonicalOutputValue.string(value: 'Converted'),
+                ),
+              ],
+            ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpRestoredConversion({
+    required bool truncated,
+    required bool hasInputSnapshot,
+  }) async {
+    tester.view.physicalSize = const Size(390, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const toolId = 'convert.base64_decode';
+    final pinKey = (BoardKey.parse('dev'), PinId.parse(_shortPinId));
+    final args = ToolArgs.fromJsonObject({'value': 'SGVsbG8='});
+    final persistence = FakePinPersistence()
+      ..saveDraft(pinKey, ToolId.parse(toolId), args);
+    persistence.outcomes[pinKey] = LastOutcomeDto(
+      pinId: _shortPinId,
+      toolId: toolId,
+      argsJson: hasInputSnapshot ? args.encodeJson() : null,
+      result: const CanonicalToolResult(
+        ok: true,
+        primaryOutputId: 'result',
+        outputs: [
+          CanonicalOutputEntry(
+            id: 'result',
+            kind: 'string',
+            value: CanonicalOutputValue.string(value: 'Hello'),
+          ),
+        ],
+      ),
+      truncated: truncated,
+      updatedAtMs: 1000,
+    );
+    await tester.pumpWidget(
+      genericInlineHarness(
+        tools: [
+          genericInputTool(id: toolId, source: const SourceDto.userInput()),
+        ],
+        snapshot: const LayoutSnapshotDto(
+          boardKey: 'dev',
+          boardCols: 6,
+          placements: [
+            PlacementDto(
+              toolId: toolId,
+              pinId: _shortPinId,
+              x: 0,
+              y: 0,
+              w: 1,
+              h: 1,
+            ),
+          ],
+        ),
+        dispatch: ({pinKey, required toolId, required args}) async =>
+            throw StateError('restoring a result must not dispatch'),
+        persistence: persistence,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  void expectShortInputHeight(Matcher matcher) {
+    expect(tester.getSize(_pin).height, matcher);
+    expect(_field.hitTestable(), findsOneWidget);
+  }
+
+  void expectManualPinHeight() {
+    expect(
+      tester.getSize(row(_manualPinId)).height,
+      closeTo(boardCanvasPinCellHeight, 1e-8),
+    );
+  }
+
+  Future<void> enterInput() async {
+    await tester.tap(_field);
+    await tester.enterText(_field, 'Input');
+    await tester.pump(inlineRunDebounce);
+    await tester.pumpAndSettle();
+  }
+
+  void expectResultFullyVisible() {
+    final scroller = find.descendant(
+      of: row(_shortPinId),
+      matching: find.byType(SingleChildScrollView),
+    );
+    final viewport = tester.getRect(scroller);
+    final value = find.byKey(inlineOutputValueKey('result'));
+    final copy = find.byKey(inlineCopyResultButtonKey);
+    expect(find.text('Converted'), findsOneWidget);
+    for (final control in [_field, value, copy]) {
+      final bounds = tester.getRect(control);
+      expect(bounds.top, greaterThanOrEqualTo(viewport.top));
+      expect(bounds.bottom, lessThanOrEqualTo(viewport.bottom));
+    }
+    expect(copy.hitTestable(), findsOneWidget);
+  }
+
+  void expectFocusedPinRevealed() {
+    expectFocused(_shortPinId);
+    expect(offset, greaterThan(0));
+    expect(
+      tester.getBottomLeft(_pin).dy,
+      lessThanOrEqualTo(tester.getBottomLeft(list).dy),
+    );
+  }
+
+  Future<void> expectStoredGridHeight() async {
+    final edit = ProviderScope.containerOf(
+      tester.element(list),
+      listen: false,
+    ).read(boardEditingProvider.notifier);
+    edit.toggle();
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+    final gridPin = find.byWidgetPredicate(
+      (widget) => widget is Pin && widget.placement.pinId == _shortPinId,
+    );
+    expect(
+      tester.getSize(gridPin).height,
+      BoardGridMetrics.pixelH(2) + PegMountMetrics.inset,
+    );
+    edit.finish();
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   group('BoardCanvas mobile presentation', () {
+    for (final textScale in [1.0, 2.0]) {
+      testWidgets(
+        'should fit a short input and its result in list mode at ${textScale}x text size',
+        (tester) async {
+          final robot = _MobileDensityRobot(tester);
+          await robot.pumpBoard(textScale: textScale);
+          final compactHeight = textScale == 1
+              ? inInclusiveRange(90, 105)
+              : inExclusiveRange(105, boardCanvasPinCellHeight * 2);
+          robot.expectShortInputHeight(compactHeight);
+          robot.expectManualPinHeight();
+
+          await robot.expectStoredGridHeight();
+          robot.expectShortInputHeight(compactHeight);
+          await robot.enterInput();
+
+          robot.expectResultFullyVisible();
+          robot.expectStationaryAt(0);
+        },
+      );
+    }
+
+    testWidgets('should keep a complete restored conversion result compact', (
+      tester,
+    ) async {
+      final robot = _MobileDensityRobot(tester);
+
+      await robot.pumpRestoredConversion(
+        truncated: false,
+        hasInputSnapshot: true,
+      );
+
+      robot.expectShortInputHeight(equals(112));
+    });
+
+    testWidgets('should leave room for a truncated restored result notice', (
+      tester,
+    ) async {
+      final robot = _MobileDensityRobot(tester);
+
+      await robot.pumpRestoredConversion(
+        truncated: true,
+        hasInputSnapshot: true,
+      );
+
+      robot.expectShortInputHeight(equals(148));
+    });
+
+    testWidgets('should reveal the focused pin when its result grows the row', (
+      tester,
+    ) async {
+      final robot = _MobileDensityRobot(tester);
+      await robot.pumpBoard(textScale: 1, height: 190);
+
+      await robot.enterInput();
+
+      robot.expectFocusedPinRevealed();
+      robot.expectResultFullyVisible();
+    });
+
     testWidgets('renders pins as full-width rows without desktop drag chrome', (
       tester,
     ) async {
@@ -386,16 +650,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const Key('board-canvas-mobile-edit-button')),
-      );
+      final edit = ProviderScope.containerOf(
+        tester.element(find.byKey(boardCanvasMobileListKey)),
+        listen: false,
+      ).read(boardEditingProvider.notifier);
+      edit.toggle();
       await tester.pumpAndSettle();
       expect(find.byKey(boardCanvasMobileListKey), findsNothing);
       expect(find.byKey(boardCanvasHorizontalScrollbarKey), findsOneWidget);
 
-      await tester.tap(
-        find.byKey(const Key('board-canvas-mobile-list-button')),
-      );
+      edit.finish();
       await tester.pumpAndSettle();
       expect(find.byKey(boardCanvasMobileListKey), findsOneWidget);
     });

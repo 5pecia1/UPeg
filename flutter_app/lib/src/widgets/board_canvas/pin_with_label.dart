@@ -22,6 +22,8 @@ import 'package:upeg/src/rust/api/capability.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/app_state.dart';
+import 'package:upeg/src/state/board_edit_mode.dart';
+import 'package:upeg/src/state/pin_provider.dart' show PinKey;
 import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/state/embed_resolver_provider.dart';
 import 'package:upeg/src/state/external_readiness_provider.dart';
@@ -104,6 +106,9 @@ class BoardPinFocusNode extends FocusNode {
 ///     originates ONLY from the injected move handle so the live body
 ///     (webview / text field) keeps receiving taps/scrolls untouched.
 class PinWithLabel extends ConsumerStatefulWidget {
+  static bool hasMountedEditor(ScrollController viewport, PinKey pin) =>
+      _PinnedEditorKey(viewport, pin).currentContext != null;
+
   const PinWithLabel({
     required this.placement,
     required this.boardKey,
@@ -117,7 +122,10 @@ class PinWithLabel extends ConsumerStatefulWidget {
     this.onDragStarted,
     this.highlightKey,
     this.verticalScrollController,
+    this.cellWidth = BoardGridMetrics.cellWidth,
     this.compact = false,
+    this.enableArrangement = true,
+    this.dragging = false,
     super.key,
   });
 
@@ -127,6 +135,7 @@ class PinWithLabel extends ConsumerStatefulWidget {
   /// Board column count — bounds the drop-target highlight so it never
   /// renders for a pointer that has wandered past the last column.
   final int columns;
+  final double cellWidth;
 
   final PinTapCallback onTap;
   final PinTapCallback? onEditColor;
@@ -157,9 +166,28 @@ class PinWithLabel extends ConsumerStatefulWidget {
   /// desktop pin, but deliberately do not expose desktop-only move/resize
   /// gestures. The persisted placement is still passed through unchanged.
   final bool compact;
+  final bool enableArrangement;
+  final bool dragging;
 
   @override
   ConsumerState<PinWithLabel> createState() => _PinWithLabelState();
+}
+
+/// The grid and reading views share a vertical viewport controller. Keep
+/// a mounted editor attached to its pin while the surrounding tree changes.
+final class _PinnedEditorKey extends GlobalKey {
+  const _PinnedEditorKey(this.viewport, this.pin) : super.constructor();
+
+  final Object viewport;
+  final PinKey pin;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PinnedEditorKey &&
+      identical(viewport, other.viewport) &&
+      pin == other.pin;
+  @override
+  int get hashCode => Object.hash(identityHashCode(viewport), pin);
 }
 
 class _PinWithLabelState extends ConsumerState<PinWithLabel> {
@@ -167,6 +195,8 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     PinId.parse(widget.placement.pinId),
     ToolId.parse(widget.placement.toolId),
   );
+
+  bool _hovered = false;
 
   PlacementDto get placement => widget.placement;
   BoardKey get boardKey => widget.boardKey;
@@ -191,6 +221,9 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
         ? null
         : ref.watch(externalReadinessProvider(readinessTarget));
     final focused = ref.watch(focusedPinProvider) == pinKey.$2;
+    final canArrange = widget.enableArrangement && !widget.compact;
+    final editing = canArrange && ref.watch(boardEditingProvider);
+    final showResize = editing || focused || _hovered;
     // Zero-input Inline/Function tools are candidates too: `GenericInlinePinBody`
     // renders a bare Run affordance when a tool declares no input fields, so
     // the input-field count no longer gates eligibility for the inline body.
@@ -301,13 +334,22 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
         final resolveEmbed = ref.read(resolveEmbedFnProvider);
         final resolution = resolveEmbed(toolId: toolId, args: ToolArgs.empty);
         if (resolution != null) {
+          final editorKey = _PinnedEditorKey(
+            widget.verticalScrollController ?? widget.gridKey,
+            pinKey,
+          );
           bodyOverride = switch (tool.pinKind) {
             PinKindDto.embed => WebViewPanel(
+              key: editorKey,
               resolution: resolution,
               transformToolsEmbed: tool.id == 'embed.transform_tools',
+              boardTile: true,
+              deferWebLoad:
+                  boardKey.value == 'dev' && tool.id == 'embed.transform_tools',
               userAgent: kMobileUserAgent,
             ),
             PinKindDto.controlledEmbed => ControlledEmbedTile(
+              key: editorKey,
               tool: tool,
               resolution: resolution,
               pinKey: pinKey,
@@ -327,7 +369,11 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
         // no fields means a bare Run affordance) — no per-tool template.
         // Gated off for wasm-unsupported tools so the
         // honest capability notice / attach routing below still applies.
-        bodyOverride = GenericInlinePinBody(tool: tool, pinKey: pinKey);
+        bodyOverride = GenericInlinePinBody(
+          tool: tool,
+          pinKey: pinKey,
+          compactBoard: widget.compact,
+        );
         bodyOwnsGesture = true;
         inlineTapOpensModal = true;
       }
@@ -408,56 +454,75 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     }
     final payload = PinDragPayload(pinKey: pinKey, toolId: toolId);
 
+    final label = tool == null
+        ? null
+        : toolMetadata(ref, tool, key: 'label', fallback: tool.label);
+    final description = tool == null
+        ? null
+        : toolMetadata(
+            ref,
+            tool,
+            key: 'description',
+            fallback: tool.description,
+          );
+    final kind = tool == null ? null : UpegPinKind.fromDto(tool.pinKind);
+    final outputFields = tool == null
+        ? const <OutputFieldDto>[]
+        : localizedOutputFields(ref, tool, tool.outputFields);
+
     // A cheap, text-body copy of the pin used as the translucent drag
     // feedback. Built without the live body so an embed pin never mounts a
     // second webview while dragging.
     final feedbackPin = Pin(
       placement: placement,
-      toolLabel: tool == null
-          ? null
-          : toolMetadata(ref, tool, key: 'label', fallback: tool.label),
-      toolDescription: tool?.description,
+      toolLabel: label,
+      toolDescription: description,
       toolkit: tool?.toolkit,
-      pinKind: tool == null ? null : UpegPinKind.fromDto(tool.pinKind),
-      outputFields: tool == null
-          ? const <OutputFieldDto>[]
-          : localizedOutputFields(ref, tool, tool.outputFields),
+      pinKind: kind,
+      outputFields: outputFields,
       outputResult: outputResult,
       restoredAt: restoredAt,
       outputTruncated: outputTruncated,
       stale: stale,
       focused: focused,
-      showMoveHandle: !widget.compact,
-      allowResize: !widget.compact,
+      showMoveHandle: canArrange,
+      reserveMountSpace: !widget.compact,
+      allowResize: canArrange,
       pinColorOverride: placement.color,
     );
 
     final pin = Pin(
       placement: placement,
-      toolLabel: tool == null
-          ? null
-          : toolMetadata(ref, tool, key: 'label', fallback: tool.label),
-      toolDescription: tool?.description,
+      toolLabel: label,
+      toolDescription: description,
       toolkit: tool?.toolkit,
-      pinKind: tool == null ? null : UpegPinKind.fromDto(tool.pinKind),
-      outputFields: tool == null
-          ? const <OutputFieldDto>[]
-          : localizedOutputFields(ref, tool, tool.outputFields),
+      pinKind: kind,
+      outputFields: outputFields,
       outputResult: outputResult,
       restoredAt: restoredAt,
       outputTruncated: outputTruncated,
       stale: stale,
       running: ref.watch(pinIsRunningProvider(pinKey)),
       focused: focused,
-      showMoveHandle: !widget.compact,
-      allowResize: !widget.compact,
+      showMoveHandle: canArrange,
+      reserveMountSpace: !widget.compact,
+      allowResize: canArrange,
+      fixedMount: !canArrange,
       // Gesture-owning bodies drag only from the injected handle; the pin
       // surface itself stays a plain click target so the webview/text
       // field keeps its pointer events.
-      moveHandle: !widget.compact && bodyOwnsGesture
-          ? _buildDragHandle(payload, feedbackPin, tokens)
+      moveHandle: canArrange && bodyOwnsGesture
+          ? _buildDragHandle(
+              payload,
+              feedbackPin,
+              tokens,
+              face: tokens
+                  .forTool(tool?.toolkit ?? '', placement.toolId)
+                  .surface,
+              active: showResize,
+            )
           : null,
-      cursor: widget.compact
+      cursor: !canArrange
           ? SystemMouseCursors.click
           : bodyOwnsGesture
           ? SystemMouseCursors.click
@@ -476,14 +541,16 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     );
 
     final Widget interactive;
-    if (widget.compact) {
-      // Mobile cards are a vertically scrollable reading/execution list.
-      // Keep live body gestures intact, but leave move/resize to desktop.
+    if (!canArrange) {
+      // Reading modes leave all pointer events to the live card.
       interactive = pin;
     } else if (bodyOwnsGesture) {
-      // Embed/memo pin: the pin body is NOT a drag source; only the
-      // handle (built above) is. Use the pin as-is.
-      interactive = pin;
+      // Lift the tool off its old socket without disposing the editor or
+      // mounting another web view.
+      interactive = IgnorePointer(
+        ignoring: widget.dragging,
+        child: Opacity(opacity: widget.dragging ? 0 : 1, child: pin),
+      );
     } else {
       // Plain pin: the whole surface is the drag source.
       interactive = Draggable<PinDragPayload>(
@@ -496,11 +563,8 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
         onDragCompleted: widget.onDragFinished,
         onDraggableCanceled: (_, _) => widget.onDragFinished(),
         onDragUpdate: _onDragUpdate,
-        feedback: _dragFeedback(pin),
-        // Replace the source slot with a hit-test-pass-through placeholder
-        // while dragging so the DragTarget cells underneath receive the
-        // hover/drop events. A translucent overlay would absorb the hit
-        // test and silently swallow the drop.
+        feedback: _dragFeedback(feedbackPin),
+        // Leave the source slot visible beneath the drag feedback.
         childWhenDragging: const SizedBox.expand(),
         child: pin,
       );
@@ -527,7 +591,7 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
         ),
       );
     };
-    return Focus(
+    final focusedPin = Focus(
       focusNode: _focusNode,
       skipTraversal: true,
       includeSemantics: false,
@@ -559,21 +623,31 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
                   compact: true,
                 ),
               ),
-            if (!widget.compact)
+            if (canArrange && !widget.dragging)
               Positioned(
                 right: resizeHandleInset,
                 bottom: resizeHandleInset,
-                child: ResizeHandle(
-                  placement: placement,
-                  boardKey: boardKey,
-                  maxCols: columns,
-                  manifestCols: manifest.cols,
-                  manifestRows: manifest.rows,
+                child: Opacity(
+                  opacity: showResize ? 1 : 0,
+                  child: ResizeHandle(
+                    placement: placement,
+                    boardKey: boardKey,
+                    maxCols: columns,
+                    cellWidth: widget.cellWidth,
+                    manifestCols: manifest.cols,
+                    manifestRows: manifest.rows,
+                  ),
                 ),
               ),
           ],
         ),
       ),
+    );
+    if (!canArrange) return focusedPin;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: focusedPin,
     );
   }
 
@@ -583,16 +657,29 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
   Widget _buildDragHandle(
     PinDragPayload payload,
     Widget feedbackPin,
-    UpegTokens tokens,
-  ) {
+    UpegTokens tokens, {
+    required Color face,
+    required bool active,
+  }) {
     return Draggable<PinDragPayload>(
       data: payload,
+      // The source is only the handle, while feedback spans the whole pin.
+      // Anchor the feedback to the pointer's position within that pin.
+      dragAnchorStrategy: (draggable, dragContext, position) {
+        final pinBox = context.findRenderObject() as RenderBox;
+        return pinBox.globalToLocal(position);
+      },
       onDragStarted: widget.onDragStarted,
       onDragCompleted: widget.onDragFinished,
       onDraggableCanceled: (_, _) => widget.onDragFinished(),
       onDragUpdate: _onDragUpdate,
       feedback: _dragFeedback(feedbackPin),
-      child: PinMoveHandle(tokens: tokens),
+      child: PinMoveHandle(
+        tokens: tokens,
+        capColor: parsePinColor(placement.color),
+        face: face,
+        active: active,
+      ),
     );
   }
 
@@ -601,10 +688,11 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
   /// provide its own finite size (Pin chrome uses Expanded inside Column).
   Widget _dragFeedback(Widget child) {
     return Material(
+      key: const Key('board-canvas-drag-feedback'),
       color: Colors.transparent,
       child: SizedBox(
-        width: BoardGridMetrics.pixelW(placement.w),
-        height: BoardGridMetrics.pixelH(placement.h),
+        width: BoardGridMetrics.pixelW(placement.w, width: widget.cellWidth),
+        height: BoardGridMetrics.pixelH(placement.h) + PegMountMetrics.inset,
         child: Opacity(opacity: _dragFeedbackOpacity, child: child),
       ),
     );
@@ -619,13 +707,13 @@ class _PinWithLabelState extends ConsumerState<PinWithLabel> {
     // is not aligned to the screen origin).
     final local = box.globalToLocal(details.globalPosition);
     final localX = local.dx;
-    final localY = local.dy;
+    final localY = local.dy - PegMountMetrics.inset;
     final cellH = BoardGridMetrics.cellHeight;
     final gap = BoardGridMetrics.gap;
     final rowSize = cellH + gap;
-    final colSize = BoardGridMetrics.cellWidth + gap;
-    final pointerRow = (localY / rowSize).floor();
-    final pointerCol = (localX / colSize).floor();
+    final colSize = widget.cellWidth + gap;
+    final pointerRow = ((localY + gap / 2) / rowSize).floor();
+    final pointerCol = ((localX + gap / 2) / colSize).floor();
     // Expand pointer-leading: request rows ahead of the cursor so
     // drop targets exist before the pointer arrives, eliminating
     // the "step back, expand, step back, expand" pattern.

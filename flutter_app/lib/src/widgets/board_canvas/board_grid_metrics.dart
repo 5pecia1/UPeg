@@ -7,17 +7,25 @@
 /// rects within the same surface.
 library;
 
+import 'dart:ui' show Offset, Size;
+
 import 'package:flutter/foundation.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 
-/// Lift height for `PinWithLabel`. A 1-unit cell is taller than the
-/// canonical column width (`pinCellWidth=168`) because pin chrome
-/// (header + body + footer + 18px description line-clamp) stacks to
-/// ~150 px at the smallest dot count.
 @visibleForTesting
-const double boardCanvasPinCellHeight = 150.0;
+const double boardCanvasPinCellHeight = 181;
+
+abstract final class PegMountMetrics {
+  static const double width = 38;
+  static const double height = 32;
+  static const double inset = 16;
+  static const double top = -inset;
+  static const double dotY = 14;
+
+  static Offset anchor(Size size) => Offset(size.width / 2, top + dotY);
+}
 
 /// Number of empty rows kept below the currently hovered drag row.
 const int dragExpansionBufferRows = 2;
@@ -32,14 +40,31 @@ abstract final class BoardGridMetrics {
   static const double cellWidth = UpegSizing.pinCellWidth;
   static const double cellHeight = boardCanvasPinCellHeight;
 
-  static double pixelX(int col) => col * (cellWidth + gap);
+  // Let a six-column board fit at ordinary desktop widths. Keep the full
+  // cell width when the window needs horizontal scrolling anyway.
+  static double fitCellWidth(double viewportWidth, int columns) {
+    final width = fillCellWidth(viewportWidth, columns);
+    const minWidth = 170.0;
+    return width >= minWidth ? width.clamp(minWidth, cellWidth) : cellWidth;
+  }
+
+  static double fillCellWidth(double viewportWidth, int columns) =>
+      (viewportWidth - 2 * UpegSizing.pegboardPadding - (columns - 1) * gap) /
+      columns;
+
+  static double pixelX(int col, {double width = cellWidth}) =>
+      col * (width + gap);
   static double pixelY(int row) => row * (cellHeight + gap);
+
+  /// The stack includes the first row's protruding, interactive mount.
+  static double gridY(int row) => PegMountMetrics.inset + pixelY(row);
 
   /// Pixel size of a pin spanning [span] cells, including the gaps that sit
   /// between the cells it covers. Single source for the rendered pin size so
   /// the board layer and the drag-feedback copy can never drift apart.
-  static double pixelW(int span) => cellWidth * span + gap * (span - 1);
-  static double pixelH(int span) => cellHeight * span + gap * (span - 1);
+  static double pixelW(int span, {double width = cellWidth}) =>
+      spanPixels(span, width);
+  static double pixelH(int span) => spanPixels(span, cellHeight);
 
   /// Pixel extent of [cells] consecutive slots of [cellSize], gaps included.
   static double spanPixels(int cells, double cellSize) =>

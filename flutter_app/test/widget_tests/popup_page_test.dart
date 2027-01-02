@@ -19,7 +19,62 @@ import 'package:upeg/src/widgets/popup_board_tabs.dart';
 import '../test_helpers/i18n_test_catalog.dart';
 import '../test_helpers/popup_page_harness.dart';
 
+class _LargeTextPopupRobot {
+  _LargeTextPopupRobot(this.tester);
+  final WidgetTester tester;
+
+  Future<void> open() async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 500);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      popupPageHarness(
+        hits: [
+          for (var i = 0; i < 12; i++)
+            paletteHit(
+              'sample.tool_$i',
+              'Transform.tools embed',
+              description: 'Convert JSON to TypeScript types in the browser.',
+            ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> moveToLastRow() async {
+    for (var i = 0; i < 5; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+    }
+  }
+
+  void expectVisible(int index) {
+    final cell = tester.getRect(
+      find.byKey(ValueKey('popup-hit-sample.tool_$index')),
+    );
+    final viewport = tester.getRect(find.byType(GridView));
+    expect(cell.top, greaterThanOrEqualTo(viewport.top));
+    expect(cell.bottom, lessThanOrEqualTo(viewport.bottom + 0.01));
+    expect(tester.takeException(), isNull);
+  }
+}
+
 void main() {
+  testWidgets(
+    'should keep the selected launcher result visible at large text sizes',
+    (tester) async {
+      final popup = _LargeTextPopupRobot(tester);
+      await popup.open();
+      popup.expectVisible(0);
+      await popup.moveToLastRow();
+      popup.expectVisible(10);
+    },
+  );
+
   group('PopupPage', () {
     testWidgets('launcher menu is keyboard accessible and retains search', (
       tester,

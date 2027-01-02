@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -136,6 +137,76 @@ void main() {
 
   group('BoardTabs', () {
     testWidgets(
+      'should keep board preview anchors in the native accessibility tree',
+      (tester) async {
+        const boards = [
+          BoardDto(key: 'dev', title: 'Dev'),
+          BoardDto(key: 'trading', title: 'Trading'),
+          BoardDto(key: 'personal', title: 'Personal'),
+        ];
+        final container = _container(boards);
+        addTearDown(container.dispose);
+        await tester.pumpWidget(_harness(boards: boards, container: container));
+        await tester.pumpAndSettle();
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpAndSettle();
+
+          // Flutter sends traversal parents to the native bridge even when their
+          // parent would normally collapse them out of the accessibility tree.
+          final detached = <int>[];
+          bool visit(SemanticsNode node) {
+            if (node.isMergedIntoParent &&
+                node.traversalParentIdentifier != null) {
+              detached.add(node.id);
+            }
+            node.visitChildren(visit);
+            return true;
+          }
+
+          visit(tester.getSemantics(find.byType(BoardTabs)));
+          expect(detached, isEmpty);
+          expect(find.bySemanticsLabel('Trading'), findsOneWidget);
+        } finally {
+          handle.dispose();
+        }
+      },
+      semanticsEnabled: false,
+    );
+
+    for (final (locale, expected) in [
+      (LocaleDto.en, 'Search tools and pins'),
+      (LocaleDto.ko, '도구와 핀 검색'),
+    ]) {
+      testWidgets(
+        'should name the search button consistently in ${locale.name}',
+        (tester) async {
+          const boards = [BoardDto(key: 'dev', title: 'Dev')];
+          final container = _container(boards, locale: locale);
+          addTearDown(container.dispose);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            _harness(boards: boards, container: container),
+          );
+          for (final width in [1280.0, 390.0, 320.0]) {
+            tester.view.physicalSize = Size(width, 678);
+            await tester.pumpAndSettle();
+            final search = find.bySemanticsLabel(expected);
+            expect(search, findsOneWidget);
+            expect(
+              tester
+                  .getSemantics(search)
+                  .getSemanticsData()
+                  .hasAction(SemanticsAction.tap),
+              isTrue,
+            );
+          }
+        },
+      );
+    }
+
+    testWidgets(
       'should open details for the menu board even if selection clears while the menu is open',
       (tester) async {
         const boards = [BoardDto(key: 'dev', title: 'Dev')];
@@ -259,8 +330,8 @@ void main() {
       // EN catalog: 'search ' (trailing space). KO catalog: '검색 '.
       expect(find.text('search'), findsNothing);
       expect(find.textContaining('검색'), findsOneWidget);
-      expect(find.text('설정'), findsOneWidget);
-      expect(find.text('+ 보드'), findsOneWidget);
+      expect(find.byTooltip('설정'), findsOneWidget);
+      expect(find.byTooltip('새 보드'), findsOneWidget);
       expect(find.byKey(const Key('open-palette-btn')), findsOneWidget);
       expect(find.byKey(const Key('open-tool-directory-btn')), findsOneWidget);
     });
@@ -297,12 +368,10 @@ void main() {
         await tester.pumpWidget(_harness(boards: boards));
         await tester.pumpAndSettle();
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.f10);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.pumpAndSettle();
+        final robot = BoardKeyboardRobot(tester);
+        await robot.tabToControl(const ValueKey('board-tab-dev'));
+        robot.expectControlFocus(const ValueKey('board-tab-dev'));
+        await robot.chord(LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f10);
 
         expect(find.byKey(const Key('board-menu-rename-dev')), findsOneWidget);
         expect(find.byKey(const Key('board-menu-delete-dev')), findsOneWidget);

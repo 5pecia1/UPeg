@@ -12,7 +12,8 @@ mkdir -p "$SRC/flutter_app/fonts" "$SRC/flutter_app/rust_builder/cargokit" \
   "$SRC/flutter_app/build/windows/x64/runner/Release" \
   "$WORK/bin" "$WORK/packages/windows"
 for path in LICENSE NOTICE flutter_app/fonts/OFL-D2Coding.txt \
-  flutter_app/fonts/OFL-JetBrainsMono.txt vendor/pdf-inspector/LICENSE \
+  flutter_app/fonts/OFL-JetBrainsMono.txt flutter_app/fonts/OFL-SUIT.txt \
+  vendor/pdf-inspector/LICENSE \
   vendor/zxcvbn/LICENSE vendor/heic-rs/LICENSE-MIT vendor/heic-rs/LICENSE-APACHE \
   vendor/heic-rs/NOTICE vendor/wasmtime-internal-cache/LICENSE \
   flutter_app/rust_builder/cargokit/LICENSE; do

@@ -12,14 +12,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/features/memos/memos_provider.dart';
+import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/state/pin_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 
 /// Widget key for the notepad's text field — lets tests target the memo
 /// editor without depending on the tool id.
 const Key memoPinFieldKey = Key('memo-pin-field');
-
-const String memoPinHintText = 'scratch memo…';
 
 class MemoPinBody extends ConsumerStatefulWidget {
   const MemoPinBody({required this.pinKey, super.key});
@@ -69,35 +68,57 @@ class _MemoPinBodyState extends ConsumerState<MemoPinBody> {
     );
     _syncController(activeKey, body);
 
+    final lineHeight = MediaQuery.textScalerOf(context).scale(14) * (31 / 14);
     return Padding(
-      padding: UpegSizing.pinBodyPadding,
-      child: TextField(
-        key: memoPinFieldKey,
-        controller: _controller,
-        maxLines: null,
-        expands: true,
-        textAlignVertical: TextAlignVertical.top,
-        onChanged: (value) =>
-            ref.read(memosProvider.notifier).updateBody(activeKey, value),
-        style: TextStyle(
-          fontFamily: upegMonoFontFamily,
-          fontFamilyFallback: upegMonoFontFamilyFallback,
-          fontSize: 11,
-          color: tokens.fg,
-          height: 1.35,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          border: InputBorder.none,
-          hintText: memoPinHintText,
-          hintStyle: TextStyle(
-            fontFamily: upegMonoFontFamily,
-            fontFamilyFallback: upegMonoFontFamilyFallback,
-            fontSize: 11,
-            color: tokens.fg4,
+      padding: const EdgeInsets.fromLTRB(
+        UpegSizing.pinInset,
+        8,
+        UpegSizing.pinInset,
+        12,
+      ),
+      child: CustomPaint(
+        painter: _MemoRules(color: tokens.noteLine, step: lineHeight),
+        child: TextField(
+          key: memoPinFieldKey,
+          controller: _controller,
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          onChanged: (value) =>
+              ref.read(memosProvider.notifier).updateBody(activeKey, value),
+          style: TextStyle(fontSize: 14, color: tokens.fg, height: 31 / 14),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.zero,
+            border: InputBorder.none,
+            hintText: t(ref, 'workspace.memo'),
+            hintStyle: TextStyle(
+              fontSize: 14,
+              color: tokens.fg3,
+              height: 31 / 14,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _MemoRules extends CustomPainter {
+  const _MemoRules({required this.color, required this.step});
+  final Color color;
+  final double step;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rule = Paint()..color = color;
+    if (step <= 0) return;
+    for (double y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), rule);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MemoRules oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.step != step;
 }

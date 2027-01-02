@@ -9,6 +9,15 @@ import 'package:flutter/material.dart';
 
 import 'package:upeg/src/theme/upeg_theme.dart';
 
+/// Use direct action labels on phone-sized viewports and mobile platforms.
+bool expandedModalUsesTouchActions(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return MediaQuery.sizeOf(context).width < 600 ||
+      platform == TargetPlatform.android ||
+      platform == TargetPlatform.iOS ||
+      platform == TargetPlatform.fuchsia;
+}
+
 class ExpandedModalPrimaryButton extends StatelessWidget {
   const ExpandedModalPrimaryButton({
     required this.label,
@@ -16,6 +25,7 @@ class ExpandedModalPrimaryButton extends StatelessWidget {
     this.trailingHint,
     this.enabled = true,
     this.loading = false,
+    this.emphasized = true,
     super.key,
   });
 
@@ -30,27 +40,27 @@ class ExpandedModalPrimaryButton extends StatelessWidget {
   /// True while the tool is dispatching — shows an inline spinner so the
   /// user gets in-flight feedback instead of a frozen button.
   final bool loading;
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.upeg;
-    final tintedBg = enabled
-        ? tokens.accent
-        : tokens.accent.withValues(alpha: 0.4);
+    final ink = emphasized ? tokens.onAccent : tokens.activeFg;
+    final foreground = enabled ? ink : tokens.fg3;
     return FilledButton(
       onPressed: enabled ? onPressed : null,
       style:
           FilledButton.styleFrom(
-            backgroundColor: tintedBg,
-            disabledBackgroundColor: tintedBg,
-            foregroundColor: tokens.onAccent,
-            disabledForegroundColor: tokens.onAccent,
+            backgroundColor: emphasized ? tokens.accent : tokens.activeBg,
+            disabledBackgroundColor: tokens.bg2,
+            foregroundColor: ink,
+            disabledForegroundColor: tokens.fg3,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            minimumSize: Size.zero,
+            minimumSize: const Size(100, 44),
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(UpegSizing.radius1),
+              borderRadius: BorderRadius.circular(UpegSizing.radius2),
             ),
           ).copyWith(
             side: WidgetStateProperty.resolveWith(
@@ -72,19 +82,22 @@ class ExpandedModalPrimaryButton extends StatelessWidget {
               height: 12,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(tokens.onAccent),
+                valueColor: AlwaysStoppedAnimation<Color>(foreground),
               ),
             ),
             const SizedBox(width: 8),
+          ] else ...[
+            Icon(Icons.play_arrow_rounded, size: 20, color: foreground),
+            const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: upegMonoFontFamily,
-              fontFamilyFallback: upegMonoFontFamilyFallback,
-              fontSize: 12,
-              color: tokens.onAccent,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                color: foreground,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           if (trailingHint != null) ...[
@@ -94,8 +107,8 @@ class ExpandedModalPrimaryButton extends StatelessWidget {
               style: TextStyle(
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
-                fontSize: 10,
-                color: tokens.onAccent,
+                fontSize: 12,
+                color: foreground,
               ),
             ),
           ],

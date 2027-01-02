@@ -34,6 +34,68 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
+  test('input outlines stand out against both sides of a field', () {
+    for (final brightness in Brightness.values) {
+      final theme = UpegTheme.forAccent(Accent.green, brightness: brightness);
+      final tokens = theme.extension<UpegTokens>()!;
+      expect(
+        theme.inputDecorationTheme.border?.borderSide.color,
+        tokens.fieldOutline,
+      );
+      for (final backdrop in [
+        tokens.surface,
+        tokens.surface2,
+        tokens.bg,
+        tokens.bg2,
+      ]) {
+        expect(
+          _contrast(tokens.fieldOutline, backdrop),
+          greaterThanOrEqualTo(UpegTokens.minNonTextContrast),
+          reason: '$brightness field edge on $backdrop',
+        );
+      }
+    }
+    expect(
+      UpegTokens.light.lerp(UpegTokens.dark, 1).fieldOutline,
+      UpegTokens.dark.fieldOutline,
+    );
+  });
+
+  test('text and focus states are readable on the surfaces that use them', () {
+    for (final brightness in Brightness.values) {
+      for (final accent in Accent.values) {
+        final t = UpegTheme.forAccent(
+          accent,
+          brightness: brightness,
+        ).extension<UpegTokens>()!;
+        for (final surface in [t.surface, t.surface2, t.bg, t.bg2]) {
+          for (final ink in [t.fg, t.fg2, t.fg3, t.warn, t.accent]) {
+            expect(
+              _contrast(ink, surface),
+              greaterThanOrEqualTo(UpegTokens.minAaContrast),
+              reason: '$brightness/$accent text $ink on $surface',
+            );
+          }
+        }
+      }
+    }
+    for (final surface in [
+      UpegTokens.navigation,
+      UpegTokens.navigationActive,
+    ]) {
+      for (final ink in [
+        UpegTokens.navigationMuted,
+        UpegTokens.onNavigation,
+        UpegTokens.navigationHighlight,
+      ]) {
+        expect(
+          _contrast(ink, surface),
+          greaterThanOrEqualTo(UpegTokens.minAaContrast),
+        );
+      }
+    }
+  });
+
   group('UpegPinKind.tryParse', () {
     test('UpegPinKind_parses_regardless_of_case', () {
       expect(UpegPinKind.tryParse('Inline'), UpegPinKind.inline);

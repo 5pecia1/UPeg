@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/pegboard.dart' as rust;
+import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
+import 'package:upeg/src/state/locale_provider.dart';
 import 'package:upeg/src/rust/api/tools.dart' as rust;
 import 'package:upeg/src/rust/api/tools/file_input_policy.dart' as rust;
 import 'package:upeg/src/rust/api/tools/input_field.dart' as rust;
@@ -54,10 +56,18 @@ rust.ToolDto _tool({
       : const <rust.InputFieldDto>[],
 );
 
-Future<void> _pumpBody(WidgetTester tester, rust.ToolDto tool) async {
+Future<void> _pumpBody(
+  WidgetTester tester,
+  rust.ToolDto tool, {
+  LocaleDto locale = LocaleDto.en,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [...i18nTestOverrides, ...pinPersistenceTestOverrides],
+      overrides: [
+        ...i18nTestOverrides,
+        ...pinPersistenceTestOverrides,
+        localeProvider.overrideWithValue(locale),
+      ],
       child: MaterialApp(
         theme: UpegTheme.darkTheme(),
         home: Scaffold(
@@ -87,14 +97,30 @@ void main() {
       try {
         await _pumpBody(tester, _tool());
 
-        expect(find.text(inlineUserInputSourceHint), findsNothing);
-        expect(_announced(tester, 'text'), inlineUserInputSourceHint);
-        expect(_announced(tester, 'other'), inlineUserInputSourceHint);
+        expect(find.text('runs on input'), findsNothing);
+        expect(_announced(tester, 'text'), 'runs on input');
+        expect(_announced(tester, 'other'), 'runs on input');
       } finally {
         semantics.dispose();
       }
     },
   );
+
+  testWidgets('source hints use the selected Korean locale', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await _pumpBody(tester, _tool(), locale: LocaleDto.ko);
+      expect(_announced(tester, 'text'), '입력하면 실행');
+      await _pumpBody(
+        tester,
+        _tool(source: rust.SourceDto.timer(intervalMs: BigInt.from(250))),
+        locale: LocaleDto.ko,
+      );
+      expect(find.text('250 ms마다 새로고침'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
 
   testWidgets('the_placeholder_names_what_to_enter_instead_of_the_key', (
     tester,
@@ -102,6 +128,30 @@ void main() {
     await _pumpBody(tester, _tool());
 
     expect(drawnPlaceholder(tester, 'text'), '$_description *');
+  });
+
+  testWidgets('compact input uses a filled surface and a focus outline', (
+    tester,
+  ) async {
+    await _pumpBody(tester, _tool());
+
+    final field = tester.widget<TextField>(
+      find
+          .descendant(
+            of: find.byKey(const Key('field-text')),
+            matching: find.byType(TextField),
+          )
+          .first,
+    );
+    expect(field.decoration?.filled, isTrue);
+    expect(field.decoration?.enabledBorder, isA<OutlineInputBorder>());
+    expect(field.decoration?.fillColor, UpegTokens.dark.surface2);
+    expect(field.decoration?.enabledBorder?.borderSide, BorderSide.none);
+    expect(field.decoration?.focusedBorder, isA<OutlineInputBorder>());
+    expect(
+      field.decoration?.focusedBorder?.borderSide.color,
+      UpegTokens.dark.accent,
+    );
   });
 
   testWidgets('a_long_placeholder_keeps_its_required_marker_inside_the_field', (
@@ -142,7 +192,7 @@ void main() {
     try {
       await _pumpBody(tester, _tool(requiresApproval: true));
 
-      expect(find.text(inlineUserInputSourceHint), findsNothing);
+      expect(find.text('runs on input'), findsNothing);
       expect(_announced(tester, 'text'), isEmpty);
     } finally {
       semantics.dispose();
@@ -160,7 +210,7 @@ void main() {
         _tool(source: rust.SourceDto.timer(intervalMs: interval)),
       );
 
-      expect(find.text(inlineTimerSourceHint(interval)), findsOneWidget);
+      expect(find.text('refreshes every $interval ms'), findsOneWidget);
       expect(_announced(tester, 'text'), isEmpty);
     } finally {
       semantics.dispose();
@@ -174,7 +224,7 @@ void main() {
     try {
       await _pumpBody(tester, _tool(source: const rust.SourceDto.static_()));
 
-      expect(find.text(inlineStaticSourceHint), findsOneWidget);
+      expect(find.text('static input'), findsOneWidget);
       expect(_announced(tester, 'text'), isEmpty);
     } finally {
       semantics.dispose();
@@ -189,8 +239,8 @@ void main() {
       _tool(source: const rust.SourceDto.static_(), withInputs: false),
     );
 
-    expect(find.text(inlineUserInputSourceHint), findsNothing);
-    expect(find.text(inlineStaticSourceHint), findsNothing);
+    expect(find.text('runs on input'), findsNothing);
+    expect(find.text('static input'), findsNothing);
   });
 
   // On the board the pin's own semantics merge what they can: fields without
@@ -258,7 +308,7 @@ void main() {
 
           expect(nodes.map((node) => node.id).toSet(), hasLength(nodes.length));
           for (final node in nodes) {
-            expect(node.hint, inlineUserInputSourceHint);
+            expect(node.hint, 'runs on input');
           }
         } finally {
           semantics.dispose();

@@ -19,8 +19,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/pages/expanded_modal_page.dart';
 import 'package:upeg/src/rust/api/tools.dart';
+import 'package:upeg/src/rust/api/pegboard.dart' show BoardDto;
 import 'package:upeg/src/rust/api/tools/input_field.dart';
 import 'package:upeg/src/state/current_board_provider.dart';
+import 'package:upeg/src/state/boards_provider.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
 import 'package:upeg/src/state/pegboard_mutations_provider.dart';
 import 'package:upeg/src/state/pin_provider.dart';
@@ -78,6 +80,9 @@ Widget _harness({
       ...i18nTestOverrides,
       fakeKeyboardResolverOverride,
       ...pinPersistenceTestOverrides,
+      boardsLoaderProvider.overrideWithValue(
+        () => [BoardDto(key: boardKey, title: 'Development')],
+      ),
       currentBoardKeyProvider.overrideWith(
         () => _SeededCurrentBoardNotifier(boardKey),
       ),
@@ -104,13 +109,82 @@ Widget _harness({
   );
 }
 
+class _PinPriorityRobot {
+  const _PinPriorityRobot(this.tester);
+  final WidgetTester tester;
+
+  Future<void> start() async {
+    await tester.pumpWidget(
+      _harness(
+        pinFn: (_, _) => 'new-pin',
+        tool: fixtureToolDto(
+          id: 'fixture.echo',
+          label: 'Echo',
+          inputFields: const [
+            InputFieldDto(
+              key: 'value',
+              label: 'Text',
+              fieldType: InputFieldType.text(),
+              required_: true,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> enter(String value) async {
+    await tester.enterText(find.byKey(const Key('field-value')), value);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> run() async {
+    await tester.tap(find.byKey(const Key('expanded-modal-run-btn')));
+    await tester.pumpAndSettle();
+  }
+
+  void expectPinPrimary(bool primary) {
+    final button = find.byKey(const Key('expanded-modal-pin-btn'));
+    final accent = tester.element(button).upeg.accent;
+    final pin = tester.widget<TextButton>(button);
+    final run = tester.widget<FilledButton>(
+      find.descendant(
+        of: find.byKey(const Key('expanded-modal-run-btn')),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(pin.style?.backgroundColor?.resolve({}) == accent, primary);
+    expect(run.style?.backgroundColor?.resolve({}) == accent, !primary);
+    expect(tester.takeException(), isNull);
+  }
+}
+
 void main() {
+  testWidgets(
+    'should emphasize pinning only for a successful run of the current inputs',
+    (tester) async {
+      final robot = _PinPriorityRobot(tester);
+      await robot.start();
+      await robot.enter('first');
+      robot.expectPinPrimary(false);
+      await robot.run();
+      robot.expectPinPrimary(true);
+      await robot.enter('other');
+      robot.expectPinPrimary(false);
+    },
+  );
+
   group('ExpandedModalPage + pin (Batch O1, I12)', () {
     testWidgets('ExpandedModalPage_footer_exposes_the_pin_button', (
       tester,
     ) async {
       await tester.pumpWidget(_harness(pinFn: (_, _) => 'pin'));
-      expect(find.widgetWithText(TextButton, 'Add to board'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextButton, 'Pin to Development'),
+        findsOneWidget,
+      );
     });
 
     testWidgets(
@@ -163,11 +237,11 @@ void main() {
       final button = find.byKey(const Key('expanded-modal-pin-btn'));
       await tester.tap(button);
       await tester.pump();
-      expect(find.text('Add as new pin'), findsOneWidget);
+      expect(find.text('Pin a copy to Development'), findsOneWidget);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(calls, 2);
-      expect(find.text('Add as new pin'), findsOneWidget);
+      expect(find.text('Pin a copy to Development'), findsOneWidget);
     });
 
     testWidgets(
@@ -227,7 +301,7 @@ void main() {
 
         completion.complete(PinId.parse('created'));
         await tester.pumpAndSettle();
-        expect(find.text('Add as new pin'), findsOneWidget);
+        expect(find.text('Pin a copy to Development'), findsOneWidget);
         expect(
           tester
               .widget<EditableText>(

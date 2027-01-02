@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -292,8 +293,58 @@ class _UpdateSettingsRobot {
       expect(find.byType(CircularProgressIndicator), findsNothing);
 }
 
+class _CloseSemanticsRobot {
+  _CloseSemanticsRobot(this.tester);
+  final WidgetTester tester;
+
+  Future<void> openAndExpect(String label) async {
+    await tester.tap(find.byKey(const Key('open-settings-btn')));
+    await tester.pumpAndSettle();
+    final close = find.byKey(const Key('settings-close-btn'));
+    final data = tester.getSemantics(close).getSemanticsData();
+    expect(data.label, label);
+    expect(data.tooltip, isEmpty);
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(data.hasAction(SemanticsAction.tap), isTrue);
+    expect(find.bySemanticsLabel(label), findsOneWidget);
+    expect(find.byTooltip(label), findsOneWidget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(close));
+    await tester.pumpAndSettle();
+    expect(find.text(label), findsOneWidget);
+    await mouse.removePointer();
+  }
+}
+
 void main() {
   group('showSettingsOverlay', () {
+    for (final locale in ['En', 'Ko']) {
+      testWidgets(
+        'should expose one labeled close button when locale is $locale',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          try {
+            await tester.pumpWidget(
+              _hostHarness(
+                initial: TweaksDto(
+                  theme: 'Dark',
+                  accent: 'Green',
+                  showHoles: true,
+                  locale: locale,
+                  localHttpHost: false,
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await _CloseSemanticsRobot(
+              tester,
+            ).openAndExpect(locale == 'En' ? 'close' : '닫기');
+          } finally {
+            semantics.dispose();
+          }
+        },
+      );
+    }
     testWidgets(
       'should not open update dialog after settings is closed during check',
       (tester) async {
@@ -563,9 +614,14 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(find.text('SETTINGS'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      final workEnvironment = find.byKey(
+        const Key('settings-work-environment'),
+      );
+      await tester.ensureVisible(workEnvironment);
+      await tester.tap(workEnvironment);
       await tester.pumpAndSettle();
       final path = find.byKey(const Key('project-context-root-input'));
+      await tester.ensureVisible(path);
       await tester.tap(path);
       await tester.enterText(path, '/tmp/a,b');
       expect(tester.widget<TextField>(path).controller?.text, '/tmp/a,b');
@@ -593,7 +649,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+            .widget<IconButton>(find.byKey(const Key('settings-close-btn')))
             .onPressed,
         isNull,
       );
@@ -611,7 +667,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+            .widget<IconButton>(find.byKey(const Key('settings-close-btn')))
             .onPressed,
         isNotNull,
       );
@@ -640,7 +696,7 @@ void main() {
         await tester.pump();
         expect(
           tester
-              .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+              .widget<IconButton>(find.byKey(const Key('settings-close-btn')))
               .onPressed,
           isNotNull,
         );
@@ -671,7 +727,7 @@ void main() {
         await tester.pump();
         expect(
           tester
-              .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+              .widget<IconButton>(find.byKey(const Key('settings-close-btn')))
               .onPressed,
           isNull,
         );
@@ -689,7 +745,7 @@ void main() {
         await tester.pump();
         expect(
           tester
-              .widget<TextButton>(find.byKey(const Key('settings-close-btn')))
+              .widget<IconButton>(find.byKey(const Key('settings-close-btn')))
               .onPressed,
           isNotNull,
         );
@@ -710,6 +766,7 @@ void main() {
 
       expect(find.text('SETTINGS'), findsOneWidget);
       expect(find.byKey(const Key('settings-close-btn')), findsOneWidget);
+      expect(find.byTooltip('close'), findsOneWidget);
     });
 
     // Equivalent coverage migrated from the retired `settings_page_test`
@@ -746,7 +803,7 @@ void main() {
       // KO catalog returns '설정' (Hangul has no case form).
       expect(find.text('SETTINGS'), findsNothing);
       expect(find.text('설정'), findsOneWidget);
-      expect(find.text('닫기'), findsOneWidget);
+      expect(find.byTooltip('닫기'), findsOneWidget);
     });
 
     testWidgets(
@@ -790,9 +847,15 @@ void main() {
       await tester.tap(find.byKey(const Key('open-settings-btn')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      final workEnvironment = find.byKey(
+        const Key('settings-work-environment'),
+      );
+      await tester.ensureVisible(workEnvironment);
+      await tester.tap(workEnvironment);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('project-context-root-input')));
+      final projectPath = find.byKey(const Key('project-context-root-input'));
+      await tester.ensureVisible(projectPath);
+      await tester.tap(projectPath);
       await tester.sendKeyEvent(LogicalKeyboardKey.slash);
       await tester.pumpAndSettle();
 
@@ -812,13 +875,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(FocusManager.instance.primaryFocus, isNot(priorFocus));
       expect(input.controller?.text, '/tmp/project');
-      await tester.ensureVisible(
-        find.byKey(const Key('settings-work-environment')),
-      );
+      await tester.ensureVisible(workEnvironment);
+      await tester.tap(workEnvironment);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settings-work-environment')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      await tester.ensureVisible(workEnvironment);
+      await tester.tap(workEnvironment);
       await tester.pumpAndSettle();
       expect(
         tester
@@ -858,7 +919,11 @@ void main() {
 
       await tester.tap(find.byKey(const Key('open-settings-btn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settings-work-environment')));
+      final workEnvironment = find.byKey(
+        const Key('settings-work-environment'),
+      );
+      await tester.ensureVisible(workEnvironment);
+      await tester.tap(workEnvironment);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('diagnostic-d-2')), findsOneWidget);
     });

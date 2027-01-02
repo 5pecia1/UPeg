@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/keyboard/keyboard_command_resolver.dart';
 import 'package:upeg/src/rust/api/keyboard.dart';
 
@@ -50,19 +51,17 @@ class QuitConfirmDialog extends ConsumerWidget {
       onKeyEvent: (_, event) => _onKeyEvent(context, ref, event),
       child: AlertDialog(
         key: dialogKey,
-        title: const Text('Quit upeg?'),
-        content: const Text(
-          'This closes the desktop app and releases its instance lock.',
-        ),
+        title: Text(t(ref, 'workspace.quit_title')),
+        content: Text(t(ref, 'workspace.quit_body')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(t(ref, 'desktop.tab.remove_cancel')),
           ),
-          TextButton(
+          FilledButton(
             key: confirmButtonKey,
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Quit'),
+            child: Text(t(ref, 'workspace.quit')),
           ),
         ],
       ),

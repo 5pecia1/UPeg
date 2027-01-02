@@ -90,7 +90,7 @@ class SurfaceUnsupportedBody extends ConsumerWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.block_outlined, size: 12, color: tokens.fg4),
+              Icon(Icons.block_outlined, size: 12, color: tokens.fg3),
               const SizedBox(width: 4),
               // Flexible + ellipsis: locale variants of the badge copy
               // differ in width and must squeeze inside the pin body.
@@ -117,7 +117,7 @@ class SurfaceUnsupportedBody extends ConsumerWidget {
                 fontFamily: upegMonoFontFamily,
                 fontFamilyFallback: upegMonoFontFamilyFallback,
                 fontSize: 9.5,
-                color: tokens.fg4,
+                color: tokens.fg3,
                 height: 1.3,
               ),
               maxLines: showAttachHint ? 1 : 2,

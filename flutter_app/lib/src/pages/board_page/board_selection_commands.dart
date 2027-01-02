@@ -10,11 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/pages/board_page/directional_focus.dart';
 import 'package:upeg/src/rust/api/keyboard.dart' show DirectionDto;
-import 'package:upeg/src/rust/api/pegboard.dart' show BoardDto, PlacementDto;
+import 'package:upeg/src/rust/api/pegboard.dart'
+    show BoardDto, LayoutSnapshotDto, PlacementDto;
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/focused_pin_provider.dart';
 import 'package:upeg/src/state/pegboard_mutations_provider.dart';
 import 'package:upeg/src/state/tag_provider.dart';
+import 'package:upeg/src/widgets/board_canvas/board_read_layout.dart';
 
 /// Highest board slot addressable by the number-row shortcuts (`1`..`9`).
 const int maxBoardSlot = 9;
@@ -83,29 +85,43 @@ Future<void> toggleFocusedPin(WidgetRef ref) async {
   await ref.read(pegboardMutationsProvider).remove((boardKey, pinId));
 }
 
-List<PlacementDto> visiblePlacementsForKeyboard(WidgetRef ref) {
+LayoutQuery? _visibleLayoutQuery(WidgetRef ref) {
   final boardKey = ref.read(currentBoardKeyProvider);
-  if (boardKey == null) return const <PlacementDto>[];
-  final selectedTag = ref.read(selectedTagProvider);
-  final snapshot = ref.read(layoutLoaderProvider)(
-    LayoutQuery(boardKey: boardKey, tag: selectedTag),
-  );
-  final placements = [...snapshot.placements]
-    ..sort((a, b) {
+  if (boardKey == null) return null;
+  return LayoutQuery(boardKey: boardKey, tag: ref.read(selectedTagProvider));
+}
+
+List<PlacementDto> _rowMajorPlacements(LayoutSnapshotDto snapshot) =>
+    [...snapshot.placements]..sort((a, b) {
       final row = a.y.compareTo(b.y);
       if (row != 0) return row;
       return a.x.compareTo(b.x);
     });
-  return placements;
+
+List<PlacementDto> visiblePlacementsForKeyboard(WidgetRef ref) {
+  final query = _visibleLayoutQuery(ref);
+  if (query == null) return const <PlacementDto>[];
+  return _rowMajorPlacements(ref.read(layoutLoaderProvider)(query));
 }
 
 void moveKeyboardFocusLinear(WidgetRef ref, {required bool forward}) {
-  final placements = visiblePlacementsForKeyboard(ref);
-  if (placements.isEmpty) return;
-  final current = ref.read(focusedPinProvider);
+  _moveKeyboardFocusLinear(
+    ref,
+    visiblePlacementsForKeyboard(ref),
+    forward: forward,
+  );
+}
+
+void _moveKeyboardFocusLinear(
+  WidgetRef ref,
+  Iterable<PlacementDto> placements, {
+  required bool forward,
+}) {
   final ids = [
     for (final placement in placements) PinId.parse(placement.pinId),
   ];
+  if (ids.isEmpty) return;
+  final current = ref.read(focusedPinProvider);
   var idx = current == null ? -1 : ids.indexOf(current);
   if (idx < 0) {
     idx = forward ? ids.length - 1 : 0;
@@ -118,32 +134,46 @@ void moveKeyboardFocusLinear(WidgetRef ref, {required bool forward}) {
   ref.read(focusedPinProvider.notifier).focus(ids[nextIdx]);
 }
 
-void moveKeyboardFocus(WidgetRef ref, DirectionDto direction) {
-  final placements = visiblePlacementsForKeyboard(ref);
-  if (placements.isEmpty) return;
-  final current = ref.read(focusedPinProvider);
+void moveKeyboardFocus(
+  WidgetRef ref,
+  DirectionDto direction, {
+  double? viewportWidth,
+}) {
+  final query = _visibleLayoutQuery(ref);
+  if (query == null) return;
+  final readingColumns = viewportWidth == null
+      ? null
+      : boardReadingColumns(viewportWidth);
+  final Iterable<BoardGridPin> pins;
+  if (readingColumns == null) {
+    pins = _rowMajorPlacements(
+      ref.read(layoutLoaderProvider)(query),
+    ).map(savedGridPin);
+  } else {
+    // Navigate the same filtered snapshot the reading grid rendered.
+    final snapshot = ref
+        .read(layoutProvider(query))
+        .whenOrNull(data: (snapshot) => snapshot);
+    if (snapshot == null) return;
+    pins = readingLayoutForBoard(snapshot, readingColumns).pins;
+  }
+  final currentId = ref.read(focusedPinProvider)?.value;
+  final current = pins
+      .where((pin) => pin.placement.pinId == currentId)
+      .firstOrNull;
   if (current == null) {
-    moveKeyboardFocusLinear(
+    _moveKeyboardFocusLinear(
       ref,
+      pins.map((pin) => pin.placement),
       forward:
           direction == DirectionDto.right || direction == DirectionDto.down,
     );
     return;
   }
-  final currentPlacement = placementForTool(placements, current);
-  if (currentPlacement == null) {
-    moveKeyboardFocusLinear(
-      ref,
-      forward:
-          direction == DirectionDto.right || direction == DirectionDto.down,
-    );
-    return;
+  final next = spatialPlacementCandidate(pins, current, direction);
+  if (next != null) {
+    ref
+        .read(focusedPinProvider.notifier)
+        .focus(PinId.parse(next.placement.pinId));
   }
-  final next = spatialPlacementCandidate(
-    placements,
-    currentPlacement,
-    direction,
-  );
-  if (next == null) return;
-  ref.read(focusedPinProvider.notifier).focus(PinId.parse(next.pinId));
 }

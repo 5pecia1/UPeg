@@ -29,6 +29,7 @@ SOURCE_ROOT="${UPEG_SOURCE_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 NOTICE_SET=(
   "LICENSE|LICENSE|Apache License"
   "NOTICE|NOTICE|5pecia1"
+  "flutter_app/fonts/OFL-SUIT.txt|OFL-SUIT.txt|SIL Open Font License"
   "flutter_app/fonts/OFL-D2Coding.txt|OFL-D2Coding.txt|SIL Open Font License"
   "flutter_app/fonts/OFL-JetBrainsMono.txt|OFL-JetBrainsMono.txt|SIL Open Font License"
   "vendor/pdf-inspector/LICENSE|pdf-inspector-LICENSE|MIT License"

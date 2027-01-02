@@ -32,6 +32,7 @@ import 'package:upeg/src/widgets/expanded_modal/file_selection_policy_adapter.da
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart';
 
 part 'generic_form_controller.dart';
+part 'generic_form_decoration.dart';
 part 'generic_form_keyboard.dart';
 
 const int _datePickerYearRange = 100;
@@ -62,6 +63,9 @@ class GenericFormWidget extends ConsumerStatefulWidget {
     this.autofocus = false,
     this.boundInputKeys = const <String>{},
     this.semanticsHint,
+    this.compactInputUnit,
+    this.compactTextLines,
+    this.compactMinimalHints = false,
     super.key,
   });
 
@@ -79,6 +83,11 @@ class GenericFormWidget extends ConsumerStatefulWidget {
   /// Read out by assistive technology with each field of the compact layout
   /// (for example "runs on input"); never drawn. Null adds nothing.
   final String? semanticsHint;
+
+  /// Presentation options for the board's compact tool fields.
+  final String? compactInputUnit;
+  final int? compactTextLines;
+  final bool compactMinimalHints;
 
   /// Optional gate hook: fires whenever the aggregate validity flips.
   /// `true` ⇒ every required field is filled and every field validator
@@ -272,53 +281,16 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
 
   bool get _compact => widget.compact;
 
-  /// Standard field decoration, compact-aware. In compact mode the
-  /// description (else the label) becomes a placeholder (no vertical
-  /// floating-label space), the border is a thin underline, and padding/type
-  /// shrink to fit a pin.
-  InputDecoration _decoration(InputFieldDto field, {Widget? suffixIcon}) {
-    if (!_compact) {
-      return InputDecoration(
-        labelText: _decoratedLabel(field),
-        // The declared placeholder is a sample value, so it belongs in
-        // the hint slot; the description is guidance, so it belongs
-        // under the field.
-        hintText: field.constraints?.string?.placeholder,
-        helperText: _helperTextFor(field),
-        helperMaxLines: _helperMaxLines,
-        border: const OutlineInputBorder(),
-        errorText: _errorTextFor(field),
-        suffixIcon: suffixIcon,
-      );
-    }
-    final textTheme = Theme.of(context).textTheme;
-    return InputDecoration(
-      isDense: true,
-      // A dropdown has no baseline for this slot to align with, so a Select
-      // draws the placeholder itself (see [_selectField]).
-      hint: field.fieldType is InputFieldType_Select
-          ? null
-          : _compactHint(field),
-      border: const UnderlineInputBorder(),
-      contentPadding: const EdgeInsets.symmetric(vertical: UpegSizing.radius1),
-      errorText: _errorTextFor(field),
-      errorStyle: textTheme.labelSmall?.copyWith(color: context.upeg.warn),
-      suffixIcon: suffixIcon,
-    );
-  }
-
-  /// What a compact field asks the user to enter. The description says what
-  /// to enter, so it wins over the label (a macro-declared input's label is
-  /// just its key, e.g. `input`).
-  Widget _compactHint(InputFieldDto field) => CompactFieldHint(
-    text: _nonEmpty(_fieldDescription(field)) ?? _fieldLabel(field),
-    isRequired: field.required_,
-    style: Theme.of(context).textTheme.labelMedium,
-  );
-
   /// Compact field text style (null keeps the modal's default sizing).
-  TextStyle? get _fieldStyle =>
-      _compact ? Theme.of(context).textTheme.bodyMedium : null;
+  TextStyle? get _fieldStyle => _compact
+      ? TextStyle(
+          fontFamily: upegMonoFontFamily,
+          fontFamilyFallback: upegMonoFontFamilyFallback,
+          color: context.upeg.fg,
+          fontSize: 14,
+          height: 1.4,
+        )
+      : null;
 
   @override
   Widget build(BuildContext context) {
@@ -366,7 +338,11 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
             ))
               Padding(
                 padding: EdgeInsets.only(
-                  bottom: _compact ? UpegSizing.radius2 : _expandedFieldSpacing,
+                  bottom: !_compact
+                      ? _expandedFieldSpacing
+                      : field == visible.last
+                      ? 0
+                      : 10,
                 ),
                 child: _buildField(field),
               ),
@@ -470,25 +446,36 @@ class _GenericFormWidgetState extends ConsumerState<GenericFormWidget> {
   }
 
   Widget _textField(InputFieldDto field, {required bool multiline}) {
+    final compactLines = _compact ? widget.compactTextLines : null;
+    final maxLines =
+        compactLines ??
+        (_compact && widget.compactMinimalHints && !multiline ? 2 : null);
+    final editor = TextFormField(
+      key: Key('field-${field.key}'),
+      focusNode: _focusFor(field),
+      initialValue: _seedTextFor(field),
+      decoration: _decoration(field),
+      style: _fieldStyle,
+      maxLines: maxLines,
+      minLines:
+          compactLines ??
+          (multiline
+              ? (_compact
+                    ? _compactMultilineMinLines
+                    : _expandedMultilineMinLines)
+              : 1),
+      keyboardType: compactLines == null ? null : TextInputType.multiline,
+      autocorrect: !widget.compactMinimalHints,
+      enableSuggestions: !widget.compactMinimalHints,
+      onChanged: (value) => _onTextChanged(field, value),
+    );
+    if (compactLines != null) return editor;
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.enter):
             DoNothingAndStopPropagationTextIntent(),
       },
-      child: TextFormField(
-        key: Key('field-${field.key}'),
-        focusNode: _focusFor(field),
-        initialValue: _seedTextFor(field),
-        decoration: _decoration(field),
-        style: _fieldStyle,
-        maxLines: null,
-        minLines: multiline
-            ? (_compact
-                  ? _compactMultilineMinLines
-                  : _expandedMultilineMinLines)
-            : 1,
-        onChanged: (value) => _onTextChanged(field, value),
-      ),
+      child: editor,
     );
   }
 

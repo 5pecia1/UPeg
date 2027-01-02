@@ -21,6 +21,7 @@ printf 'Apache License\nVersion 2.0\n' > "$SRC/LICENSE"
 printf 'UPeg\nCopyright 2026 5pecia1\n' > "$SRC/NOTICE"
 printf 'SIL Open Font License\n' > "$SRC/flutter_app/fonts/OFL-D2Coding.txt"
 printf 'SIL Open Font License\n' > "$SRC/flutter_app/fonts/OFL-JetBrainsMono.txt"
+printf 'SIL Open Font License\n' > "$SRC/flutter_app/fonts/OFL-SUIT.txt"
 printf 'MIT License\nFirecrawl\n' > "$SRC/vendor/pdf-inspector/LICENSE"
 printf 'MIT License\nJoshua Holmer\n' > "$SRC/vendor/zxcvbn/LICENSE"
 printf 'Apache License\nLLVM Exceptions\n' > "$SRC/vendor/wasmtime-internal-cache/LICENSE"
@@ -106,7 +107,7 @@ mkdir -p "$DEST"
 printf 'fake-binary' > "$DEST/upeg"
 UPEG_SOURCE_ROOT="$SRC" UPEG_VERSION=v9.9.9 UPEG_COMMIT=deadbeef \
   bash "$SCRIPT" stage "$DEST" >/dev/null
-for f in LICENSE NOTICE OFL-D2Coding.txt OFL-JetBrainsMono.txt \
+for f in LICENSE NOTICE OFL-D2Coding.txt OFL-JetBrainsMono.txt OFL-SUIT.txt \
          pdf-inspector-LICENSE zxcvbn-LICENSE heic-rs-LICENSE-MIT \
          heic-rs-LICENSE-APACHE heic-rs-NOTICE wasmtime-internal-cache-LICENSE cargokit-LICENSE BUILD-INFO; do
   [ -s "$DEST/$f" ] || fail "staged file missing: $f"

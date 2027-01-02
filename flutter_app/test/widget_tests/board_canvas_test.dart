@@ -10,6 +10,7 @@ import 'package:upeg/src/state/pin_provider.dart';
 import 'package:upeg/src/state/tag_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 import 'package:upeg/src/widgets/pin.dart';
 import 'package:upeg/src/widgets/tag_chips.dart';
 
@@ -20,6 +21,29 @@ import '../test_helpers/board_canvas_navigation_robot.dart';
 
 void main() {
   group('BoardCanvas', () {
+    testWidgets(
+      'should drag the protruding grip across a fitted six-column row',
+      (tester) async {
+        final robot = BoardCanvasNavigationRobot(tester);
+        await robot.pumpFittedBoard();
+
+        await robot.dragMountAcrossFirstRow();
+
+        robot.expectDropAt(col: 5, row: 0);
+      },
+    );
+
+    testWidgets('should open the palette from a free two-column slot', (
+      tester,
+    ) async {
+      final robot = BoardCanvasNavigationRobot(tester);
+      await robot.pumpFittedBoard();
+
+      await robot.openPaletteFromVacantSlot();
+
+      robot.expectPaletteOpened();
+    });
+
     testWidgets('should retain centered six-column placement on a wide board', (
       tester,
     ) async {
@@ -163,6 +187,7 @@ void main() {
     testWidgets('BoardCanvas_renders_a_U2_pin_at_double_width', (tester) async {
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -185,8 +210,7 @@ void main() {
       final pinFinder = find.byType(Pin);
       expect(pinFinder, findsOneWidget);
       final size = tester.getSize(pinFinder);
-      // 168 * 2 + 8 = 344 (cell width + gap).
-      expect(size.width, closeTo(344, 0.1));
+      expect(size.width, BoardGridMetrics.pixelW(2));
     });
 
     testWidgets('BoardCanvas_uses_placement_x_y_as_cell_coordinates_verbatim', (
@@ -194,6 +218,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -230,6 +255,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         boardCanvasHarness(
+          initiallyEditing: true,
           snapshot: const LayoutSnapshotDto(
             boardKey: 'dev',
             boardCols: 6,
@@ -255,7 +281,8 @@ void main() {
       expect(
         size.height,
         initialRenderedRows * boardCanvasPinCellHeight +
-            (initialRenderedRows - 1) * UpegSizing.pinGap,
+            (initialRenderedRows - 1) * UpegSizing.pinGap +
+            PegMountMetrics.inset,
       );
     });
 
@@ -310,6 +337,7 @@ void main() {
         ProviderScope(
           overrides: [
             ...i18nTestOverrides,
+            boardEditingTestOverride,
             toolsLoaderProvider.overrideWith(
               (ref) =>
                   () => const <ToolDto>[],

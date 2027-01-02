@@ -46,7 +46,9 @@ void main() {
       final robot = PinFocusRobot(tester);
       await robot.pumpInlineBoard();
 
-      robot.expectResizeTooltipOnlyOnHandles();
+      robot.expectResizeTooltipOnlyOnHandles(arranging: false);
+      await robot.startArranging();
+      robot.expectResizeTooltipOnlyOnHandles(arranging: true);
     },
   );
 }

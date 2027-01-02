@@ -19,6 +19,7 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#192941">
   <meta name="description" content="Build a pegboard of tools with UPeg. Browse converters, formatters, file utilities, and more.">
   <link rel="canonical" href="https://upeg.5pecia1.dev/">
 
@@ -36,7 +37,7 @@
   <link rel="manifest" href="manifest.json">
 
   <style>
-    html:not(.upeg-home-ready) { color-scheme: light; background: #f4f3ee; color: #252723; }
+    html:not(.upeg-home-ready) { color-scheme: light; background: #eff3f9; color: #16263c; }
     body { margin: 0; }
     html:not(.upeg-home-ready) body { font: 1rem/1.55 system-ui, sans-serif; }
     #app-introduction {
@@ -45,10 +46,20 @@
       margin: 0 auto;
       padding: clamp(2rem, 12vh, 6rem) 1.5rem;
     }
+    #app-introduction::before {
+      display: block;
+      content: "";
+      width: 3rem;
+      height: 3rem;
+      margin-bottom: 1.25rem;
+      background: url("icons/Icon-192.png") center / contain no-repeat;
+    }
     #app-introduction h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.75rem; }
     #app-introduction p { margin: 0 0 1.25rem; }
-    #app-introduction a { color: #343d35; text-underline-offset: 0.2em; }
+    #app-introduction a { color: #08745c; font-weight: 600; text-underline-offset: 0.2em; }
     #app-introduction a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    #app-introduction a:hover { text-decoration-thickness: 0.125rem; }
+    ::selection { background: #c5eee2; color: #16263c; }
     #upeg-home-loader { display: none; }
     .upeg-home-loading #app-introduction { visibility: hidden; }
     .upeg-home-loading #upeg-home-loader {
@@ -59,13 +70,16 @@
       place-content: center;
       justify-items: center;
       gap: 1rem;
-      background: #f4f3ee;
-      color: #55574f;
+      background: #eff3f9;
+      color: #354863;
       font-size: 0.875rem;
       text-align: center;
     }
     #upeg-home-loader svg { display: block; width: 64px; height: 64px; }
     #upeg-home-loader p { margin: 0; }
+    #launch-failure { display: none; }
+    .upeg-home-failed #launch-failure { display: block; }
+    .upeg-home-failed #launch-summary { display: none; }
     .upeg-home-failed #app-introduction {
       position: fixed;
       inset: 0;
@@ -73,7 +87,7 @@
       max-width: none;
       overflow: auto;
       padding-inline: max(1.5rem, calc((100vw - 33rem) / 2));
-      background: #f4f3ee;
+      background: #eff3f9;
     }
   </style>
   <script>
@@ -117,8 +131,10 @@
 <body>
   <main id="app-introduction">
     <h1>UPeg</h1>
-    <p>Build a pegboard of converters, formatters, file utilities, and other tools.</p>
+    <p id="launch-summary">Find a tool, run it, and pin it to a board to use it again.</p>
+    <p id="launch-failure" role="alert"><span>UPeg couldn't open.</span> <a href="/">Try again</a></p>
     <p><a href="/tools/">Browse the tool directory</a></p>
+    <noscript>Enable JavaScript to run tools or edit your boards.</noscript>
   </main>
   <div id="upeg-home-loader" role="status" aria-live="polite">
     <!-- Canonical resting mark from brand/mark.svg, inline for first paint. -->
@@ -134,6 +150,12 @@
       const status = document.querySelector('#upeg-home-loader p');
       status.lang = 'ko';
       status.textContent = 'UPeg을 여는 중입니다…';
+      const intro = document.getElementById('app-introduction');
+      intro.lang = 'ko';
+      intro.querySelector('p').textContent = '도구를 찾아 실행하고 자주 쓰는 도구는 보드에 고정하세요.';
+      intro.querySelector('#launch-failure span').textContent = 'UPeg을 열 수 없습니다.';
+      intro.querySelector('#launch-failure a').textContent = '다시 시도';
+      intro.querySelector('a[href="/tools/"]').textContent = '모든 도구 둘러보기';
     }
   </script>
   <!--

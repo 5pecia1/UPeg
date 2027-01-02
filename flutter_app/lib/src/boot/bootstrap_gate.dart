@@ -8,6 +8,7 @@ import 'package:upeg/src/brand/startup_logo.dart';
 import 'package:upeg/src/pages/splash_page.dart';
 import 'package:upeg/src/state/accent.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/theme/workbench_palette.dart';
 
 sealed class BootstrapOutcome {
   const BootstrapOutcome();
@@ -68,7 +69,11 @@ class BootstrapGate extends StatelessWidget {
 
   Widget _shell(Widget page) => MaterialApp(
     title: kIsWeb ? (webDocumentTitle ?? 'upeg') : 'upeg',
-    theme: UpegTheme.forAccent(kDefaultAccent, brightness: Brightness.light),
+    theme: UpegTheme.forWorkbench(
+      WorkbenchPalette.fallback,
+      accent: kDefaultAccent,
+      brightness: Brightness.light,
+    ),
     debugShowCheckedModeBanner: false,
     home: page,
   );

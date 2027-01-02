@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:upeg/src/widgets/expanded_modal/localized_fields.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:upeg/src/features/toolkits/toolkit_loader_contract.dart';
+import 'package:upeg/src/i18n/relative_time.dart' show resultSavedAgoLabel;
 import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/identity.dart' show ToolId;
 import 'package:upeg/src/rust/api/dispatch_stream.dart';
@@ -34,6 +36,7 @@ import 'package:upeg/src/widgets/expanded_modal/live_output_tail.dart';
 import 'package:upeg/src/widgets/expanded_modal/tool_args.dart' show ToolArgs;
 
 part 'generic_inline_output.dart';
+part 'inline_face.dart';
 
 /// Debounce before an input change triggers a live dispatch — long enough
 /// to coalesce fast typing, short enough to feel instant.
@@ -58,21 +61,8 @@ const String _inlineCancelRunKey = 'modal.action.cancel_run';
 /// User-facing failure copy intentionally excludes backend paths and URLs.
 const String inlineSafeDispatchErrorMessage = 'Unable to run this tool.';
 
-/// Compact hint for a source whose value changes only outside this form.
-const String inlineStaticSourceHint = 'static input';
-
-/// Announced by each field, never drawn, when editing runs the tool.
-const String inlineUserInputSourceHint = 'runs on input';
-
-const String _inlineTimerHintPrefix = 'refreshes every';
-const String _inlineShortcutHintPrefix = 'shortcut';
-const String _inlineMillisecondsUnit = 'ms';
-
 /// Largest interval accepted by browser `setInterval` implementations.
 const int inlineMaximumTimerIntervalMilliseconds = 2_147_483_647;
-
-/// Fixed copy for malformed timer metadata. It deliberately omits the value.
-const String inlineInvalidTimerSourceHint = 'refresh disabled';
 
 Duration? _browserSafeTimerInterval(BigInt intervalMs) {
   if (intervalMs <= BigInt.zero ||
@@ -82,16 +72,6 @@ Duration? _browserSafeTimerInterval(BigInt intervalMs) {
   return Duration(milliseconds: intervalMs.toInt());
 }
 
-String inlineTimerSourceHint(BigInt intervalMs) {
-  if (_browserSafeTimerInterval(intervalMs) == null) {
-    return inlineInvalidTimerSourceHint;
-  }
-  return '$_inlineTimerHintPrefix $intervalMs $_inlineMillisecondsUnit';
-}
-
-String inlineShortcutSourceHint(String keys) =>
-    '$_inlineShortcutHintPrefix: $keys';
-
 const String _inlineDispatchErrorCode = 'inline_dispatch_failed';
 const String _inlineLoadingSemanticsKey = 'a11y.inline.running';
 const String _inlineOutputValueKeyPrefix = 'inline-output-value-';
@@ -99,9 +79,11 @@ const String _inlineFallbackOutputId = 'result';
 const double _inlineLoadingSize = 16;
 const double _inlineLoadingStrokeWidth = 2;
 const double _inlineOutputGap = 4;
-const double _inlineTailFontSize = 9;
+const double _inlineBoardOutputGap = 15;
+const double _inlineCopyTarget = 48;
+const double _inlineTailFontSize = 11;
 const double _inlineOutputRowGap = 2;
-const double _inlineCompactCopyGutter = 66;
+const double _inlineCompactCopyGutter = 54;
 const int _inlineSingleLine = 1;
 const int _inlineErrorMaxLines = 3;
 
@@ -114,11 +96,15 @@ class GenericInlinePinBody extends ConsumerStatefulWidget {
   const GenericInlinePinBody({
     required this.tool,
     required this.pinKey,
+    this.compactBoard = false,
     super.key,
   });
 
   final ToolDto tool;
   final PinKey pinKey;
+  final bool compactBoard;
+
+  bool get showsRestoredResultInBody => _InlineFace.forTool(tool.id) != null;
 
   @override
   ConsumerState<GenericInlinePinBody> createState() =>
@@ -179,7 +165,10 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
 
   /// What every field announces: editing runs the tool (the default source).
   String? get _fieldHint => switch (widget.tool.source) {
-    SourceDto_UserInput() when !_requiresApproval => inlineUserInputSourceHint,
+    SourceDto_UserInput() when !_requiresApproval => t(
+      ref,
+      'inline.source.input',
+    ),
     _ => null,
   };
 
@@ -455,7 +444,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
       }
     });
     if (acceptResult) {
-      _revealOutput();
+      _revealOutput(outcome);
     }
     if (rerunLatest) {
       scheduleMicrotask(() => _requestRun(_RunTrigger.inputChange));
@@ -504,7 +493,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
       }
     });
     if (acceptResult) {
-      _revealOutput();
+      _revealOutput(outcome);
     }
     if (rerunLatest) {
       scheduleMicrotask(() => _requestRun(_RunTrigger.inputChange));
@@ -528,12 +517,24 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
     ),
   );
 
-  void _revealOutput() {
+  // Errors precede the inputs, successful results follow them. Scroll only
+  // this pin and leave the board position intact.
+  void _revealOutput(CanonicalToolResult outcome) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
+      if (!mounted || !_scrollController.hasClients || _result != outcome) {
+        return;
+      }
+      final position = _scrollController.position;
+      final target = outcome.ok
+          ? position.maxScrollExtent
+          : position.minScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(target);
+        return;
+      }
       unawaited(
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
+          target,
           duration: inlineOutputRevealDuration,
           curve: Curves.easeOut,
         ),
@@ -548,6 +549,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
     final result = saved?.result ?? _result;
     final resultArgs = saved == null ? _resultArgs : saved.args;
     final relation = resultInputRelation(resultArgs, _form.snapshot());
+    final face = _InlineFace.forTool(widget.tool.id);
     final compactEligible =
         result?.ok == true &&
         result!.outputs.length == 1 &&
@@ -558,6 +560,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
         fieldType is InputFieldType_Number ||
         fieldType is InputFieldType_Integer;
     final besideInput =
+        face == null &&
         compactEligible &&
         widget.tool.inputFields.length == 1 &&
         simpleInput &&
@@ -569,96 +572,190 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
         widget.tool.source is! SourceDto_Timer;
     final compactResult = besideInput || besideRun;
     final sourceHint = _sourceHint(tokens);
-    final copyGutter = EdgeInsets.only(
-      right: besideInput ? _inlineCompactCopyGutter : 0,
-    );
-    return Padding(
-      padding: UpegSizing.pinBodyPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PinSaveStatus(pinKey: widget.pinKey, toolId: _toolId, compact: true),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              child: Stack(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
+    final restoration = saved is RestoredOutcome && !saved.truncated
+        ? resultSavedAgoLabel(DateTime.now().difference(saved.updatedAt))
+        : null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mobile = widget.compactBoard;
+        final sideBySide =
+            mobile &&
+            constraints.maxWidth >= 245 &&
+            face?.showsSingleValue == true;
+        final previousInReadout =
+            sideBySide &&
+            result?.ok == true &&
+            relation == ResultInputRelation.previous;
+        final expandedFace = face != null;
+        final inset = expandedFace ? UpegSizing.pinInset : 10.0;
+        final bodyPadding = EdgeInsets.fromLTRB(
+          inset,
+          expandedFace ? (mobile ? 6 : 12) : 7,
+          inset,
+          2,
+        );
+        final jsonInputLines = mobile ? 2 : 3;
+        final jsonFieldHeight = max(
+          mobile ? 63.0 : 80.0,
+          MediaQuery.textScalerOf(context).scale(14) * 1.4 * jsonInputLines +
+              20,
+        );
+        final jsonPreviewHeight = max(
+          60.0,
+          constraints.maxHeight -
+              bodyPadding.vertical -
+              jsonFieldHeight -
+              _inlineBoardOutputGap -
+              _inlineCopyTarget,
+        );
+        final form = PinDraftEditor(
+          pinKey: widget.pinKey,
+          child: GenericFormWidget(
+            key: ValueKey(_formEpoch),
+            tool: widget.tool,
+            controller: _form,
+            compact: true,
+            compactInputUnit: face?.inputUnit,
+            compactTextLines: face == _InlineFace.json ? jsonInputLines : null,
+            compactMinimalHints: expandedFace,
+            semanticsHint: _fieldHint,
+            onValidationChanged: (ok) {
+              if (ok != _allOk) setState(() => _allOk = ok);
+            },
+          ),
+        );
+        final preferredOutput = expandedFace && result?.ok == true
+            ? _preferredInlineOutput(
+                context,
+                ref,
+                face,
+                result!,
+                _copyResultButton(
+                  result,
+                  relation,
+                  compact: true,
+                  onFace: true,
+                ),
+                mobile,
+                previous: previousInReadout,
+                restoredLabel: restoration == null
+                    ? null
+                    : t(ref, restoration.key, restoration.args),
+                jsonPreviewHeight: jsonPreviewHeight,
+              )
+            : const SizedBox.shrink();
+        final output = _output(
+          tokens,
+          result,
+          saved,
+          relation,
+          compactResult,
+          face: face,
+          previousInReadout: previousInReadout,
+          sourceHint: compactResult || result?.ok == false ? sourceHint : null,
+        );
+        return Padding(
+          padding: bodyPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PinSaveStatus(
+                pinKey: widget.pinKey,
+                toolId: _toolId,
+                compact: true,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  child: Stack(
                     children: [
-                      if (widget.tool.inputFields.isNotEmpty)
-                        Padding(
-                          padding: copyGutter,
-                          child: PinDraftEditor(
-                            pinKey: widget.pinKey,
-                            child: GenericFormWidget(
-                              key: ValueKey(_formEpoch),
-                              tool: widget.tool,
-                              controller: _form,
-                              compact: true,
-                              semanticsHint: _fieldHint,
-                              onValidationChanged: (ok) {
-                                if (ok != _allOk) setState(() => _allOk = ok);
-                              },
-                            ),
-                          ),
-                        ),
-                      if (_needsRunButton)
-                        if (besideRun)
-                          Row(
-                            children: [
-                              Expanded(child: _runButton()),
-                              _copyResultButton(
-                                result,
-                                relation,
-                                compact: true,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (result != null && !result.ok) ...[
+                            _renderResult(result, tokens),
+                            const SizedBox(height: _inlineOutputGap),
+                          ],
+                          if (widget.tool.inputFields.isNotEmpty)
+                            if (sideBySide)
+                              Row(
+                                spacing: 15,
+                                children: [
+                                  Expanded(flex: 10, child: form),
+                                  Expanded(flex: 11, child: preferredOutput),
+                                ],
+                              )
+                            else
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: besideInput
+                                      ? _inlineCompactCopyGutter
+                                      : 0,
+                                ),
+                                child: form,
                               ),
-                            ],
-                          )
-                        else
-                          _runButton(),
-                      if (sourceHint != null &&
-                          !compactResult &&
-                          result?.ok != false)
-                        Padding(padding: copyGutter, child: sourceHint),
-                      if (_runId != null) _runningStrip(),
-                      if (_runId != null && _tail.isNotEmpty)
-                        Padding(
-                          key: inlineLiveOutputTailKey,
-                          padding: const EdgeInsets.only(
-                            top: _inlineOutputRowGap,
-                          ),
-                          child: LiveOutputTailView(
-                            tail: _tail,
-                            fontSize: _inlineTailFontSize,
+                          if (_needsRunButton)
+                            if (besideRun)
+                              Row(
+                                children: [
+                                  Expanded(child: _runButton()),
+                                  _copyResultButton(
+                                    result,
+                                    relation,
+                                    compact: true,
+                                  ),
+                                ],
+                              )
+                            else
+                              _runButton(),
+                          if (sourceHint != null &&
+                              !compactResult &&
+                              result?.ok != false)
+                            sourceHint,
+                          if (_runId != null) _runningStrip(),
+                          if (_runId != null && _tail.isNotEmpty)
+                            Padding(
+                              key: inlineLiveOutputTailKey,
+                              padding: const EdgeInsets.only(
+                                top: _inlineOutputRowGap,
+                              ),
+                              child: LiveOutputTailView(
+                                tail: _tail,
+                                fontSize: _inlineTailFontSize,
+                              ),
+                            ),
+                          if (face == _InlineFace.json) output,
+                          if (expandedFace &&
+                              result?.ok == true &&
+                              !sideBySide) ...[
+                            SizedBox(
+                              height: face == _InlineFace.regex
+                                  ? _inlineOutputGap
+                                  : _inlineBoardOutputGap,
+                            ),
+                            preferredOutput,
+                          ],
+                          if (face != _InlineFace.json) output,
+                        ],
+                      ),
+                      if (besideInput)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: _copyResultButton(
+                            result,
+                            relation,
+                            compact: true,
                           ),
                         ),
-                      const SizedBox(height: _inlineOutputGap),
-                      _output(
-                        tokens,
-                        result,
-                        saved,
-                        relation,
-                        compactResult,
-                        compactSourceHint: compactResult || result?.ok == false
-                            ? sourceHint
-                            : null,
-                      ),
                     ],
                   ),
-                  if (besideInput)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: _copyResultButton(result, relation, compact: true),
-                    ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -746,10 +843,15 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
     // inputs, says nothing.
     final text = switch (widget.tool.source) {
       _ when _requiresApproval => null,
-      SourceDto_Timer(:final intervalMs) => inlineTimerSourceHint(intervalMs),
+      SourceDto_Timer(:final intervalMs) =>
+        _browserSafeTimerInterval(intervalMs) == null
+            ? t(ref, 'inline.source.timer_invalid')
+            : t(ref, 'inline.source.timer', {'interval': '$intervalMs'}),
       _ when widget.tool.inputFields.isEmpty => null,
-      SourceDto_Shortcut(:final keys) => inlineShortcutSourceHint(keys),
-      SourceDto_Static() => inlineStaticSourceHint,
+      SourceDto_Shortcut(:final keys) => t(ref, 'inline.source.shortcut', {
+        'keys': keys,
+      }),
+      SourceDto_Static() => t(ref, 'inline.source.static'),
       SourceDto_UserInput() || SourceDto_Manual() => null,
     };
     if (text == null) return null;
@@ -757,86 +859,9 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
       text,
       maxLines: _inlineSingleLine,
       overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: tokens.fg3,
-        fontFamily: upegMonoFontFamily,
-        fontFamilyFallback: upegMonoFontFamilyFallback,
-      ),
-    );
-  }
-
-  Widget _output(
-    UpegTokens tokens,
-    CanonicalToolResult? result,
-    PinOutcome? saved,
-    ResultInputRelation relation,
-    bool compact, {
-    Widget? compactSourceHint,
-  }) {
-    final stale = relation == ResultInputRelation.previous;
-    if (result == null) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!result.ok) _renderResult(result, tokens),
-        if (compact)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t(ref, switch (relation) {
-                  ResultInputRelation.current => 'inline.result.current_short',
-                  ResultInputRelation.previous =>
-                    'inline.result.previous_short',
-                  ResultInputRelation.unknown => 'inline.result.unknown_short',
-                }),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: tokens.fg3, fontSize: 9, height: 1),
-              ),
-              Text(
-                result.primaryOutputText,
-                key: inlineOutputValueKey(
-                  result.primaryOutputId ?? _inlineFallbackOutputId,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: tokens.fg, fontSize: 11, height: 1),
-              ),
-            ],
-          ),
-        ?compactSourceHint,
-        if (stale)
-          Text(
-            t(ref, 'modal.outcome.stale'),
-            key: const Key('inline-result-stale'),
-          ),
-        if (relation == ResultInputRelation.unknown)
-          Text(
-            t(ref, 'modal.outcome.input_unknown'),
-            key: const Key('inline-result-input-unknown'),
-          ),
-        if (saved is RestoredOutcome && (!compact || saved.truncated))
-          Text(
-            t(
-              ref,
-              saved.truncated
-                  ? 'modal.outcome.truncated'
-                  : 'modal.outcome.restored',
-            ),
-            key: const Key('inline-result-restored'),
-          ),
-        if (!compact) ...[
-          Align(
-            alignment: Alignment.centerRight,
-            child: _copyResultButton(result, relation),
-          ),
-          if (result.ok) _renderResult(result, tokens),
-        ],
-      ],
+      style: Theme.of(
+        context,
+      ).textTheme.labelSmall?.copyWith(color: tokens.fg3),
     );
   }
 
@@ -844,27 +869,37 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
     CanonicalToolResult? result,
     ResultInputRelation relation, {
     bool compact = false,
+    bool onFace = false,
   }) {
-    final copyText = copyableOutcomeText(result);
+    final copyText =
+        onFace && _InlineFace.forTool(widget.tool.id) == _InlineFace.json
+        ? _jsonResult(result!)
+        : copyableOutcomeText(result);
     final stale = relation == ResultInputRelation.previous;
+    final copyLabel = t(
+      ref,
+      stale ? 'inline.copy_previous_result' : 'inline.copy_result',
+    );
     return Tooltip(
-      message: t(
-        ref,
-        copyText == null
-            ? 'clipboard.no_text_result'
-            : stale
-            ? 'inline.copy_previous_result'
-            : relation == ResultInputRelation.unknown
-            ? 'modal.outcome.input_unknown'
-            : 'inline.copy_result',
-      ),
+      message: copyText == null
+          ? t(ref, 'clipboard.no_text_result')
+          : relation == ResultInputRelation.unknown
+          ? t(ref, 'modal.outcome.input_unknown')
+          : copyLabel,
+      excludeFromSemantics: true,
       child: TextButton(
         key: inlineCopyResultButtonKey,
         style: compact
             ? TextButton.styleFrom(
-                fixedSize: const Size(56, 48),
+                fixedSize: const Size.square(_inlineCopyTarget),
+                minimumSize: const Size.square(_inlineCopyTarget),
+                visualDensity: VisualDensity.standard,
                 padding: EdgeInsets.zero,
-                textStyle: const TextStyle(fontSize: 9, height: 1),
+                foregroundColor: onFace ? context.upeg.fg3 : null,
+                backgroundColor: onFace
+                    ? Colors.transparent
+                    : context.upeg.accent.withValues(alpha: 0.08),
+                alignment: onFace ? const Alignment(.35, 0) : null,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               )
             : null,
@@ -879,16 +914,13 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
                   successKey: copySuccessKeyForRelation(relation),
                 ),
               ),
-        child: Text(
-          t(
-            ref,
-            compact || !stale
-                ? 'inline.copy_result'
-                : 'inline.copy_previous_result',
-          ),
-          maxLines: compact ? 2 : null,
-          textAlign: compact ? TextAlign.center : null,
-        ),
+        child: compact
+            ? Icon(
+                onFace ? Icons.copy_outlined : Icons.copy_rounded,
+                size: onFace ? 16 : 19,
+                semanticLabel: copyLabel,
+              )
+            : Text(copyLabel),
       ),
     );
   }
@@ -903,11 +935,9 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
         ),
         maxLines: _inlineErrorMaxLines,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontFamily: upegMonoFontFamily,
-          fontFamilyFallback: upegMonoFontFamilyFallback,
-          color: tokens.warn,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: tokens.warn),
       );
     }
     final presentation = widget.tool.presentation == null
@@ -925,7 +955,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
           if (presentation.status case final status?)
             Text(
               status.label,
-              style: TextStyle(color: tokens.fg3, fontSize: 10),
+              style: TextStyle(color: tokens.fg3, fontSize: 11),
             ),
           if (presentation.summary.isNotEmpty)
             Text(
@@ -935,7 +965,7 @@ class _GenericInlinePinBodyState extends ConsumerState<GenericInlinePinBody> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: tokens.fg,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
             ),

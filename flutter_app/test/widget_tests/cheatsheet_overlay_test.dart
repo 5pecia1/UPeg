@@ -81,6 +81,22 @@ void main() {
       expect(find.text(i18nEn('keys.cmd.open')), findsOneWidget);
     });
 
+    testWidgets('all_shortcuts_remain_readable_in_a_narrow_viewport', (
+      tester,
+    ) async {
+      const viewport = Size(360, 640);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_overlayHarness());
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(find.byType(Scaffold)), viewport);
+      expect(find.text(i18nEn('keys.title')), findsOneWidget);
+      expect(find.text(i18nEn('keys.cmd.open')), findsOneWidget);
+      expect(find.text('1–9'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the_current_context_scope_section_comes_first', (
       tester,
     ) async {

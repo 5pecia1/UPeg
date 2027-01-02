@@ -18,6 +18,7 @@ class SparseBoardRobot {
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
       boardCanvasHarness(
+        initiallyEditing: true,
         snapshot: const LayoutSnapshotDto(
           boardKey: 'dev',
           boardCols: 6,
@@ -85,6 +86,7 @@ class SparseBoardRobot {
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
       boardCanvasHarness(
+        initiallyEditing: true,
         snapshot: LayoutSnapshotDto(
           boardKey: 'dev',
           boardCols: 6,

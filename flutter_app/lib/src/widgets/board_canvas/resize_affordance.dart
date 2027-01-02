@@ -24,6 +24,7 @@ import 'package:upeg/src/widgets/pin.dart' show pinResizeHandleKey;
 class ResizeSpanHighlight extends StatelessWidget {
   const ResizeSpanHighlight({
     required this.anchor,
+    required this.cellWidth,
     required this.activeResize,
     required this.previewPlacements,
     required this.currentPlacements,
@@ -33,6 +34,7 @@ class ResizeSpanHighlight extends StatelessWidget {
   /// The resized pin's CURRENT placement — the span grows from its
   /// anchor cell, mirroring the FRB commit semantics.
   final PlacementDto anchor;
+  final double cellWidth;
   final ResizeModeActive activeResize;
   final List<PlacementDto> previewPlacements;
   final List<PlacementDto> currentPlacements;
@@ -45,21 +47,18 @@ class ResizeSpanHighlight extends StatelessWidget {
       activeResize.toolId,
       currentPlacements,
     );
-    final color = verdict == DropVerdict.push ? tokens.warn : tokens.accent;
+    final color = verdict == DropVerdict.accept ? tokens.accent : tokens.warn;
     return Positioned(
-      left: BoardGridMetrics.pixelX(anchor.x),
-      top: BoardGridMetrics.pixelY(anchor.y),
-      width: BoardGridMetrics.pixelW(activeResize.currentCols),
+      left: BoardGridMetrics.pixelX(anchor.x, width: cellWidth),
+      top: BoardGridMetrics.gridY(anchor.y),
+      width: BoardGridMetrics.pixelW(
+        activeResize.currentCols,
+        width: cellWidth,
+      ),
       height: BoardGridMetrics.pixelH(activeResize.currentRows),
       child: IgnorePointer(
         key: const Key('board-canvas-resize-highlight'),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: dropHighlightFillAlpha),
-            border: Border.all(color: color, width: dropHighlightBorderWidth),
-            borderRadius: BorderRadius.circular(UpegSizing.radius2),
-          ),
-        ),
+        child: MountProjection(verdict: verdict, color: color),
       ),
     );
   }
@@ -85,6 +84,7 @@ class ResizeHandle extends ConsumerStatefulWidget {
     required this.placement,
     required this.boardKey,
     required this.maxCols,
+    required this.cellWidth,
     required this.manifestCols,
     required this.manifestRows,
     super.key,
@@ -95,6 +95,7 @@ class ResizeHandle extends ConsumerStatefulWidget {
 
   /// Board column count — the span's horizontal clamp bound.
   final int maxCols;
+  final double cellWidth;
 
   /// Manifest footprint (from the tool's `pegboardUnits`) — what a
   /// commit at this size collapses to (`clearSpan`).
@@ -113,8 +114,7 @@ class _ResizeHandleState extends ConsumerState<ResizeHandle> {
   /// Cell step per axis — one cell plus one gap, derived from the same
   /// constants `AbsoluteGrid` positions pins with (no re-derived
   /// magic numbers).
-  static const double _colStep =
-      BoardGridMetrics.cellWidth + BoardGridMetrics.gap;
+  double get _colStep => widget.cellWidth + BoardGridMetrics.gap;
   static const double _rowStep =
       BoardGridMetrics.cellHeight + BoardGridMetrics.gap;
 

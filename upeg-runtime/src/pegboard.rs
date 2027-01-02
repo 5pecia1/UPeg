@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use upeg_core::{BOARD_COLS, PinColorHex, PinId, PinSpan, Placement};
+use upeg_core::{BOARD_COLS, ColSpan, PinColorHex, PinId, PinSpan, Placement, RowSpan, Surface};
 
 use crate::toolbox::toolbox_tool;
 
@@ -526,17 +526,66 @@ pub fn move_placement(
     swap_placement_pair(layout, source_id.as_str(), target_id.as_str())
 }
 
-/// Build a coordinate-laid-out placement list from an ordered tool-id list.
-/// Used for seeding default boards from toolbox order.
+/// Materialize a fresh board only. Saved coordinates, including placements
+/// that still use a manifest's original size, never pass through this path.
+pub fn initial_placements(board: &str) -> Vec<Placement> {
+    let mut tools = crate::tools_on_board_for_surface(board, Surface::Desktop);
+    if board != "dev" {
+        return placements_from_ordered_ids(tools.iter().map(|tool| tool.id.as_str()));
+    }
+    // Keep paired converters together. Catalog membership still comes
+    // from the registered tools, including any project additions.
+    const DEV_ORDER: [&str; 10] = [
+        "convert.base64_decode",
+        "convert.base64_encode",
+        "convert.json_format",
+        "memo.scratch",
+        "num.binary_to_decimal",
+        "num.decimal_to_binary",
+        "embed.transform_tools",
+        "num.decimal_to_hex",
+        "num.hex_to_decimal",
+        "text.regex_match",
+    ];
+    tools.sort_by_key(|tool| {
+        DEV_ORDER
+            .iter()
+            .position(|id| *id == tool.id)
+            .unwrap_or(DEV_ORDER.len())
+    });
+    pack_pins(tools.iter().map(|tool| {
+        let id = tool.id.as_str();
+        let span = match id {
+            "convert.json_format" => starter_span(2, 2),
+            "memo.scratch" => starter_span(2, 1),
+            "num.hex_to_decimal" => starter_span(1, 1),
+            _ => None,
+        };
+        (id, span)
+    }))
+}
+
+fn starter_span(width: u16, height: u16) -> Option<PinSpan> {
+    Some(PinSpan::new(
+        ColSpan::new(width).ok()?,
+        RowSpan::new(height).ok()?,
+    ))
+}
+
+/// Place registered tools in the requested order using their manifest sizes.
 pub fn placements_from_ordered_ids<'a, I: IntoIterator<Item = &'a str>>(ids: I) -> Vec<Placement> {
-    let mut out: Vec<Placement> = Vec::new();
-    for id in ids {
-        if toolbox_tool(id).is_none() {
+    pack_pins(ids.into_iter().map(|id| (id, None)))
+}
+
+fn pack_pins<'a>(pins: impl IntoIterator<Item = (&'a str, Option<PinSpan>)>) -> Vec<Placement> {
+    let mut out = Vec::new();
+    for (id, span) in pins {
+        let Some(tool) = toolbox_tool(id) else {
             continue;
-        }
-        let (w, h) = placement_size(id);
+        };
+        let (w, h) = span.map_or_else(|| tool.pegboard_units.grid_span(), PinSpan::grid_span);
         let (x, y) = find_first_empty(&out, None, w, h);
-        out.push(Placement::new(id.to_string(), x, y));
+        out.push(Placement::new(id, x, y).with_span(span));
     }
     out
 }

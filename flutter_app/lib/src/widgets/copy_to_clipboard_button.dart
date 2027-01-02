@@ -76,6 +76,7 @@ class CopyToClipboardButton extends ConsumerStatefulWidget {
     this.tooltip,
     this.icon = Icons.copy_outlined,
     this.successKey = 'clipboard.copied',
+    this.showLabel = false,
     super.key,
   });
 
@@ -87,6 +88,7 @@ class CopyToClipboardButton extends ConsumerStatefulWidget {
   final String? tooltip;
   final IconData icon;
   final String successKey;
+  final bool showLabel;
 
   @override
   ConsumerState<CopyToClipboardButton> createState() =>
@@ -126,7 +128,8 @@ class _CopyToClipboardButtonState extends ConsumerState<CopyToClipboardButton> {
       ref: ref,
       write: () =>
           widget.writer.write(widget.textToCopyBuilder?.call() ?? sourceText),
-      showSuccess: false,
+      showSuccess: widget.showLabel,
+      successKey: widget.successKey,
     );
     final feedbackKey = copied ? widget.successKey : 'clipboard.copy_failed';
     if (!mounted) return;
@@ -149,21 +152,33 @@ class _CopyToClipboardButtonState extends ConsumerState<CopyToClipboardButton> {
         : _feedbackKey == 'clipboard.copy_failed'
         ? Icons.error_outline
         : Icons.check;
+    final enabled =
+        (widget.textToCopy.isNotEmpty || widget.textToCopyBuilder != null) &&
+        !_writing;
     return Semantics(
       liveRegion: _feedbackKey != null,
-      child: IconButton(
-        tooltip: tooltip,
-        icon: Icon(icon, size: 14),
-        onPressed:
-            (widget.textToCopy.isNotEmpty ||
-                    widget.textToCopyBuilder != null) &&
-                !_writing
-            ? _copy
-            : null,
-        padding: const EdgeInsets.all(4),
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        visualDensity: VisualDensity.standard,
-      ),
+      child: widget.showLabel
+          ? TextButton.icon(
+              onPressed: enabled ? _copy : null,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: Icon(icon, size: 18),
+              // Keep the action at a stable width. A long success or failure
+              // message belongs in the live feedback, outside the result row.
+              label: Text(t(ref, 'clipboard.copy'), semanticsLabel: tooltip),
+            )
+          : IconButton(
+              tooltip: tooltip,
+              icon: Icon(icon, size: 18),
+              onPressed: enabled ? _copy : null,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              visualDensity: VisualDensity.standard,
+            ),
     );
   }
 }

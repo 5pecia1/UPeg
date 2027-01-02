@@ -1,5 +1,4 @@
-/// Widget keys the pin surface publishes as its test contract, plus the
-/// move-handle tooltip copy.
+/// Widget keys the pin surface publishes as its test contract.
 ///
 /// Kept in one file so "what can a test reach inside a pin" is a single
 /// list rather than a scatter across the pin's part files, and so the
@@ -9,8 +8,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-const String pinMoveTooltip = 'move pin';
 const Key pinMoveHandleKey = Key('pin-move-handle');
+const Key pinHeaderPegConnectorKey = Key('pin-header-peg-connector');
 
 /// Test hook: the SE-corner resize drag handle injected by the board
 /// canvas (mirrors [pinMoveHandleKey]).

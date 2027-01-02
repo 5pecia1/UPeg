@@ -91,21 +91,20 @@ class CheatsheetOverlay extends ConsumerWidget {
       child: Dialog(
         backgroundColor: Colors.transparent,
         alignment: Alignment.topCenter,
-        insetPadding: const EdgeInsets.only(top: 64, left: 16, right: 16),
+        insetPadding: const EdgeInsets.only(top: 40, left: 20, right: 20),
         elevation: 0,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640, maxHeight: 560),
+          constraints: const BoxConstraints(maxWidth: 720, maxHeight: 720),
           child: Container(
             key: overlayKey,
             decoration: BoxDecoration(
               color: tokens.surface,
-              border: Border.all(color: tokens.line),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(UpegSizing.radius3),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 60,
-                  offset: Offset(0, 20),
+                  color: Colors.black26,
+                  blurRadius: 36,
+                  offset: Offset(0, 14),
                 ),
               ],
             ),
@@ -116,7 +115,7 @@ class CheatsheetOverlay extends ConsumerWidget {
                 _CheatsheetHeader(tokens: tokens),
                 Flexible(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                     children: [
                       if (!kIsWeb &&
                           {
@@ -140,6 +139,7 @@ class CheatsheetOverlay extends ConsumerWidget {
                           key: scopeSectionKey(section.scope),
                           tokens: tokens,
                           section: section,
+                          isCurrent: section.scope == currentScope,
                         ),
                     ],
                   ),
@@ -172,10 +172,8 @@ class _CheatsheetHeader extends ConsumerWidget {
               t(ref, 'keys.title'),
               style: TextStyle(
                 color: tokens.fg,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                fontFamily: upegMonoFontFamily,
-                fontFamilyFallback: upegMonoFontFamilyFallback,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -183,7 +181,7 @@ class _CheatsheetHeader extends ConsumerWidget {
           const SizedBox(width: 4),
           Text(
             t(ref, 'keys.footer.close'),
-            style: TextStyle(color: tokens.fg4, fontSize: 10),
+            style: TextStyle(color: tokens.fg3, fontSize: 13),
           ),
         ],
       ),
@@ -192,10 +190,16 @@ class _CheatsheetHeader extends ConsumerWidget {
 }
 
 class _ScopeSection extends ConsumerWidget {
-  const _ScopeSection({required this.tokens, required this.section, super.key});
+  const _ScopeSection({
+    required this.tokens,
+    required this.section,
+    required this.isCurrent,
+    super.key,
+  });
 
   final UpegTokens tokens;
   final ScopeBindingsDto section;
+  final bool isCurrent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -203,15 +207,31 @@ class _ScopeSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 6),
-          child: Text(
-            t(ref, section.labelKey),
-            style: TextStyle(
-              color: tokens.fg3,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.4,
-            ),
+          padding: const EdgeInsets.only(top: 18, bottom: 8),
+          child: Row(
+            children: [
+              if (isCurrent) ...[
+                ExcludeSemantics(
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: tokens.accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                t(ref, section.labelKey),
+                style: TextStyle(
+                  color: tokens.fg,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
         ),
         for (final entry in section.entries)
@@ -231,42 +251,49 @@ class _BindingRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = ref.watch(keyboardPlatformProvider);
     final caps = catalogEntryKeyCaps(platform, entry.bindings);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 220,
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final cap in caps) _Kbd(tokens: tokens, text: cap),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text.rich(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 460;
+        final keyCaps = Wrap(
+          spacing: 5,
+          runSpacing: 5,
+          children: [for (final cap in caps) _Kbd(tokens: tokens, text: cap)],
+        );
+        final description = Text.rich(
+          TextSpan(
+            text: t(ref, entry.labelKey),
+            children: [
+              if (entry.requiresToolFocus)
                 TextSpan(
-                  text: t(ref, entry.labelKey),
+                  text: '  · ${t(ref, 'keys.requires_focus')}',
+                  style: TextStyle(color: tokens.fg3, fontSize: 12),
+                ),
+            ],
+          ),
+          style: TextStyle(color: tokens.fg2, fontSize: 14),
+        );
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [keyCaps, const SizedBox(height: 5), description],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (entry.requiresToolFocus)
-                      TextSpan(
-                        text: '  · ${t(ref, 'keys.requires_focus')}',
-                        style: TextStyle(color: tokens.fg4, fontSize: 10),
+                    SizedBox(width: 220, child: keyCaps),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: description,
                       ),
+                    ),
                   ],
                 ),
-                style: TextStyle(color: tokens.fg2, fontSize: 12),
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -280,18 +307,19 @@ class _Kbd extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      constraints: const BoxConstraints(minHeight: 28),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: tokens.surface2,
         border: Border.all(color: tokens.line),
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         text,
         style: TextStyle(
           fontFamily: upegMonoFontFamily,
           fontFamilyFallback: upegMonoFontFamilyFallback,
-          fontSize: 11,
+          fontSize: 12,
           color: tokens.fg2,
           height: 1.0,
         ),

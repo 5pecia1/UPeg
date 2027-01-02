@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:upeg/src/app.dart';
+import 'package:upeg/src/pages/board_page.dart';
 import 'package:upeg/src/rust/frb_generated.dart';
 
 void main() {
@@ -24,8 +25,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: UpegApp()));
     await tester.pumpAndSettle(const Duration(seconds: 3));
 
-    // Should land on the BoardPage (not SplashPage anymore).
-    expect(find.byType(Scaffold), findsAtLeastNWidgets(1));
-    // Splash should be gone after pumpAndSettle.
+    expect(find.byType(BoardPage), findsOneWidget);
+    expect(find.byKey(const Key('open-palette-btn')), findsOneWidget);
   });
 }

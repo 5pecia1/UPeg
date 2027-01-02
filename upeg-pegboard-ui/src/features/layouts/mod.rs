@@ -2,7 +2,7 @@
 //!
 //! Layouts are coordinate-based: each entry is a [`Placement`] carrying
 //! the user's chosen `(x, y)` on the [`upeg_core::BOARD_COLS`]-wide canonical grid.
-//! Pin size comes from the manifest, so it isn't persisted here.
+//! A placement can override its tool's default size with a saved span.
 //! Surfaces render placements by reading `(x, y)` directly; shared pegboard
 //! helpers reconcile coordinates after every mutation.
 
@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::collections::{BTreeMap, HashMap};
 
 use upeg_core::{Placement, SearchSignals, Surface, ToolMeta};
-use upeg_runtime::pegboard::{placements_from_ordered_ids, reconcile_placements};
+use upeg_runtime::pegboard::{initial_placements, reconcile_placements};
 use upeg_runtime::toolbox_tool;
-use upeg_runtime::{ToolMetaRuntimeExt, tags_for_surface, toolbox_tools};
+use upeg_runtime::{ToolMetaRuntimeExt, tags_for_surface};
 
 use crate::features::boards::Board;
 
@@ -67,19 +67,10 @@ pub fn load_layouts(valid_boards: &[Board]) -> Option<BoardLayouts> {
 }
 
 pub fn default_layouts(boards: &[Board]) -> BoardLayouts {
-    let mut out: BoardLayouts = HashMap::new();
-    for b in boards {
-        let ids: Vec<String> = toolbox_tools()
-            .filter(|t| t.is_on_surface(Surface::Desktop))
-            .filter(|t| t.is_on_board(&b.key))
-            .map(|t| t.id.clone())
-            .collect();
-        out.insert(
-            b.key.clone(),
-            placements_from_ordered_ids(ids.iter().map(String::as_str)),
-        );
-    }
-    out
+    boards
+        .iter()
+        .map(|board| (board.key.clone(), initial_placements(&board.key)))
+        .collect()
 }
 
 pub fn tag_options(tools: &[Arc<ToolMeta>]) -> Vec<String> {
@@ -153,6 +144,31 @@ pub fn load_selected_tag() -> Option<String> {
 mod tests {
     use super::*;
     use crate::features::boards::default_boards;
+    use upeg_runtime::toolbox_tools;
+
+    #[test]
+    fn fresh_dev_layout_groups_converters_without_rewriting_saved_pin_spans() {
+        upeg_toolkit_catalog::register_embedded_metadata().expect("tool metadata");
+        let boards = default_boards();
+        let layouts = default_layouts(&boards);
+        let dev = layouts.get("dev").expect("starter board");
+        let rect = |id: &str| {
+            let pin = dev.iter().find(|p| p.tool_id == id).expect("starter tool");
+            (pin.x, pin.y, upeg_runtime::pegboard::effective_size(pin))
+        };
+        assert_eq!(rect("convert.json_format"), (2, 0, (2, 2)));
+        assert_eq!(rect("memo.scratch"), (4, 0, (2, 1)));
+        assert_eq!(rect("embed.transform_tools"), (4, 1, (2, 1)));
+        assert_eq!(rect("num.decimal_to_hex"), (0, 2, (1, 1)));
+        assert_eq!(rect("num.hex_to_decimal"), (1, 2, (1, 1)));
+        assert_eq!(rect("text.regex_match"), (2, 2, (2, 1)));
+        let previous = r#"{"dev":[{"tool_id":"convert.json_format","x":1,"y":4}]}"#;
+        let saved = deserialize_layouts(previous, &boards).expect("saved board");
+        assert_eq!(
+            saved.get("dev"),
+            Some(&vec![Placement::new("convert.json_format", 1, 4)])
+        );
+    }
 
     #[test]
     fn custom_layout_keys_outlive_the_board_list() {

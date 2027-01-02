@@ -8,6 +8,7 @@ import re
 import shutil
 import struct
 import xml.etree.ElementTree as ET
+import zlib
 
 import cairosvg
 import gen
@@ -17,7 +18,18 @@ BRAND = REPO / "brand"
 TRAY_SWAY_DELTAS = (9, 2, -4, -2.2, 1, 1.1, 0, -0.3, 0)
 
 
-def tray_png(source, size, delta=0, template=False, unread=False, dark=False):
+def with_origin(data, source):
+    """Keep the source SVG with the exported PNG, without recompressing pixels."""
+    origin = f"Origin: brand/{source} rendered by brand/src/render.py."
+    text = b"impeccable:prompt\0" + origin.encode("ascii")
+    chunk = b"tEXt" + text
+    # Cairo emits a 12-byte IEND chunk at the end of every PNG.
+    assert data[-8:-4] == b"IEND"
+    return (data[:-12] + struct.pack(">I", len(text)) + chunk
+            + struct.pack(">I", zlib.crc32(chunk)) + data[-12:])
+
+
+def tray_png(source, size, delta=0, template=False, unread=False, dark=False, standalone=True):
     """Render a fixed-pivot through-hole and optional unread pin."""
     text = (BRAND / source).read_text()
     root = ET.fromstring(text)
@@ -43,7 +55,8 @@ def tray_png(source, size, delta=0, template=False, unread=False, dark=False):
     if unread:
         ET.SubElement(root, '{http://www.w3.org/2000/svg}circle', {
             'cx': gen.f(px), 'cy': gen.f(py), 'r': gen.f(radius), 'fill': gen.ORANGE})
-    return cairosvg.svg2png(bytestring=ET.tostring(root), output_width=size, output_height=size)
+    data = cairosvg.svg2png(bytestring=ET.tostring(root), output_width=size, output_height=size)
+    return with_origin(data, source) if standalone else data
 
 
 def png(source, size, white=False):
@@ -54,7 +67,10 @@ def png(source, size, white=False):
 
 
 def write_png(target, source, size, white=False):
-    (REPO / target).write_bytes(png(source, size, white))
+    data = png(source, size, white)
+    if target.startswith("flutter_app/"):
+        data = with_origin(data, source)
+    (REPO / target).write_bytes(data)
 
 
 def write_ico(target, sizes, tray=False, delta=None, unread=False):
@@ -62,7 +78,8 @@ def write_ico(target, sizes, tray=False, delta=None, unread=False):
     frames = []
     for n in sizes:
         source = f"src/tray-color-{n}.svg" if tray else f"src/mark-{n}.svg" if n <= 48 else "mark.svg"
-        frames.append(tray_png(source, n, delta or 0, unread=unread) if tray else png(source, n))
+        frames.append(tray_png(source, n, delta or 0, unread=unread, standalone=False)
+                      if tray else png(source, n))
     offset = 6 + 16 * len(sizes)
     directory = []
     for n, data in zip(sizes, frames):

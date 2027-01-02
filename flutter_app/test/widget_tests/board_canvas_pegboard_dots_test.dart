@@ -1,11 +1,4 @@
-/// Unit tests for the pegboard peg-hole dot geometry ("holes = coordinate system").
-///
-/// [PegboardDotsPainter]'s dot pitch must be DERIVED from the same cell
-/// constants [_AbsoluteGrid] uses to place pins (`UpegSizing.pinCellWidth`
-/// / `boardCanvasPinCellHeight` + `UpegSizing.pinGap`) — never an
-/// independent magic number — so a hole always lands on the
-/// gap-centred intersection between two adjacent cell slots. These
-/// tests pin that arithmetic down numerically, pure (no widget tree).
+/// Geometry and scroll behavior of the board perforations.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,13 +10,17 @@ import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
+import '../test_helpers/board_canvas_harness.dart'
+    show boardEditingTestOverride;
 
-Widget _harness({required LayoutSnapshotDto snapshot}) {
+Widget _harness({required LayoutSnapshotDto snapshot, bool editing = true}) {
   return ProviderScope(
     overrides: [
       ...i18nTestOverrides,
+      if (editing) boardEditingTestOverride,
       toolsLoaderProvider.overrideWith(
         (ref) =>
             () => const <ToolDto>[],
@@ -39,86 +36,34 @@ Widget _harness({required LayoutSnapshotDto snapshot}) {
 
 void main() {
   group('PegboardDotsPainter pitch', () {
-    test('pitchX_is_one_cell_width_plus_gap', () {
+    test('two hole intervals span each stored slot', () {
       expect(
-        PegboardDotsPainter.pitchX,
+        PegboardDotsPainter.pitchX * 2,
         UpegSizing.pinCellWidth + UpegSizing.pinGap,
       );
-    });
-
-    test('pitchY_is_one_cell_height_plus_gap', () {
       expect(
-        PegboardDotsPainter.pitchY,
+        PegboardDotsPainter.pitchY * 2,
         boardCanvasPinCellHeight + UpegSizing.pinGap,
       );
     });
 
-    test('pitchX_and_pitchY_differ_because_cells_are_not_square', () {
-      // Regression guard: a single shared `_spacing` constant (the old
-      // implementation) would silently make these equal and misalign
-      // the dot grid against the (non-square) cell grid.
-      expect(PegboardDotsPainter.pitchX, isNot(PegboardDotsPainter.pitchY));
-    });
-  });
-
-  group('PegboardDotsPainter hole position formula', () {
-    test('holeX(0)_sits_a_half_gap_left_of_the_first_pitch', () {
-      expect(PegboardDotsPainter.holeX(0), -UpegSizing.pinGap / 2);
-    });
-
-    test('holeY(0)_sits_a_half_gap_above_the_first_pitch', () {
-      expect(PegboardDotsPainter.holeY(0), -UpegSizing.pinGap / 2);
-    });
-
-    test('holeX(k)_is_k_pitchX_minus_a_half_gap', () {
-      for (final k in [1, 2, 3, 6]) {
-        expect(
-          PegboardDotsPainter.holeX(k),
-          k * PegboardDotsPainter.slotPitchX - UpegSizing.pinGap / 2,
-        );
+    test('perforations align with single and multi-column mounts', () {
+      for (int width = 1; width <= 6; width++) {
+        for (int col = 0; col <= 6 - width; col++) {
+          final size = Size(
+            BoardGridMetrics.pixelW(width),
+            BoardGridMetrics.cellHeight,
+          );
+          final mount = PegMountMetrics.anchor(size);
+          final x = BoardGridMetrics.pixelX(col) + mount.dx;
+          expect(
+            x,
+            PegboardDotsPainter.holeX(0) +
+                (2 * col + width) * PegboardDotsPainter.pitchX,
+          );
+        }
       }
     });
-
-    test('holeY(k)_is_k_pitchY_minus_a_half_gap', () {
-      for (final k in [1, 2, 3, 6]) {
-        expect(
-          PegboardDotsPainter.holeY(k),
-          k * PegboardDotsPainter.slotPitchY - UpegSizing.pinGap / 2,
-        );
-      }
-    });
-
-    test('the_gap_between_two_consecutive_holes_equals_the_pitch', () {
-      expect(
-        PegboardDotsPainter.holeX(3) - PegboardDotsPainter.holeX(2),
-        PegboardDotsPainter.slotPitchX,
-      );
-      expect(
-        PegboardDotsPainter.holeY(4) - PegboardDotsPainter.holeY(3),
-        PegboardDotsPainter.slotPitchY,
-      );
-    });
-
-    test(
-      'the_four_corners_of_cell_c_r_are_bracketed_by_holeX_c_holeX_c_plus_1_holeY_r_holeY_r_plus_1',
-      () {
-        // Cell (c, r)'s rendered rect starts at _AbsoluteGrid.pixelX(c) and
-        // spans pinCellWidth — the surrounding hole pair must bracket that
-        // exact span (hole just before the left edge, hole just after the
-        // right edge, both a half-gap outside the cell body).
-        const c = 2;
-        const r = 3;
-        final cellLeft = c * (UpegSizing.pinCellWidth + UpegSizing.pinGap);
-        final cellRight = cellLeft + UpegSizing.pinCellWidth;
-        expect(PegboardDotsPainter.holeX(c), lessThan(cellLeft));
-        expect(PegboardDotsPainter.holeX(c + 1), greaterThan(cellRight));
-
-        final cellTop = r * (boardCanvasPinCellHeight + UpegSizing.pinGap);
-        final cellBottom = cellTop + boardCanvasPinCellHeight;
-        expect(PegboardDotsPainter.holeY(r), lessThan(cellTop));
-        expect(PegboardDotsPainter.holeY(r + 1), greaterThan(cellBottom));
-      },
-    );
   });
 
   group('BoardCanvas dot scroll coherence', () {
@@ -184,15 +129,53 @@ void main() {
         final painter = paint.painter! as PegboardDotsPainter;
         expect(painter.showHoles, isTrue);
 
-        // The grid-path wallpaper layer must be suppressed (paintDots:
-        // false) so it doesn't double-paint a second, non-scrolling dot
-        // grid underneath the scroll-synced one.
-        final pegboard = tester.widget<BoardCanvasPegboardForTesting>(
-          find.byType(BoardCanvasPegboardForTesting),
+        // The scrolling painter is the only perforation layer.
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint && widget.painter is PegboardDotsPainter,
+          ),
+          findsOneWidget,
         );
-        expect(pegboard.paintDots, isFalse);
       },
     );
+
+    testWidgets('the mobile list keeps mounts without background holes', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 422);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _harness(
+          editing: false,
+          snapshot: const LayoutSnapshotDto(
+            boardKey: 'dev',
+            boardCols: 6,
+            placements: [
+              PlacementDto(
+                toolId: 'num.hex_to_decimal',
+                pinId: 'pin-1',
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PegMount), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is PegboardDotsPainter,
+        ),
+        findsNothing,
+      );
+    });
 
     testWidgets('a_small_populated_grid_paints_the_whole_viewport', (
       tester,

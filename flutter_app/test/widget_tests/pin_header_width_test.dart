@@ -7,9 +7,8 @@ import '../test_helpers/pin_header_robot.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final fonts = FontLoader(upegMonoFontFamily)
-      ..addFont(rootBundle.load('fonts/JetBrainsMono-Regular.ttf'))
-      ..addFont(rootBundle.load('fonts/JetBrainsMono-Medium.ttf'));
+    final fonts = FontLoader(upegUiFontFamily)
+      ..addFont(rootBundle.load('fonts/SUIT-Variable.ttf'));
     await fonts.load();
   });
 
@@ -34,7 +33,28 @@ void main() {
       );
     }
   }
-  testWidgets('should retain the toolkit badge in a wider pin', (tester) async {
+  for (final name in [
+    'Binary → Decimal',
+    'Decimal → Binary',
+    'Base64 디코딩',
+    'Base64 인코딩',
+  ]) {
+    testWidgets('should show $name in a one-column pin', (tester) async {
+      final robot = PinHeaderRobot(tester);
+      await robot.pumpHeader(
+        width: 166,
+        label: name,
+        id: 'convert.example',
+        showMoveHandle: true,
+        onOpen: () {},
+      );
+      robot.expectTitleFits(name);
+    });
+  }
+
+  testWidgets('should keep the toolkit in the tooltip of a wider pin', (
+    tester,
+  ) async {
     final robot = PinHeaderRobot(tester);
     await robot.pumpHeader(
       width: 220,
@@ -43,7 +63,7 @@ void main() {
     );
 
     robot.expectTitleFits('Base64 decode');
-    robot.expectToolkitVisible('convert.base64_decode');
+    robot.expectToolkitNotVisible('convert.base64_decode');
   });
 
   for (final operation in ['encode', 'decode']) {

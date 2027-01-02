@@ -22,12 +22,14 @@ class CompactFieldHint extends StatelessWidget {
     required this.text,
     required this.isRequired,
     required this.style,
+    this.showRequiredMarker = true,
     super.key,
   });
 
   final String text;
   final bool isRequired;
   final TextStyle? style;
+  final bool showRequiredMarker;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +48,8 @@ class CompactFieldHint extends StatelessWidget {
               style: style,
             ),
           ),
-          if (isRequired) Text(requiredFieldMarker, style: style),
+          if (isRequired && showRequiredMarker)
+            Text(requiredFieldMarker, style: style),
         ],
       ),
     );

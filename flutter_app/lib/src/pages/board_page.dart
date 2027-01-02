@@ -1,10 +1,6 @@
 /// Main shell once `initApp()` resolves.
 ///
-/// Layout contract:
-///   * top tab bar with boards + the right-aligned `+ pin` / `search`
-///     / `edit` / `settings` cluster,
-///   * board canvas with the pegboard dot-grid background,
-///   * status bar pinned to the bottom.
+/// Board tabs and search share the main header, with a second row on phones.
 ///
 /// Cmd/Ctrl+K shortcut opens the palette; the rest of the keyboard
 /// vocabulary (Esc / function keys / arrow keys / F / `[` / `]` /
@@ -78,8 +74,11 @@ import 'package:upeg/src/widgets/pending_activation_bridge.dart';
 import 'package:upeg/src/widgets/settings_overlay.dart';
 import 'package:upeg/src/widgets/pin_color_dialog.dart';
 import 'package:upeg/src/widgets/status_bar.dart';
-import 'package:upeg/src/widgets/tag_chips.dart';
+import 'package:upeg/src/widgets/board_tabs/workbench_toolbar.dart';
+import 'package:upeg/src/state/board_edit_mode.dart';
 import 'package:upeg/src/pages/board_page/board_selection_commands.dart';
+
+part 'board_page/tool_navigation.dart';
 
 class BoardPage extends ConsumerStatefulWidget {
   const BoardPage({
@@ -140,121 +139,16 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     }
   }
 
-  Future<void> _openInitialWebOverlay() async {
-    final entry = widget.initialWebTool;
-    if (entry != null) {
-      final semantics = kIsWeb
-          ? SemanticsBinding.instance.ensureSemantics()
-          : null;
-      try {
-        await _openPublishedTool(entry);
-      } finally {
-        semantics?.dispose();
-        if (mounted) replaceWebToolLocationWithHome();
-      }
-      return;
-    }
-
-    if (_directoryOpen) return;
-    try {
-      await _openToolDirectory();
-    } finally {
-      if (mounted) replaceWebToolLocationWithHome();
-    }
-  }
-
-  Future<void> _openToolDirectory() async {
-    if (_directoryOpen) return;
-    _directoryOpen = true;
-    final semantics = kIsWeb
-        ? SemanticsBinding.instance.ensureSemantics()
-        : null;
-    try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => ToolDirectoryPage(onOpenTool: _openDirectoryTool),
-        ),
-      );
-    } finally {
-      semantics?.dispose();
-      _directoryOpen = false;
-    }
-  }
-
-  Future<void> _openDirectoryTool(String id) async {
-    if (kIsWeb) {
-      final entry = publicToolById(id);
-      if (entry != null) await _openPublishedTool(entry);
-      return;
-    }
-
-    final toolId = ToolId.parse(id);
-    final activation = ref.read(pinActivationProvider)(
-      toolId: toolId,
-      argsJson: ToolArgs.emptyJson,
-    );
-    await _dispatchActivation(activation, fromDirectory: true);
-  }
-
-  Future<void> _openPublishedTool(WebToolEntry entry) async {
-    final toolId = ToolId.tryParse(entry.id);
-    final hostHint = entry.requiresHost
-        ? tRead(ref, 'surface.unsupported.attach_hint')
-        : null;
-    String message =
-        hostHint != null && !ref.read(hostAttachConfigProvider).isConfigured
-        ? hostHint
-        : tRead(ref, 'common.unknown_tool', {'tool_id': entry.id});
-    if (toolId != null) {
-      try {
-        final result = await openExpandedModalForToolId(
-          context,
-          ref,
-          toolId,
-          webEntry: entry,
-          hostHint: hostHint,
-        );
-        if (result is ExpandedModalOpened) return;
-      } on Exception catch (error) {
-        if (!mounted) return;
-        message =
-            hostHint != null && !ref.read(hostAttachConfigProvider).isConfigured
-            ? hostHint
-            : tRead(ref, 'popup.catalogue_failed', {'msg': '$error'});
-      }
-    }
-    if (!mounted) return;
-    signalWebToolError();
-    await pushPublishedToolSurface(
-      context,
-      entry,
-      () => DialogRoute<void>(
-        context: context,
-        animationStyle: AnimationStyle.noAnimation,
-        builder: (context) => AlertDialog(
-          title: Text(entry.title),
-          content: Text(
-            [
-              if (entry.description.isNotEmpty) entry.description,
-              message,
-            ].join('\n\n'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(tRead(ref, 'modal.header.close')),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Boot-time hydration from the shared native pegboard selection.
   /// `selectedTagProvider` watches the same central state, so restoring
   /// through the board-facing facade hydrates both board and tag.
   Future<void> _restorePegboardSelection() async {
-    await ref.read(currentBoardKeyProvider.notifier).restore();
+    try {
+      await ref.read(currentBoardKeyProvider.notifier).restore();
+    } on Object {
+      // The toolbar and body expose a retry when the board list failed.
+      if (mounted && !ref.read(boardsProvider).hasError) rethrow;
+    }
   }
 
   /// Right-click / long-press "open" context-menu affordance: focus the pin
@@ -297,9 +191,13 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     );
     if (!mounted) return;
     if (result is ExpandedModalToolUnknown) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('unknown tool: ${result.toolId}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tRead(ref, 'common.unknown_tool', {'tool_id': '${result.toolId}'}),
+          ),
+        ),
+      );
     }
   }
 
@@ -379,7 +277,13 @@ class _BoardPageState extends ConsumerState<BoardPage> {
           // Tool still missing after catalog load — show error, don't navigate.
           final messenger = ScaffoldMessenger.maybeOf(context);
           messenger?.showSnackBar(
-            SnackBar(content: Text('Tool not found: $parsedToolId')),
+            SnackBar(
+              content: Text(
+                tRead(ref, 'workspace.tool_missing', {
+                  'tool_id': '$parsedToolId',
+                }),
+              ),
+            ),
           );
           return;
         }
@@ -472,44 +376,6 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     }
   }
 
-  void _onPaletteHit(PaletteHit hit, PinKey? pinKey) {
-    final activation = ref.read(pinActivationProvider)(
-      toolId: ToolId.parse(hit.id),
-      argsJson: ToolArgs.emptyJson,
-    );
-    if (pinKey != null) {
-      // Route-opening choices keep the invoking control as their return
-      // focus. A pin that stays on this board is itself the destination.
-      final staysOnBoard =
-          activation is! PinActivationDto_OpenModal &&
-          pinKey.$1 == ref.read(currentBoardKeyProvider) &&
-          visiblePlacementsForKeyboard(
-            ref,
-          ).any((placement) => placement.pinId == pinKey.$2.value);
-      if (staysOnBoard) _gridFocus.requestFocus();
-      ref
-          .read(focusedPinProvider.notifier)
-          .focus(pinKey.$2, revealAgain: staysOnBoard);
-    }
-    unawaited(_dispatchActivation(activation, pinKey: pinKey));
-  }
-
-  Future<void> _openPalette() async {
-    final invoker = FocusManager.instance.primaryFocus;
-    (PaletteHit, PinKey?)? selected;
-    await showPaletteOverlay(
-      context,
-      onPick: (hit, pinKey) => selected = (hit, pinKey),
-    );
-    if (!mounted) return;
-    // Restore focus before opening a selected tool's route; its own focus
-    // scope will then remember the original search or grid control.
-    if (invoker?.context != null) invoker!.requestFocus();
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    if (selected case (final hit, final pinKey)) _onPaletteHit(hit, pinKey);
-  }
-
   Future<void> _openSettings() {
     return showSettingsOverlay(context);
   }
@@ -528,9 +394,20 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     if (_handleBoardShortcut(event)) return true;
     if (event.logicalKey == LogicalKeyboardKey.tab) return false;
     if (_handleEmbedBodyKey(event)) return true;
-
     final boardOwnsFocus =
         _gridFocus.hasPrimaryFocus || _rootFocus.hasPrimaryFocus;
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        !primaryFocusIsEditableText() &&
+        ref.read(boardArrangingProvider(ref.read(currentBoardKeyProvider))) &&
+        (!boardOwnsFocus ||
+            (ref.read(moveModeProvider) is! MoveModeActive &&
+                ref.read(resizeModeProvider) is! ResizeModeActive))) {
+      ref.read(boardEditingProvider.notifier).finish();
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      _gridFocus.requestFocus();
+      return true;
+    }
+
     if (!boardOwnsFocus && !isGlobalShortcutKeyEvent(event)) return false;
 
     final hasFocus = ref.read(focusedPinProvider) != null;
@@ -760,7 +637,13 @@ class _BoardPageState extends ConsumerState<BoardPage> {
       // Variants that don't apply at the BoardPage scope fall through
       // so the key event keeps propagating to a more specific handler.
       case KeyboardCommandDto_Move(:final direction):
-        moveKeyboardFocus(ref, direction);
+        final boardKey = ref.read(currentBoardKeyProvider);
+        final arranging = ref.read(boardArrangingProvider(boardKey));
+        moveKeyboardFocus(
+          ref,
+          direction,
+          viewportWidth: arranging ? null : _gridFocus.context?.size?.width,
+        );
         return true;
       case KeyboardCommandDto_FocusNext():
         moveKeyboardFocusLinear(ref, forward: true);
@@ -956,25 +839,27 @@ class _BoardPageState extends ConsumerState<BoardPage> {
       child: PendingActivationBridge(
         child: Scaffold(
           backgroundColor: tokens.bg,
-          body: Column(
-            children: [
-              BoardTabs(
-                onOpenToolDirectory: kIsWeb
-                    ? openWebToolDirectory
-                    : () => unawaited(_openToolDirectory()),
-                onOpenPalette: () => unawaited(_openPalette()),
-                onOpenSettings: () => unawaited(_openSettings()),
+          body: SafeArea(
+            child: BoardTabs(
+              onOpenToolDirectory: kIsWeb
+                  ? openWebToolDirectory
+                  : () => unawaited(_openToolDirectory()),
+              onOpenPalette: () => unawaited(_openPalette()),
+              onOpenSettings: () => unawaited(_openSettings()),
+              workspace: Column(
+                children: [
+                  const WorkbenchToolbar(),
+                  Expanded(
+                    child: Focus(
+                      focusNode: _gridFocus,
+                      autofocus: true,
+                      child: _bodyForSelection(selectedKey),
+                    ),
+                  ),
+                  const StatusBar(onBoard: true),
+                ],
               ),
-              const TagChipRow(),
-              Expanded(
-                child: Focus(
-                  focusNode: _gridFocus,
-                  autofocus: true,
-                  child: _bodyForSelection(selectedKey),
-                ),
-              ),
-              const StatusBar(),
-            ],
+            ),
           ),
         ),
       ),
@@ -983,6 +868,28 @@ class _BoardPageState extends ConsumerState<BoardPage> {
 
   Widget _bodyForSelection(BoardKey? selectedKey) {
     if (selectedKey == null) {
+      final boards = ref.watch(boardsProvider);
+      if (boards.value?.isEmpty == true) {
+        return Center(
+          child: FilledButton.icon(
+            onPressed: () => promptCreateBoard(context, ref),
+            icon: const Icon(Icons.add_rounded),
+            label: Text(t(ref, 'desktop.tab.create_prompt')),
+          ),
+        );
+      }
+      if (boards.hasError) {
+        return Center(
+          child: TextButton.icon(
+            onPressed: () {
+              ref.invalidate(boardsProvider);
+              unawaited(_restorePegboardSelection());
+            },
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(t(ref, 'workspace.retry')),
+          ),
+        );
+      }
       return const Center(child: CircularProgressIndicator());
     }
     return BoardCanvas(

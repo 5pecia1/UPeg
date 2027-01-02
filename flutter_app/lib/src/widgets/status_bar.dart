@@ -33,110 +33,136 @@ import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/desktop_update_button.dart';
 
 class StatusBar extends ConsumerWidget {
-  const StatusBar({super.key});
+  const StatusBar({this.onBoard = false, super.key});
+
+  final bool onBoard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.upeg;
-    final boards = ref.watch(boardsProvider);
     final selectedKey = ref.watch(currentBoardKeyProvider);
     final status = ref.watch(statusSnapshotProvider);
     final isWeb = ref.watch(isWasmRuntimeProvider);
     final layoutAsync = selectedKey == null
         ? const AsyncValue<LayoutSnapshotDto>.loading()
         : ref.watch(layoutProvider(LayoutQuery.all(selectedKey)));
-    String boardTitle = '—';
-    if (boards.value != null && selectedKey != null) {
-      for (final b in boards.value!) {
-        if (b.key == selectedKey.value) {
-          boardTitle = b.title;
-          break;
-        }
-      }
-    }
+    final boardTitle = ref.watch(currentBoardTitleProvider) ?? '—';
     final pinnedCount = layoutAsync.value?.placements.length ?? 0;
     final importsLabel = status == null ? null : _importsLabel(ref, status);
     final toolkitLabel = _toolkitLabel(ref);
 
+    final text = _baseTextStyle(tokens);
+    if (onBoard &&
+        isWeb &&
+        toolkitLabel == null &&
+        importsLabel == null &&
+        status?.paused != PausedStateDto.paused) {
+      return const SizedBox.shrink();
+    }
     return Container(
       height: UpegSizing.statusBarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: tokens.bg2,
-        border: Border(top: BorderSide(color: tokens.line)),
+        color: onBoard ? tokens.bg : tokens.surface,
+        border: onBoard ? null : Border(top: BorderSide(color: tokens.line)),
       ),
       child: Row(
         children: [
-          if (!isWeb && status != null) ...[
-            Tooltip(
-              key: const Key('status-network'),
-              message: _networkTooltip(ref, status.network.reachability),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: _dotColor(tokens, status.network.reachability),
-                      shape: BoxShape.circle,
+                  if (toolkitLabel != null) ...[
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(toolkitLabel, style: text),
+                    ),
+                    const SizedBox(width: 18),
+                  ],
+                  if (status?.paused == PausedStateDto.paused) ...[
+                    Icon(
+                      Icons.pause_circle_outline,
+                      size: 16,
+                      color: tokens.warn,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(t(ref, 'desktop.status.paused'), style: text),
+                    const SizedBox(width: 18),
+                  ],
+                  const Icon(Icons.push_pin_outlined, size: 14),
+                  const SizedBox(width: 6),
+                  Text(t(ref, 'desktop.status.board_prefix'), style: text),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (MediaQuery.sizeOf(context).width * 0.22).clamp(
+                        80,
+                        280,
+                      ),
+                    ),
+                    child: Tooltip(
+                      message: boardTitle,
+                      excludeFromSemantics: true,
+                      child: Text(
+                        boardTitle,
+                        style: text.copyWith(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 5),
                   Text(
-                    _networkLabel(ref, status.network.reachability),
-                    style: _baseTextStyle(tokens),
+                    t(ref, 'desktop.status.pinned_count', {
+                      'count': '$pinnedCount',
+                    }),
+                    style: text,
                   ),
+                  if (!isWeb && status != null) ...[
+                    const SizedBox(width: 18),
+                    Tooltip(
+                      key: const Key('status-network'),
+                      message: _networkTooltip(
+                        ref,
+                        status.network.reachability,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: _dotColor(
+                                tokens,
+                                status.network.reachability,
+                              ),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _networkLabel(ref, status.network.reachability),
+                            style: text,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (importsLabel != null) ...[
+                    const SizedBox(width: 18),
+                    Text(importsLabel, style: text),
+                  ],
+                  if (!isWeb) ...[
+                    const SizedBox(width: 18),
+                    const _ProjectContextStatus(),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(width: 14),
-          ],
-          Text(
-            t(ref, 'desktop.status.board_prefix'),
-            style: _baseTextStyle(tokens),
           ),
-          Text(
-            boardTitle,
-            style: _baseTextStyle(tokens).copyWith(color: tokens.fg3),
-          ),
-          Text(
-            t(ref, 'desktop.status.pinned_count', {'count': '$pinnedCount'}),
-            style: _baseTextStyle(tokens),
-          ),
-          if (status?.paused == PausedStateDto.paused) ...<Widget>[
-            const SizedBox(width: 14),
-            Text(
-              t(ref, 'desktop.status.paused'),
-              style: _baseTextStyle(tokens),
-            ),
-          ],
-          if (importsLabel != null) ...<Widget>[
-            const SizedBox(width: 14),
-            Text(importsLabel, style: _baseTextStyle(tokens)),
-          ],
-          if (toolkitLabel != null) ...<Widget>[
-            const SizedBox(width: 14),
-            Flexible(
-              child: Semantics(
-                liveRegion: true,
-                label: toolkitLabel,
-                child: Text(
-                  toolkitLabel,
-                  overflow: TextOverflow.ellipsis,
-                  style: _baseTextStyle(tokens),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(width: 14),
-          if (isWeb)
-            const Spacer()
-          else
-            const Expanded(child: _ProjectContextStatus()),
+          const SizedBox(width: 10),
           if (!isWeb) const DesktopUpdateButton(),
-          if (status != null)
-            Text('v${status.buildVersion}', style: _baseTextStyle(tokens)),
+          if (status != null) Text('v${status.buildVersion}', style: text),
         ],
       ),
     );
@@ -241,9 +267,8 @@ class StatusBar extends ConsumerWidget {
   /// the WCAG large-text/non-text 3:1 floor — while fg3 clears it in
   /// both themes (pinned by the upeg_theme contrast tests).
   TextStyle _baseTextStyle(UpegTokens tokens) => TextStyle(
-    fontFamily: upegMonoFontFamily,
-    fontFamilyFallback: upegMonoFontFamilyFallback,
-    fontSize: 10,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
     color: tokens.fg3,
     height: 1.0,
   );
@@ -283,9 +308,8 @@ class _ProjectContextStatus extends ConsumerWidget {
   }
 
   TextStyle _statusStyle(UpegTokens tokens) => TextStyle(
-    fontFamily: upegMonoFontFamily,
-    fontFamilyFallback: upegMonoFontFamilyFallback,
-    fontSize: 10,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
     color: tokens.fg3,
     height: 1.0,
   );

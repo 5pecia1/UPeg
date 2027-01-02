@@ -3,6 +3,9 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:upeg/src/state/resize_mode_provider.dart';
+import 'package:upeg/src/widgets/board_canvas/drop_targets.dart';
 import 'package:upeg/src/identity.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
@@ -19,14 +22,17 @@ const double _pushPreviewLabelBackgroundAlpha = 0.18;
 const double _pushPreviewLabelBorderRadius = 4.0;
 const double _pushPreviewLabelFontSize = 10.0;
 
-class PushPreviewOverlay extends StatelessWidget {
+class PushPreviewOverlay extends ConsumerWidget {
   const PushPreviewOverlay({
     required this.previewPlacements,
+    required this.currentPlacements,
     required this.activeToolId,
+    required this.cellWidth,
     super.key,
   });
 
   final List<PlacementDto> previewPlacements;
+  final List<PlacementDto> currentPlacements;
 
   /// The tool being moved/resized — skipped when labelling, since its
   /// own position is already shown by the drag feedback (move) or the
@@ -36,24 +42,45 @@ class PushPreviewOverlay extends StatelessWidget {
   /// push preview (F16) and the resize push preview — no copy-paste
   /// twin.
   final PinId activeToolId;
+  final double cellWidth;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.upeg;
+    final resizing = ref.watch(resizeModeProvider) is ResizeModeActive;
+    final verdict = dropVerdict(
+      previewPlacements,
+      activeToolId,
+      currentPlacements,
+    );
     return IgnorePointer(
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          for (final placement in previewPlacements)
+            if (!resizing && placement.pinId == activeToolId.value)
+              Positioned(
+                left: BoardGridMetrics.pixelX(placement.x, width: cellWidth),
+                top: BoardGridMetrics.gridY(placement.y),
+                width: BoardGridMetrics.pixelW(placement.w, width: cellWidth),
+                height: BoardGridMetrics.pixelH(placement.h),
+                child: MountProjection(
+                  verdict: verdict,
+                  color: verdict == DropVerdict.accept
+                      ? tokens.accent
+                      : tokens.warn,
+                ),
+              ),
           for (final placement in previewPlacements)
             // Skip the moved/resized tool itself — only displaced
             // placements need labels.
             if (placement.pinId != activeToolId.value)
               Positioned(
                 left:
-                    BoardGridMetrics.pixelX(placement.x) +
+                    BoardGridMetrics.pixelX(placement.x, width: cellWidth) +
                     _pushPreviewLabelInset,
                 top:
-                    BoardGridMetrics.pixelY(placement.y) +
+                    BoardGridMetrics.gridY(placement.y) +
                     _pushPreviewLabelInset,
                 child: Container(
                   padding: const EdgeInsets.symmetric(

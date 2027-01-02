@@ -25,11 +25,11 @@ use upeg_core::{
 
 use crate::store::{Store, StoreError, export};
 use upeg_runtime::pegboard::{
-    move_placement as move_placement_in_layout, pin_placement, place_tool_with_push,
-    placements_from_ordered_ids, reconcile_placements, set_pin_color as set_pin_color_in_layout,
+    initial_placements, move_placement as move_placement_in_layout, pin_placement,
+    place_tool_with_push, reconcile_placements, set_pin_color as set_pin_color_in_layout,
     swap_placement_pair as swap_placement_pair_in_layout, unpin_placement,
 };
-use upeg_runtime::{ToolMetaRuntimeExt, toolbox_tool, toolbox_tools};
+use upeg_runtime::{ToolMetaRuntimeExt, toolbox_tool};
 
 mod guidance;
 pub mod scope;
@@ -166,17 +166,9 @@ pub fn merge_project_boards(state: &mut PegboardState, visibility: &BoardVisibil
     }
 }
 
-/// Placements a board starts with: every Desktop-surface tool whose
-/// manifest declares this board, in id order.
 fn seeded_layout(board_key: &str) -> Vec<Placement> {
     let _ = upeg_toolkit_native::register_native_toolkits();
-    let mut ids: Vec<String> = toolbox_tools()
-        .filter(|tool| tool.is_on_surface(Surface::Desktop))
-        .filter(|tool| tool.is_on_board(board_key))
-        .map(|tool| tool.id.clone())
-        .collect();
-    ids.sort();
-    placements_from_ordered_ids(ids.iter().map(String::as_str))
+    initial_placements(board_key)
 }
 
 pub fn default_layouts(boards: &[BoardData]) -> BTreeMap<String, Vec<Placement>> {

@@ -13,15 +13,17 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:upeg/src/i18n/t.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
+import 'package:upeg/src/theme/tool_icons.dart';
 
-/// Resolve a `ToolDto`'s display icon from its `pinKind`. A Material
-/// icon per kind so the modal header looks distinct at a glance.
-/// Unknown variants (forward-compat for new Rust-side kinds) fall back
-/// to `Icons.extension` so a UI shipped ahead of Dart catches up still
-/// renders something meaningful.
+/// Prefer the same toolkit icon used by search and the board, with
+/// a kind-specific fallback for custom toolkits.
 IconData iconForTool(ToolDto tool) {
+  final icon = toolkitIcon(tool.toolkit);
+  if (icon != Icons.extension_outlined) return icon;
   switch (tool.pinKind) {
     case PinKindDto.inline:
       return Icons.flash_on;
@@ -45,30 +47,33 @@ IconData iconForTool(ToolDto tool) {
 /// Small kind-coloured chip rendering the PinKind label ("INLINE",
 /// "LAUNCHER", …). Reuses `UpegTokens.pinKindColor` so the colour
 /// table stays in one place.
-class KindBadge extends StatelessWidget {
+class KindBadge extends ConsumerWidget {
   const KindBadge({required this.pinKind, super.key});
 
   final PinKindDto pinKind;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.upeg;
     final color = tokens.pinKindColor(UpegPinKind.fromDto(pinKind));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(UpegSizing.radius1),
       ),
       child: Text(
-        UpegPinKind.fromDto(pinKind).label,
+        tMetadata(
+          ref,
+          'workspace.kind.${pinKind.name}',
+          UpegPinKind.fromDto(pinKind).label,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: color,
-          fontFamily: upegMonoFontFamily,
-          fontFamilyFallback: upegMonoFontFamilyFallback,
-          fontSize: 9,
-          letterSpacing: 0.6,
+          fontSize: 11,
+          letterSpacing: 0.1,
           fontWeight: FontWeight.w600,
         ),
       ),

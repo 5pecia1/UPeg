@@ -19,6 +19,8 @@ import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
+import '../test_helpers/board_canvas_harness.dart'
+    show boardEditingTestOverride;
 
 const Key _gridKey = Key('board-canvas-grid');
 const Key _verticalScrollKey = Key('board-canvas-vertical-scroll');
@@ -63,6 +65,7 @@ Widget _harness() {
   return ProviderScope(
     overrides: [
       ...i18nTestOverrides,
+      boardEditingTestOverride,
       toolsLoaderProvider.overrideWith(
         (ref) =>
             () => const <ToolDto>[],
@@ -198,6 +201,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           ...i18nTestOverrides,
+          boardEditingTestOverride,
           toolsLoaderProvider.overrideWith(
             (ref) =>
                 () => const <ToolDto>[],

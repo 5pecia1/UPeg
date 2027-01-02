@@ -123,16 +123,16 @@ const Map<String, Map<LocaleDto, String>> uiWorkflowTestCatalog = {
   },
   'modal.pin.copied_and_editing': {
     LocaleDto.en:
-        'New pin added with current inputs and result. Now editing the new pin.',
-    LocaleDto.ko: '현재 입력과 결과를 복사해 새 핀을 추가했습니다. 이제 새 핀을 편집합니다.',
+        'Copied inputs and result to {board}. Edits now apply to the new pin.',
+    LocaleDto.ko: '{board} 보드에 입력과 결과를 복사했습니다. 이후 변경은 새 핀에 저장됩니다.',
   },
   'modal.pin.input_copied_and_editing': {
-    LocaleDto.en: 'New pin added with current inputs. Now editing the new pin.',
-    LocaleDto.ko: '현재 입력을 복사해 새 핀을 추가했습니다. 이제 새 핀을 편집합니다.',
+    LocaleDto.en: 'Copied inputs to {board}. Edits now apply to the new pin.',
+    LocaleDto.ko: '{board} 보드에 입력을 복사했습니다. 이후 변경은 새 핀에 저장됩니다.',
   },
   'modal.pin.added_and_editing': {
-    LocaleDto.en: 'Added to board. Now editing the new pin.',
-    LocaleDto.ko: '보드에 추가했습니다. 이제 새 핀을 편집합니다.',
+    LocaleDto.en: 'Pinned to {board}. Edits now apply to this pin.',
+    LocaleDto.ko: '{board} 보드에 고정했습니다. 이후 변경은 이 핀에 저장됩니다.',
   },
   'modal.hex.preview_label': {
     LocaleDto.en: 'decimal preview',

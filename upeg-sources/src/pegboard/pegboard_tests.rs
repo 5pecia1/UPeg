@@ -24,6 +24,28 @@ fn default_state_has_shared_boards_and_layouts() {
 }
 
 #[test]
+fn fresh_desktop_dev_layout_leaves_an_open_pair_of_cells() {
+    let state = default_state();
+    let dev = state.layouts.get("dev").expect("Dev board");
+    for (id, x, y, w, h) in [
+        ("convert.base64_decode", 0, 0, 1, 1),
+        ("convert.base64_encode", 1, 0, 1, 1),
+        ("convert.json_format", 2, 0, 2, 2),
+        ("memo.scratch", 4, 0, 2, 1),
+        ("num.binary_to_decimal", 0, 1, 1, 1),
+        ("num.decimal_to_binary", 1, 1, 1, 1),
+        ("embed.transform_tools", 4, 1, 2, 1),
+        ("num.decimal_to_hex", 0, 2, 1, 1),
+        ("num.hex_to_decimal", 1, 2, 1, 1),
+        ("text.regex_match", 2, 2, 2, 1),
+    ] {
+        let pin = dev.iter().find(|p| p.tool_id == id).expect("default pin");
+        let rect = placement_rect(pin);
+        assert_eq!((rect.x, rect.y, rect.w, rect.h), (x, y, w, h), "{id}");
+    }
+}
+
+#[test]
 fn save_load_round_trip_prunes_unknown_entries() {
     // Saving prunes pins of unregistered tools, so register the built-ins
     // here instead of relying on an earlier test having done it.

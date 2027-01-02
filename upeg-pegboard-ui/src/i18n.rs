@@ -21,6 +21,7 @@ mod directory;
 mod media;
 mod readiness;
 mod surface_io;
+mod workspace;
 
 use phf::{Map, phf_map};
 use upeg_core::ToolMeta;
@@ -49,6 +50,7 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
     match locale {
         Locale::En => EN
             .get(key)
+            .or_else(|| workspace::EN.get(key))
             .or_else(|| directory::EN.get(key))
             .or_else(|| desktop_update::EN.get(key))
             .or_else(|| surface_io::EN.get(key))
@@ -58,6 +60,7 @@ pub fn catalog(locale: Locale, key: &str) -> Option<&'static str> {
             .copied(),
         Locale::Ko => KO
             .get(key)
+            .or_else(|| workspace::KO.get(key))
             .or_else(|| directory::KO.get(key))
             .or_else(|| desktop_update::KO.get(key))
             .or_else(|| surface_io::KO.get(key))
@@ -141,9 +144,9 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "inline.result.unknown_short" => "input unknown",
     "modal.pin.add_new" => "Add as new pin",
     "modal.pin.add_to_board" => "Add to board",
-    "modal.pin.copied_and_editing" => "New pin added with current inputs and result. Now editing the new pin.",
-    "modal.pin.input_copied_and_editing" => "New pin added with current inputs. Now editing the new pin.",
-    "modal.pin.added_and_editing" => "Added to board. Now editing the new pin.",
+    "modal.pin.copied_and_editing" => "Copied inputs and result to {board}. Edits now apply to the new pin.",
+    "modal.pin.input_copied_and_editing" => "Copied inputs to {board}. Edits now apply to the new pin.",
+    "modal.pin.added_and_editing" => "Pinned to {board}. Edits now apply to this pin.",
     "modal.hex.preview_label" => "decimal preview",
     // Empty-board onboarding card (surfaces/desktop_empty.rs).
     "empty.board.title"            => "Board \"{board_title}\" is empty",
@@ -152,7 +155,7 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "empty.add_hint.between"       => " button or ",
     "empty.add_hint.after"         => " to pin a tool.",
     "empty.suggestion_header"      => "Suggested starters",
-    "empty.find_tool_button"       => "pin a tool",
+    "empty.find_tool_button"       => "Find a tool",
 
     // Expanded embed modal footnote (expanded_modal/embed.rs).
     "embed.note.daemon_only"       => "Only invoked once the Daemon WebView has explicitly started (PRD §5.4). ",
@@ -176,9 +179,9 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.add_tool"          => "+ pin",
     "desktop.tab.add_tool_title"    => "find and pin a tool to this board",
     "desktop.tab.search"            => "search ",
-    "desktop.tab.settings"          => "settings",
+    "desktop.tab.settings"          => "Settings",
     "desktop.tab.done"              => "✓ done",
-    "desktop.tab.edit"              => "✎ edit",
+    "desktop.tab.edit"              => "Edit layout",
     "board.mobile.back_to_list"     => "Back to list",
     "desktop.tags.header"           => "tags",
     "desktop.edit.banner"           => "EDIT MODE · m move · hjkl/arrows focus · [ ] swap · p pin · D delete",
@@ -397,8 +400,8 @@ static EN: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.remove_confirm_body"  => "This drops the board and its pinned tools.",
 
     // Empty-pegboard onboarding card (flutter_app/lib/src/widgets/empty_board.dart).
-    "empty.pegboard.title"          => "pegboard is empty",
-    "empty.pegboard.hint"           => "This board is empty — pin a tool from the palette.",
+    "empty.pegboard.title"          => "Add your first tool",
+    "empty.pegboard.hint"           => "Search for a tool to try it. Pin it here to use it again.",
 
     // Popup landing page (flutter_app/lib/src/pages/popup_page.dart).
     "popup.open_desktop"            => "open desktop",
@@ -608,9 +611,9 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "inline.result.unknown_short" => "입력 미상",
     "modal.pin.add_new" => "새 핀으로 추가",
     "modal.pin.add_to_board" => "보드에 추가",
-    "modal.pin.copied_and_editing" => "현재 입력과 결과를 복사해 새 핀을 추가했습니다. 이제 새 핀을 편집합니다.",
-    "modal.pin.input_copied_and_editing" => "현재 입력을 복사해 새 핀을 추가했습니다. 이제 새 핀을 편집합니다.",
-    "modal.pin.added_and_editing" => "보드에 추가했습니다. 이제 새 핀을 편집합니다.",
+    "modal.pin.copied_and_editing" => "{board} 보드에 입력과 결과를 복사했습니다. 이후 변경은 새 핀에 저장됩니다.",
+    "modal.pin.input_copied_and_editing" => "{board} 보드에 입력을 복사했습니다. 이후 변경은 새 핀에 저장됩니다.",
+    "modal.pin.added_and_editing" => "{board} 보드에 고정했습니다. 이후 변경은 이 핀에 저장됩니다.",
     "modal.hex.preview_label" => "십진수 미리보기",
     "empty.board.title"            => "보드 \"{board_title}\" 가 비어 있습니다",
     "empty.tag.title"              => "이 태그({tag})에 핀된 도구가 없습니다",
@@ -618,7 +621,7 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "empty.add_hint.between"       => " 버튼 또는 ",
     "empty.add_hint.after"         => " 로 도구를 핀하세요.",
     "empty.suggestion_header"      => "추천 시작 도구",
-    "empty.find_tool_button"       => "도구 핀하기",
+    "empty.find_tool_button"       => "도구 찾기",
 
     "embed.note.daemon_only"       => "Daemon WebView 명시 시작 후에만 호출됩니다 (PRD §5.4). ",
     "embed.note.selector_rebind"   => "Embed selector 매핑이 깨지면 사용자가 재지정 (PRD §4.3).",
@@ -642,7 +645,7 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.search"            => "검색 ",
     "desktop.tab.settings"          => "설정",
     "desktop.tab.done"              => "✓ 완료",
-    "desktop.tab.edit"              => "✎ 편집",
+    "desktop.tab.edit"              => "배치 편집",
     "board.mobile.back_to_list"     => "목록으로 돌아가기",
     "desktop.tags.header"           => "태그",
     "desktop.edit.banner"           => "편집 모드 · m 이동 · hjkl/화살표 포커스 · [ ] 교환 · p 핀 · D 삭제",
@@ -829,8 +832,8 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "desktop.tab.rename_prompt_titled" => "\"{title}\" 이름 바꾸기",
     "desktop.tab.remove_confirm_body"  => "보드와 핀된 도구가 함께 삭제됩니다.",
 
-    "empty.pegboard.title"          => "페그보드가 비어 있습니다",
-    "empty.pegboard.hint"           => "이 보드는 비어 있습니다 — 팔레트에서 도구를 핀하세요.",
+    "empty.pegboard.title"          => "첫 도구를 고정해 보세요",
+    "empty.pegboard.hint"           => "도구를 검색해 실행해 보세요. 자주 쓰는 도구는 여기에 고정해 두고 바로 쓸 수 있습니다.",
 
     "popup.open_desktop"            => "데스크탑 열기",
     "popup.catalogue_failed"        => "카탈로그 로드 실패: {msg}",
@@ -857,7 +860,7 @@ static KO: Map<&'static str, &'static str> = phf_map! {
     "modal.outcome.ok"              => "성공",
     "modal.outcome.error"           => "오류",
     "modal.outcome.details"         => "상세",
-    "modal.output.primary"          => "프라이머리",
+    "modal.output.primary"          => "기본 결과",
     "modal.pin.no_active_board"     => "핀할 활성 보드가 없습니다",
     "modal.pin.failed"              => "핀 실패: {msg}",
     "modal.pin.success"             => "{tool_id}을(를) {board}에 핀했습니다",

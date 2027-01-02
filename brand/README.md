@@ -8,7 +8,7 @@
 | `src/tray-color-{16,20,22,24,32}.svg` | Tilted colour tray hints, separate from small app icons |
 | `src/mark-macos-{16,32,64}.svg`, `src/mark-macos.svg` | macOS icon sizes |
 | `mark-mono.svg`, `src/mono-*.svg` | Monochrome tray marks |
-| `wordmark.svg` | Lowercase `upeg` wordmark |
+| `wordmark.svg` | Lowercase `upeg` wordmark. Flutter bundles the same geometry with a tighter viewBox in `flutter_app/assets/wordmark.svg`. |
 | `tray/color/`, `tray/black/`, `tray/white/` | Color and monochrome tray rasters |
 | `tray/trayTemplate@2x.png`, `tray/tray_icon.ico` | macOS and Windows tray formats |
 

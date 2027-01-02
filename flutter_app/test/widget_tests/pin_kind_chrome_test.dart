@@ -1,14 +1,4 @@
-/// Widget tests for the PinKind-driven chrome silhouette (Batch —
-/// "per-PinKind silhouette").
-///
-/// `pin.dart` used to paint the exact same 8x8 dot for every
-/// `pinKind`; every pin read as the same shape regardless of what it
-/// actually did. These tests pin the fix: each kind now renders a
-/// distinct header icon (sourced from `pinKindChrome`), and the three
-/// non-`button`/non-default variants (`button` tint, `frame` wrapper,
-/// `live` glyph) each show up through a dedicated widget key. `kind ==
-/// null` keeps the original dot fallback so pins rendered before the
-/// tools catalogue loads don't flash an incorrect icon.
+/// The title and body keep the tool kind discoverable without a badge row.
 library;
 
 import 'package:flutter/material.dart';
@@ -42,50 +32,40 @@ Widget _harness(Widget child) => ProviderScope(
 void main() {
   group('Pin kind chrome', () {
     for (final kind in UpegPinKind.values) {
-      testWidgets(
-        '${kind.name}_kind_renders_its_dedicated_icon_in_the_header',
-        (tester) async {
-          await tester.pumpWidget(
-            _harness(Pin(placement: _placement, pinKind: kind)),
-          );
-
-          expect(find.byIcon(pinKindChrome(kind).icon), findsOneWidget);
-          // The generic dot fallback must not also be present.
-          expect(find.byKey(pinKindIconKey), findsOneWidget);
-        },
-      );
+      testWidgets('${kind.name} kind keeps the title without a kind badge', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _harness(Pin(placement: _placement, pinKind: kind)),
+        );
+        expect(find.text(_placement.toolId), findsOneWidget);
+        expect(find.byKey(pinKindIconKey), findsNothing);
+      });
     }
 
-    testWidgets('a_null_kind_keeps_the_legacy_dot_fallback', (tester) async {
-      await tester.pumpWidget(
-        _harness(const Pin(placement: _placement, pinKind: null)),
-      );
-
+    testWidgets('an unresolved kind keeps the title visible', (tester) async {
+      await tester.pumpWidget(_harness(const Pin(placement: _placement)));
+      expect(find.text(_placement.toolId), findsOneWidget);
       expect(find.byKey(pinKindIconKey), findsNothing);
-      for (final kind in UpegPinKind.values) {
-        expect(find.byIcon(pinKindChrome(kind).icon), findsNothing);
-      }
     });
 
-    testWidgets(
-      'a_button_variant_kind_applies_an_accent_tinted_header_background',
-      (tester) async {
-        await tester.pumpWidget(
-          _harness(
-            const Pin(placement: _placement, pinKind: UpegPinKind.action),
-          ),
-        );
-
-        expect(
-          pinKindChrome(UpegPinKind.action).variant,
-          PinChromeVariant.button,
-        );
-        final header = tester.widget<Container>(find.byKey(pinHeaderKey));
-        final decoration = header.decoration! as BoxDecoration;
-        expect(decoration.color, isNotNull);
-        expect(decoration.color, isNot(Colors.transparent));
-      },
-    );
+    testWidgets('the Transform.tools title carries its web icon', (
+      tester,
+    ) async {
+      const embed = PlacementDto(
+        toolId: 'embed.transform_tools',
+        pinId: 'transform',
+        x: 0,
+        y: 0,
+        w: 2,
+        h: 1,
+      );
+      await tester.pumpWidget(
+        _harness(const Pin(placement: embed, pinKind: UpegPinKind.embed)),
+      );
+      expect(find.text('Transform.tools'), findsOneWidget);
+      expect(find.byIcon(Icons.language_outlined), findsOneWidget);
+    });
 
     testWidgets('an_output_variant_kind_wraps_the_body_in_a_panel', (
       tester,

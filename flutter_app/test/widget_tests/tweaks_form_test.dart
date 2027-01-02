@@ -16,6 +16,7 @@ import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
 import 'package:upeg/src/rust/api/pause.dart' as services_frb;
 import 'package:upeg/src/rust/api/status.dart' as status_frb;
 import 'package:upeg/src/rust/api/tweaks.dart';
+import 'package:upeg/src/state/accent.dart';
 import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/state/status_provider.dart';
 import 'package:upeg/src/state/tweaks_provider.dart';
@@ -23,6 +24,7 @@ import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/tweaks_form.dart';
 import 'package:upeg/src/widgets/host_attach_section.dart';
 import 'package:upeg/src/widgets/project_context_section.dart';
+import '../test_helpers/i18n_test_catalog_workspace.dart';
 
 class _FakeStatusNotifier extends StatusNotifier {
   @override
@@ -66,6 +68,12 @@ const Map<String, Map<LocaleDto, String>> _fakeCatalog = {
   'settings.section.layout': {LocaleDto.en: 'layout', LocaleDto.ko: '레이아웃'},
   'settings.section.language': {LocaleDto.en: 'language', LocaleDto.ko: '언어'},
   'settings.radio.mode': {LocaleDto.en: 'mode', LocaleDto.ko: '모드'},
+  'settings.theme.light': {LocaleDto.en: 'light', LocaleDto.ko: '라이트'},
+  'settings.theme.dark': {LocaleDto.en: 'dark', LocaleDto.ko: '다크'},
+  'settings.accent.amber': {LocaleDto.en: 'amber', LocaleDto.ko: '앰버'},
+  'settings.accent.cyan': {LocaleDto.en: 'cyan', LocaleDto.ko: '시안'},
+  'settings.accent.pink': {LocaleDto.en: 'pink', LocaleDto.ko: '핑크'},
+  ...workspaceTestCatalog,
   'settings.radio.accent': {LocaleDto.en: 'accent', LocaleDto.ko: '강조색'},
   'settings.radio.locale': {LocaleDto.en: 'locale', LocaleDto.ko: '언어'},
   'settings.radio.pin_handle': {LocaleDto.en: 'handle', LocaleDto.ko: '손잡이'},
@@ -103,6 +111,7 @@ Widget _harness({
   List<String> themes = const <String>['Light', 'Dark'],
   List<String> accents = const <String>['Green', 'Amber', 'Cyan', 'Pink'],
   bool isWeb = false,
+  TextScaler? textScaler,
 }) {
   return ProviderScope(
     overrides: [
@@ -130,6 +139,15 @@ Widget _harness({
     ],
     child: MaterialApp(
       theme: UpegTheme.darkTheme(),
+      builder: (context, child) {
+        final mediaQuery = MediaQuery.of(context);
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: textScaler ?? mediaQuery.textScaler,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       // Production hosts TweaksForm inside a SingleChildScrollView (see
       // settings_overlay.dart); mirror that so the taller section stack
       // (theme…host + host attach) scrolls instead of overflowing the
@@ -160,6 +178,90 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('tweaks-locale-radio-Ko')), findsOneWidget);
+      expect(find.text('light'), findsOneWidget);
+      expect(find.text('dark'), findsOneWidget);
+      expect(find.text('Default'), findsOneWidget);
+    });
+
+    testWidgets('settings_choices_fit_a_narrow_viewport_with_exact_labels', (
+      tester,
+    ) async {
+      const viewport = Size(360, 640);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_harness());
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(find.byType(Scaffold)), viewport);
+      expect(find.byKey(const Key('tweaks-theme-radio-Light')), findsOneWidget);
+      expect(find.byKey(const Key('tweaks-theme-radio-Dark')), findsOneWidget);
+      expect(find.byKey(const Key('tweaks-locale-radio-En')), findsOneWidget);
+      expect(find.byKey(const Key('tweaks-locale-radio-Ko')), findsOneWidget);
+      expect(find.text('light'), findsOneWidget);
+      expect(find.text('dark'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+      expect(find.text('한국어'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('wide_settings_rows_keep_labels_and_choices_on_one_line', (
+      tester,
+    ) async {
+      const viewport = Size(800, 640);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_harness());
+      await tester.pumpAndSettle();
+
+      final label = tester.getRect(find.text('mode'));
+      final option = tester.getRect(
+        find.byKey(const Key('tweaks-theme-radio-Light')),
+      );
+      expect(label.center.dy, closeTo(option.center.dy, 2));
+      expect(label.right, lessThan(option.left));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('accent_options_show_the_real_palette_colors', (tester) async {
+      await tester.pumpWidget(_harness());
+      await tester.pumpAndSettle();
+
+      final cyanSwatch = tester.widget<Container>(
+        find.byKey(const Key('tweaks-accent-swatch-Cyan')),
+      );
+      expect(
+        (cyanSwatch.decoration! as BoxDecoration).color,
+        UpegTheme.accentPaletteColor(Accent.cyan, Brightness.dark),
+      );
+    });
+
+    testWidgets('large_text_keeps_all_language_options_reachable', (
+      tester,
+    ) async {
+      const viewport = Size(360, 640);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_harness(textScaler: TextScaler.linear(1.5)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('English'), findsOneWidget);
+      expect(find.text('한국어'), findsOneWidget);
+      expect(find.byKey(const Key('tweaks-locale-radio-En')), findsOneWidget);
+      expect(find.byKey(const Key('tweaks-locale-radio-Ko')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('small_text_keeps_settings_choices_aligned', (tester) async {
+      const viewport = Size(360, 640);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_harness(textScaler: TextScaler.linear(0.85)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('English'), findsOneWidget);
+      expect(find.text('한국어'), findsOneWidget);
+      expect(find.byKey(const Key('tweaks-accent-radio-Cyan')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a_radio_tap_calls_saveTweaks_immediately', (tester) async {

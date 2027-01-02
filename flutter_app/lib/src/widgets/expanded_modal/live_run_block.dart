@@ -37,7 +37,7 @@ class _LiveRunBlock extends ConsumerWidget {
                   style: TextStyle(
                     fontFamily: upegMonoFontFamily,
                     fontFamilyFallback: upegMonoFontFamilyFallback,
-                    fontSize: 10,
+                    fontSize: 13,
                     letterSpacing: 0.4,
                     color: tokens.fg3,
                   ),
@@ -55,7 +55,9 @@ class _LiveRunBlock extends ConsumerWidget {
                     ),
                     minimumSize: const Size(0, 24),
                     textStyle: const TextStyle(
-                      fontSize: 11,
+                      fontFamily: upegUiFontFamily,
+                      fontFamilyFallback: upegUiFontFamilyFallback,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -73,7 +75,7 @@ class _LiveRunBlock extends ConsumerWidget {
           ),
           if (tail.isNotEmpty) ...[
             const SizedBox(height: 6),
-            LiveOutputTailView(tail: tail, fontSize: 11),
+            LiveOutputTailView(tail: tail, fontSize: 13),
           ],
         ],
       ),

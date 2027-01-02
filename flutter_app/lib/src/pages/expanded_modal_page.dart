@@ -1,6 +1,6 @@
 /// Modal that opens when a pin (or palette hit) is activated.
 ///
-/// A centered ~560px card with a kind-badged header, a tool-specific
+/// A centered tool view with a responsive header, a tool-specific
 /// body (bespoke first, generic second), an output region, and a
 /// `source / surfaces` footer strip.
 ///

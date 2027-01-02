@@ -35,3 +35,16 @@ class CurrentBoardNotifier extends Notifier<BoardKey?> {
 
 final currentBoardKeyProvider =
     NotifierProvider<CurrentBoardNotifier, BoardKey?>(CurrentBoardNotifier.new);
+
+/// Always display the board's current name, including after a rename.
+/// While the board list is refreshing, the key still identifies it.
+final boardTitleProvider = Provider.family<String, BoardKey>((ref, key) {
+  final boards = ref.watch(boardsProvider).value;
+  return boards?.where((board) => board.key == key.value).firstOrNull?.title ??
+      key.value;
+});
+
+final currentBoardTitleProvider = Provider<String?>((ref) {
+  final key = ref.watch(currentBoardKeyProvider);
+  return key == null ? null : ref.watch(boardTitleProvider(key));
+});

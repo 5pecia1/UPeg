@@ -156,7 +156,7 @@ class _Header extends ConsumerWidget {
               fontFamily: upegMonoFontFamily,
               fontFamilyFallback: upegMonoFontFamilyFallback,
               fontSize: 10,
-              color: tokens.fg4,
+              color: tokens.fg3,
               letterSpacing: 0.4,
             ),
           ),

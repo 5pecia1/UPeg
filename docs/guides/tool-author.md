@@ -320,6 +320,10 @@ namespace, and `reexport = true` opts it into re-exposure on upeg's own
 `mcp` surface. Imports load only inside long-lived host processes —
 reloading means restarting the host.
 
+UPeg reserves the top-level `_upeg` argument for its own execution context.
+When an imported tool runs, the host leaves that field out of the arguments
+it sends to the upstream server. Nested fields named `_upeg` remain intact.
+
 # Surface exposure control
 
 ```rust

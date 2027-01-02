@@ -10,6 +10,8 @@ import 'package:upeg/src/rust/api/memos.dart' show MemoEntry;
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/tools.dart';
 import 'package:upeg/src/state/pin_provider.dart' show PinKey;
+import 'package:upeg/src/state/board_edit_mode.dart';
+import 'package:upeg/src/state/focused_pin_provider.dart';
 import 'package:upeg/src/state/app_state.dart';
 import 'package:upeg/src/state/capability_provider.dart';
 import 'package:upeg/src/state/controlled_embed_settings_provider.dart';
@@ -18,6 +20,7 @@ import 'package:upeg/src/state/push_preview_provider.dart';
 import 'package:upeg/src/state/selector_bindings_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/board_canvas.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 import 'package:upeg/src/widgets/provider_not_configured_body.dart';
 import 'package:upeg/src/widgets/embed_iframe_factory.dart';
 import 'package:upeg/src/widgets/expanded_modal/webview_panel.dart';
@@ -30,7 +33,126 @@ import '../test_helpers/pin_handle_test_overrides.dart';
 import '../test_helpers/board_canvas_harness.dart';
 import '../test_helpers/controlled_embed_tile_harness.dart' as controlled;
 
+class _EmbedLayoutRobot {
+  const _EmbedLayoutRobot(this.tester);
+  final WidgetTester tester;
+
+  Future<void> start() async {
+    final originalBuilder = desktopWebViewBuilder;
+    final originalTarget = webViewTargetResolver;
+    desktopWebViewBuilder = (url, userAgent, ready) =>
+        const TextField(key: Key('embedded-editor'));
+    webViewTargetResolver = () => const WebViewTarget.inAppWebView();
+    addTearDown(() {
+      desktopWebViewBuilder = originalBuilder;
+      webViewTargetResolver = originalTarget;
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPhysicalSize();
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 568);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...i18nTestOverrides,
+          ...pinHandleTestOverrides,
+          toolsLoaderProvider.overrideWithValue(
+            () => [
+              genericInputTool(
+                id: 'embed.transform_tools',
+                pinKind: PinKindDto.embed,
+                pegboardUnits: PegboardUnitsDto.u2,
+              ),
+            ],
+          ),
+          resolveEmbedFnProvider.overrideWithValue(
+            ({
+              PinKey? pinKey,
+              required ToolId toolId,
+              required ToolArgs args,
+            }) => const EmbedResolutionDto(
+              url: 'https://transform.tools/json-to-typescript',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: debugBoardCanvasGrid(
+              snapshot: LayoutSnapshotDto(
+                boardKey: 'dev',
+                boardCols: 6,
+                placements: [
+                  for (var i = 0; i < 8; i++)
+                    PlacementDto(
+                      toolId: 'fixture.ordinary',
+                      pinId: 'plain-$i',
+                      x: i % 6,
+                      y: i ~/ 6,
+                      w: 1,
+                      h: 1,
+                    ),
+                  const PlacementDto(
+                    toolId: 'embed.transform_tools',
+                    pinId: 'pin-a',
+                    x: 2,
+                    y: 1,
+                    w: 2,
+                    h: 1,
+                  ),
+                ],
+              ),
+              onPinTap: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(WebViewPanel, skipOffstage: false), findsNothing);
+    await resize(900);
+    await tester.enterText(
+      find.byKey(const Key('embedded-editor')),
+      'local draft',
+    );
+    tester.binding.focusManager.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> toggleEditing() async {
+    ProviderScope.containerOf(
+      tester.element(find.byType(WebViewPanel)),
+    ).read(boardEditingProvider.notifier).toggle();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> resize(double width) async {
+    tester.view.physicalSize = Size(width, 760);
+    await tester.pumpAndSettle();
+  }
+
+  void expectDraft() {
+    expect(find.text('local draft', skipOffstage: false), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }
+}
+
 void main() {
+  testWidgets('should preserve a mounted editor across layout changes', (
+    tester,
+  ) async {
+    final robot = _EmbedLayoutRobot(tester);
+    await robot.start();
+    robot.expectDraft();
+    await robot.toggleEditing();
+    robot.expectDraft();
+    await robot.toggleEditing();
+    robot.expectDraft();
+    await robot.resize(390);
+    robot.expectDraft();
+    await robot.resize(1440);
+    robot.expectDraft();
+  });
+
   group('BoardCanvas', () {
     testWidgets('an_Embed_pin_mounts_WebViewPanel_inline_in_its_body', (
       tester,
@@ -113,12 +235,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        tester
-            .widget<WebViewPanel>(find.byType(WebViewPanel))
-            .transformToolsEmbed,
-        isTrue,
-      );
+      final panel = tester.widget<WebViewPanel>(find.byType(WebViewPanel));
+      expect(panel.transformToolsEmbed, isTrue);
+      expect(panel.deferWebLoad, isTrue);
 
       // Webview is mounted INSIDE the pin tile.
       expect(
@@ -180,13 +299,14 @@ void main() {
         ProviderScope(
           overrides: [
             ...i18nTestOverrides,
+            boardEditingTestOverride,
             ...pinHandleTestOverrides,
             toolsLoaderProvider.overrideWith(
               (ref) =>
                   () => [embedTool],
             ),
             pushPreviewLoaderProvider.overrideWithValue(
-              (boardKey, toolId, anchorX, anchorY) => const <PlacementDto>[],
+              singlePinMovePreview('embed.transform_tools', width: 2),
             ),
             resolveEmbedFnProvider.overrideWith(
               (ref) =>
@@ -247,13 +367,39 @@ void main() {
       expect(handle, findsOneWidget);
       final painter =
           tester.widget<CustomPaint>(handle).painter! as PinMoveHandlePainter;
-      expect(painter.stem, UpegTheme.darkTheme().extension<UpegTokens>()!.fg3);
-      final gesture = await tester.startGesture(tester.getCenter(handle));
+      expect(
+        painter.face,
+        UpegTheme.darkTheme().extension<UpegTokens>()!.surface,
+      );
+      final start =
+          tester.getTopLeft(handle) +
+          const Offset(PegMountMetrics.width / 2, PegMountMetrics.dotY);
+      final sourceTopLeft = tester.getTopLeft(find.byType(Pin).first);
+      final gripOffset = start - sourceTopLeft;
+      // The first press focuses the pin. Paint that focus change before
+      // the pointer moves, just as a deliberate mouse grab would.
+      final container = ProviderScope.containerOf(
+        tester.element(handle),
+        listen: false,
+      );
+      container.read(focusedPinProvider.notifier).blur();
+      await tester.pumpAndSettle();
+      expect(find.byKey(pinFocusRingKey), findsNothing);
+      final gesture = await tester.startGesture(start);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.byKey(pinFocusRingKey), findsOneWidget);
       final step = Offset(UpegSizing.pinCellWidth + UpegSizing.pinGap, 0);
       for (int i = 1; i <= 6; i++) {
         await gesture.moveBy(step / 6);
         await tester.pump(const Duration(milliseconds: 16));
       }
+      final feedback = find.byKey(const Key('board-canvas-drag-feedback'));
+      expect(feedback, findsOneWidget);
+      expect(
+        (tester.getTopLeft(feedback) + gripOffset - (start + step)).distance,
+        lessThan(0.01),
+      );
+      expect(find.byKey(const Key('embed-body-tap-target')), findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
 

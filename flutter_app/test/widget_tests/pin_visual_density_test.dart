@@ -1,12 +1,11 @@
-/// Pin chrome after the visual-density cleanup: the footer keeps its row but
-/// no longer repeats the kind and invoker, the move handle is muted, the
-/// title is drawn once, and large text does not overflow the chrome.
+/// Board cards reserve footer space only for a visible status.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:upeg/src/brand/upeg_logo_geometry.g.dart';
 import 'package:upeg/src/rust/api/pegboard.dart';
 import 'package:upeg/src/rust/api/tweaks.dart';
 import 'package:upeg/src/rust/api/tools.dart' as rust_tools;
@@ -14,8 +13,9 @@ import 'package:upeg/src/state/tweaks_provider.dart';
 import 'package:upeg/src/theme/upeg_theme.dart';
 import 'package:upeg/src/widgets/pin.dart';
 import 'package:upeg/src/widgets/pin/pin_footer.dart';
-import 'package:upeg/src/widgets/pin/pin_header.dart';
+import 'package:upeg/src/widgets/pin/pin_body.dart';
 import 'package:upeg/src/widgets/pin/pin_move_handle.dart';
+import 'package:upeg/src/widgets/board_canvas/peg_mount.dart';
 
 import '../test_helpers/i18n_test_catalog.dart';
 
@@ -105,9 +105,7 @@ double _footerHeight(WidgetTester tester) =>
 
 void main() {
   group('Pin footer', () {
-    testWidgets('an_idle_footer_keeps_its_row_but_draws_no_text', (
-      tester,
-    ) async {
+    testWidgets('an_idle_footer_does_not_use_card_space', (tester) async {
       for (final kind in UpegPinKind.values) {
         await _pumpPin(tester, _pin(kind: kind));
 
@@ -121,45 +119,31 @@ void main() {
           reason: '${kind.name} footer must not repeat the kind or invoker',
         );
         expect(find.text(kind.label), findsNothing);
+        expect(_footerHeight(tester), 0);
       }
     });
 
-    testWidgets('every_status_keeps_the_footer_at_the_idle_height', (
+    testWidgets('status appears below the body at each text scale', (
       tester,
     ) async {
-      final statuses = <String, Pin>{
-        'running': _pin(kind: UpegPinKind.inline, running: true),
-        'stale': _pin(kind: UpegPinKind.inline, stale: true),
-        'restored': _pin(kind: UpegPinKind.inline, restored: true),
-        'all': _pin(
-          kind: UpegPinKind.inline,
-          running: true,
-          stale: true,
-          restored: true,
-        ),
-      };
-
-      // Under large text the restored badge outgrows an unscaled minimum
-      // height, so every scale is checked, not just the default one.
       for (final scale in <double>[1, 1.5, 2]) {
         await _pumpPin(
           tester,
           _pin(kind: UpegPinKind.inline),
           textScale: scale,
         );
-        final idle = _footerHeight(tester);
-        expect(idle, greaterThan(0));
-
-        for (final status in statuses.entries) {
-          await _pumpPin(tester, status.value, textScale: scale);
-
-          // An Inline pin runs on every keystroke; a status flipping on must
-          // not reflow the body.
-          expect(
-            _footerHeight(tester),
-            idle,
-            reason: '${status.key} at text scale $scale',
-          );
+        final idleHeight = _footerHeight(tester);
+        final idleBody = tester.getRect(find.byType(PinBody));
+        for (final pin in [
+          _pin(kind: UpegPinKind.inline, running: true),
+          _pin(kind: UpegPinKind.inline, stale: true),
+          _pin(kind: UpegPinKind.inline, restored: true),
+        ]) {
+          await _pumpPin(tester, pin, textScale: scale);
+          expect(_footerHeight(tester), greaterThan(idleHeight));
+          final body = tester.getRect(find.byType(PinBody));
+          expect(body.topLeft, idleBody.topLeft);
+          expect(body.bottom, lessThan(idleBody.bottom));
         }
       }
     });
@@ -215,8 +199,14 @@ void main() {
         final tokens = theme.extension<UpegTokens>()!;
         final handle = tester.widget<CustomPaint>(find.byKey(pinMoveHandleKey));
         final painter = handle.painter! as PinMoveHandlePainter;
-        expect(painter.head, tokens.pin.withValues(alpha: 0.75));
-        expect(painter.stem, tokens.fg3);
+        expect(painter.head, const Color(upegLogoOrangeArgb));
+        final box = tester.getRect(find.byKey(pinChromeContainerKey));
+        final grip = tester.getRect(find.byKey(pinMoveHandleKey));
+        expect(grip.width, greaterThanOrEqualTo(24));
+        expect(grip.height, greaterThanOrEqualTo(24));
+        expect(grip.center.dx, box.center.dx);
+        expect(grip.top, box.top + PegMountMetrics.top);
+        expect(painter.face, tokens.surface);
       }
     });
 
@@ -243,7 +233,7 @@ void main() {
 
       final icon = tester.widget<Icon>(find.byKey(pinMoveHandleKey));
       expect(icon.icon, Icons.drag_indicator);
-      expect(icon.size, 13);
+      expect(icon.size, 18);
       expect(icon.color, UpegTheme.darkTheme().extension<UpegTokens>()!.fg3);
       // Peg mode has the handle paint and header connector. Dots mode uses
       // an Icon and removes the connector.
@@ -264,6 +254,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(pinHeaderPegConnectorKey), findsOneWidget);
       expect(find.byKey(pinMoveHandleKey), findsOneWidget);
+    });
+
+    testWidgets('pin color and board appearance update the mounted handle', (
+      tester,
+    ) async {
+      await _pumpPin(
+        tester,
+        const Pin(
+          placement: _placement,
+          toolLabel: 'hex → dec',
+          showMoveHandle: true,
+          pinColorOverride: '#A85483',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final grip = find.byKey(pinMoveHandleKey);
+      final initial = tester.element(grip);
+      PinMoveHandlePainter mount() =>
+          tester.widget<CustomPaint>(grip).painter! as PinMoveHandlePainter;
+      expect(mount().head.toARGB32(), 0xFFA85483);
+      final container = ProviderScope.containerOf(initial, listen: false);
+      await container
+          .read(tweaksProvider.notifier)
+          .save(
+            const TweaksDto(
+              theme: 'Dark',
+              accent: 'Green',
+              showHoles: false,
+              locale: 'En',
+              localHttpHost: false,
+              pinHandleStyle: PinHandleStyleDto.peg,
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(mount().head.toARGB32(), 0xFFA85483);
+      expect(tester.element(grip), same(initial));
     });
 
     testWidgets('the_title_is_drawn_once_even_with_a_description', (

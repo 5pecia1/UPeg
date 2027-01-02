@@ -20,6 +20,7 @@ import 'package:upeg/src/rust/api/i18n.dart' show LocaleDto;
 import '../shared/directory_translations.dart';
 import 'catalog_ui_workflows.dart';
 import 'i18n_test_catalog_media.dart';
+import 'i18n_test_catalog_workspace.dart';
 
 /// En/Ko fixture rows for the catalog keys exercised by widget tests.
 const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
@@ -211,8 +212,9 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
     LocaleDto.ko: '프로젝트 {name}',
   },
 
-  // Board tab bar.
+  ...workspaceTestCatalog,
   'directory.title': {LocaleDto.en: 'All tools', LocaleDto.ko: '모든 도구'},
+  'desktop.tab.edit': {LocaleDto.en: 'Edit layout', LocaleDto.ko: '배치 편집'},
   'desktop.tab.add_board': {LocaleDto.en: '+ board', LocaleDto.ko: '+ 보드'},
   'board.mobile.back_to_list': {
     LocaleDto.en: 'Back to list',
@@ -236,7 +238,7 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
   'tags.more': {LocaleDto.en: 'More tags', LocaleDto.ko: '태그 더 보기'},
   'tags.clear': {LocaleDto.en: 'Clear', LocaleDto.ko: '해제'},
   'desktop.tab.search': {LocaleDto.en: 'search ', LocaleDto.ko: '검색 '},
-  'desktop.tab.settings': {LocaleDto.en: 'settings', LocaleDto.ko: '설정'},
+  'desktop.tab.settings': {LocaleDto.en: 'Settings', LocaleDto.ko: '설정'},
   'desktop.tab.load_failed': {
     LocaleDto.en: 'failed to load boards: {msg}',
     LocaleDto.ko: '보드 목록을 불러오지 못했습니다: {msg}',
@@ -276,20 +278,20 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
 
   // Empty board card.
   'empty.pegboard.title': {
-    LocaleDto.en: 'pegboard is empty',
-    LocaleDto.ko: '페그보드가 비어 있습니다',
+    LocaleDto.en: 'Add your first tool',
+    LocaleDto.ko: '첫 도구를 고정해 보세요',
   },
   'empty.pegboard.hint': {
-    LocaleDto.en: 'This board is empty — pin a tool from the palette.',
-    LocaleDto.ko: '이 보드는 비어 있습니다 — 팔레트에서 도구를 핀하세요.',
+    LocaleDto.en: 'Search for a tool to try it. Pin it here to use it again.',
+    LocaleDto.ko: '도구를 검색해 실행해 보세요. 자주 쓰는 도구는 여기에 고정해 두고 바로 쓸 수 있습니다.',
   },
   'empty.pegboard.no_pins': {
     LocaleDto.en: 'no pins on this board yet',
     LocaleDto.ko: '이 보드에는 아직 핀이 없습니다',
   },
   'empty.find_tool_button': {
-    LocaleDto.en: 'pin a tool',
-    LocaleDto.ko: '도구 핀하기',
+    LocaleDto.en: 'Find a tool',
+    LocaleDto.ko: '도구 찾기',
   },
   'empty.suggestion_header': {
     LocaleDto.en: 'Suggested starters',
@@ -391,7 +393,7 @@ const Map<String, Map<LocaleDto, String>> i18nTestCatalog = {
   'modal.outcome.ok': {LocaleDto.en: 'ok', LocaleDto.ko: '성공'},
   'modal.outcome.error': {LocaleDto.en: 'error', LocaleDto.ko: '오류'},
   'modal.outcome.details': {LocaleDto.en: 'details', LocaleDto.ko: '상세'},
-  'modal.output.primary': {LocaleDto.en: 'primary', LocaleDto.ko: '프라이머리'},
+  'modal.output.primary': {LocaleDto.en: 'primary', LocaleDto.ko: '기본 결과'},
   'modal.pin.no_active_board': {
     LocaleDto.en: 'no active board to pin into',
     LocaleDto.ko: '핀할 활성 보드가 없습니다',

@@ -4,6 +4,19 @@ This repository receives verified exports from the development repository as
 ordinary pull requests; see the git history and README's *Project status*
 section.
 
+## v0.7.20
+
+- Choose from six board palettes in light or dark mode. UPeg remembers your
+  palette on this device. Color Paper gives related tools the same color.
+- Search for a tool, run it and pin it to your board. Find a saved pin by its
+  position or add another copy with different inputs.
+- Read results and copy them directly on the board. Move tools by their
+  orange grips and use Edit layout to rearrange them on a small screen.
+- Start with a wider JSON formatter and grouped number converters on a fresh
+  Dev board. Existing pins keep their positions, sizes and saved values.
+- Call imported MCP tools that reject extra arguments. UPeg keeps its
+  internal execution context out of requests to upstream servers.
+
 ## v0.7.19
 
 - Install the CLI from Desktop settings or the board connection screen, or run
